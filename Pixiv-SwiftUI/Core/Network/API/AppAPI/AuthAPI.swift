@@ -106,10 +106,9 @@ final class AuthAPI {
 
     /// 使用 refresh_token 登录
     func loginWithRefreshToken(_ refreshToken: String) async throws -> (
-        accessToken: String, user: User, expiresIn: Int
+        accessToken: String, refreshToken: String, user: User, expiresIn: Int
     ) {
-        let (accessToken, _, user, expiresIn) = try await refreshAccessToken(refreshToken)
-        return (accessToken, user, expiresIn)
+        return try await refreshAccessToken(refreshToken)
     }
 
     /// 刷新 accessToken
@@ -124,6 +123,7 @@ final class AuthAPI {
             ("client_secret", "lsACyCD94FhDUtGTXi3QzcFE2uU1hqtDaKeqrdwj"),
             ("grant_type", "refresh_token"),
             ("refresh_token", refreshToken),
+            ("include_policy", "true"),
             ("get_secure_url", "true"),
         ])
 

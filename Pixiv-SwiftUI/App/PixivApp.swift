@@ -1,7 +1,9 @@
 import SwiftData
 import SwiftUI
 import Kingfisher
-#if os(macOS)
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
 import AppKit
 #endif
 
@@ -171,10 +173,21 @@ struct ContentView: View {
         .onChange(of: accountStore.showTokenRefreshFailedToast) { _, newValue in
             if newValue {
                 toast.show("登录状态已过期，请重新登录", duration: 3.0)
+                accountStore.showTokenRefreshFailedToast = false
             }
         }
         .animation(.easeInOut(duration: 0.3), value: hasCompletedOnboarding)
         .animation(.easeInOut(duration: 0.3), value: accountStore.isLoggedIn)
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            accountStore.reloadCredentialsIfNeeded()
+            if accountStore.isLoggedIn {
+                Task {
+                    await accountStore.refreshTokenIfExpired()
+                }
+            }
+        }
+        #endif
         #if os(iOS)
         .sheet(isPresented: authSheetPresentation) {
             AuthView(accountStore: accountStore, onGuestMode: nil)
@@ -190,10 +203,26 @@ struct ContentView: View {
             updateAppPreviewProtection()
         }
         .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active, authSheetWasPresented {
-                showAuthView = true
+            if newPhase == .active {
+                if authSheetWasPresented {
+                    showAuthView = true
+                }
+                accountStore.reloadCredentialsIfNeeded()
+                if accountStore.isLoggedIn {
+                    Task {
+                        await accountStore.refreshTokenIfExpired()
+                    }
+                }
             }
             updateAppPreviewProtection()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            accountStore.reloadCredentialsIfNeeded()
+            if accountStore.isLoggedIn {
+                Task {
+                    await accountStore.refreshTokenIfExpired()
+                }
+            }
         }
         .onChange(of: userSettingStore.userSetting.blurAppPreviewInBackground) { _, _ in
             updateAppPreviewProtection()
