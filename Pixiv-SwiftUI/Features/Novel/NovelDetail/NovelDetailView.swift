@@ -31,7 +31,6 @@ struct NovelDetailView: View {
     @State private var exportFilename: String = ""
     #endif
     #if os(macOS)
-    @State private var coverAspectRatio: CGFloat = 0
     @State private var isInspectorPresented = true
     #endif
 
@@ -49,14 +48,6 @@ struct NovelDetailView: View {
             VStack(spacing: 0) {
                 NovelDetailCoverSection(
                     novel: vm.novelData,
-                    coverAspectRatio: coverAspectRatio > 0 ? coverAspectRatio : nil,
-                    onCoverSizeChange: { size in
-                        guard size.width > 0, size.height > 0 else { return }
-                        let newRatio = size.width / size.height
-                        if abs(coverAspectRatio - newRatio) > 0.01 {
-                            coverAspectRatio = newRatio
-                        }
-                    },
                     onStartReading: {
                         navigationRouter?.push(.novelReader(id: vm.novelData.id))
                     }
