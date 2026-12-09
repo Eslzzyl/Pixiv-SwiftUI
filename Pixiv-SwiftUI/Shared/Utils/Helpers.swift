@@ -255,6 +255,7 @@ public struct DynamicSizeCachedAsyncImage: View {
     public let urlString: String?
     public let placeholder: AnyView?
     public var aspectRatio: CGFloat?
+    public var placeholderAspectRatio: CGFloat?
     public var contentMode: SwiftUI.ContentMode
     public var onSizeChange: ((CGSize) -> Void)?
     public var expiration: CacheExpiration
@@ -263,6 +264,7 @@ public struct DynamicSizeCachedAsyncImage: View {
         urlString: String?,
         placeholder: AnyView? = nil,
         aspectRatio: CGFloat? = nil,
+        placeholderAspectRatio: CGFloat? = nil,
         contentMode: SwiftUI.ContentMode = .fill,
         onSizeChange: ((CGSize) -> Void)? = nil,
         expiration: CacheExpiration? = nil
@@ -270,6 +272,7 @@ public struct DynamicSizeCachedAsyncImage: View {
         self.urlString = urlString
         self.placeholder = placeholder
         self.aspectRatio = aspectRatio
+        self.placeholderAspectRatio = placeholderAspectRatio
         self.contentMode = contentMode
         self.onSizeChange = onSizeChange
         self.expiration = expiration ?? .days(7)
@@ -280,14 +283,7 @@ public struct DynamicSizeCachedAsyncImage: View {
             if let urlString = urlString, let url = URL(string: urlString), !urlString.isEmpty {
                 buildKFImage(url: url)
                     .placeholder {
-                        if let placeholder = placeholder {
-                            placeholder
-                                .aspectRatio(aspectRatio, contentMode: contentMode)
-                        } else {
-                            Rectangle()
-                                .fill(Color.gray.opacity(0.2))
-                                .aspectRatio(aspectRatio, contentMode: .fill)
-                        }
+                        placeholderContent
                     }
                     .fade(duration: 0.3)
                     .cacheOriginalImage()
@@ -300,19 +296,42 @@ public struct DynamicSizeCachedAsyncImage: View {
                         onSizeChange?(CGSize(width: result.image.size.width, height: result.image.size.height))
                     }
                     .resizable()
+                    .aspectRatio(contentMode: contentMode)
             } else {
-                if let placeholder = placeholder {
-                    placeholder
-                        .aspectRatio(aspectRatio, contentMode: contentMode)
-                } else {
-                    Rectangle()
-                        .fill(Color.gray.opacity(0.2))
-                        .aspectRatio(aspectRatio, contentMode: .fill)
-                }
+                placeholderContent
             }
         }
-        .aspectRatio(aspectRatio, contentMode: contentMode)
+        .aspectRatio(resolvedAspectRatio, contentMode: contentMode)
         .clipped()
+    }
+
+    private var resolvedAspectRatio: CGFloat? {
+        guard let aspectRatio, aspectRatio > 0, aspectRatio.isFinite else {
+            return nil
+        }
+        return aspectRatio
+    }
+
+    private var resolvedPlaceholderAspectRatio: CGFloat {
+        if let resolvedAspectRatio {
+            return resolvedAspectRatio
+        }
+        if let placeholderAspectRatio, placeholderAspectRatio > 0, placeholderAspectRatio.isFinite {
+            return placeholderAspectRatio
+        }
+        return 1.0
+    }
+
+    @ViewBuilder
+    private var placeholderContent: some View {
+        if let placeholder = placeholder {
+            placeholder
+                .aspectRatio(resolvedPlaceholderAspectRatio, contentMode: contentMode)
+        } else {
+            Rectangle()
+                .fill(Color.gray.opacity(0.2))
+                .aspectRatio(resolvedPlaceholderAspectRatio, contentMode: .fill)
+        }
     }
 
     private func buildKFImage(url: URL) -> KFImage {

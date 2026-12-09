@@ -423,6 +423,14 @@ final class NetworkClient {
         retryCount: Int = 0
     ) async throws -> T {
         var request = request
+        let initialHeaders = request.allHTTPHeaderFields ?? [:]
+        if retryCount == 0,
+           hasAuthorizationHeader(initialHeaders),
+           AccountStore.shared.isTokenExpired() {
+            try? await SessionManager.shared.refreshTokenIfNeeded()
+            SessionManager.shared.applyFreshAuthHeaders(to: &request)
+        }
+
         applyDirectRequestOptions(to: &request)
         debugPrintRequest(request)
 
@@ -448,7 +456,8 @@ final class NetworkClient {
             #if DEBUG
             Logger.token.debug("检测到 OAuth 错误，尝试刷新 token...")
             #endif
-            try await SessionManager.shared.refreshTokenIfNeeded()
+            let failedToken = bearerToken(from: request.allHTTPHeaderFields ?? [:])
+            try await SessionManager.shared.refreshTokenIfNeeded(failedToken: failedToken, force: true)
 
             #if DEBUG
             Logger.token.info("Token 刷新成功，重试请求")
@@ -456,9 +465,7 @@ final class NetworkClient {
 
             if retryCount < 1 {
                 var newRequest = request
-                if let newToken = SessionManager.shared.currentAccessToken {
-                    newRequest.setValue("Bearer \(newToken)", forHTTPHeaderField: "Authorization")
-                }
+                SessionManager.shared.applyFreshAuthHeaders(to: &newRequest)
                 return try await perform(newRequest, responseType: responseType, isLongContent: isLongContent, retryCount: retryCount + 1)
             }
         }
@@ -829,13 +836,41 @@ final class NetworkClient {
 
     // MARK: - 工具方法
 
+    private func hasAuthorizationHeader(_ headers: [String: String]) -> Bool {
+        headers.contains { key, value in
+            key.caseInsensitiveCompare("Authorization") == .orderedSame && !value.isEmpty
+        }
+    }
+
+    private func bearerToken(from headers: [String: String]) -> String? {
+        guard let header = headers.first(where: { key, _ in
+            key.caseInsensitiveCompare("Authorization") == .orderedSame
+        })?.value else {
+            return nil
+        }
+        let prefix = "Bearer "
+        if header.hasPrefix(prefix) {
+            return String(header.dropFirst(prefix.count))
+        }
+        return header
+    }
+
+    private func isRefreshTokenRequest(_ request: URLRequest) -> Bool {
+        guard request.httpMethod?.uppercased() == "POST",
+              let url = request.url,
+              url.host?.lowercased() == "oauth.secure.pixiv.net",
+              url.path == "/auth/token",
+              let body = request.httpBody,
+              let bodyString = String(data: body, encoding: .utf8) else {
+            return false
+        }
+        return bodyString.contains("grant_type=refresh_token")
+    }
+
     /// 判断是否应将请求视为令牌失效。只对携带 Authorization 的业务请求刷新，
     /// 避免登录/刷新接口本身失败时误刷新旧账号。
     private func shouldRefreshToken(statusCode: Int, headers: [String: String], data: Data) -> Bool {
-        let hasAuthorization = headers.contains { key, value in
-            key.caseInsensitiveCompare("Authorization") == .orderedSame && !value.isEmpty
-        }
-        guard hasAuthorization else { return false }
+        guard hasAuthorizationHeader(headers) else { return false }
 
         if statusCode == 401 {
             return true
@@ -877,7 +912,7 @@ final class NetworkClient {
                 result = try await directImageSession.data(for: request)
             } else if usesDirectTransport {
                 let method = request.httpMethod?.uppercased() ?? "GET"
-                let canRetrySafely = method == "GET" || method == "HEAD"
+                let canRetrySafely = method == "GET" || method == "HEAD" || isRefreshTokenRequest(request)
                 let origin = directOrigin(for: request)
 
                 if canRetrySafely, let origin, await directTCPFallbackPolicy.prefersTCP(for: origin) {
@@ -1063,7 +1098,7 @@ final class NetworkClient {
 
     private func isRetryableURLSessionRequest(_ request: URLRequest) -> Bool {
         let method = request.httpMethod?.uppercased() ?? "GET"
-        return method == "GET" || method == "HEAD"
+        return method == "GET" || method == "HEAD" || isRefreshTokenRequest(request)
     }
 
     private func isRetryableNetworkError(_ error: Error) -> Bool {
