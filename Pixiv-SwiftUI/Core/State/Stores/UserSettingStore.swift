@@ -56,6 +56,7 @@ private enum NovelKeywordBlockMatcher {
 @Observable
 final class UserSettingStore: AppSettingsProtocol {
     static let shared = UserSettingStore()
+    static let deviceOwnerId = "device"
 
     var userSetting: UserSetting = UserSetting()
     var isLoading: Bool = false
@@ -95,74 +96,89 @@ final class UserSettingStore: AppSettingsProtocol {
     }
 
     init() {
-        NotificationCenter.default.addObserver(
-            forName: .accountDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                await self?.loadUserSettingAsync()
-            }
-        }
     }
 
     @MainActor
     func loadUserSetting() {
         let context = dataContainer.mainContext
-        let currentUserId = AccountStore.shared.currentUserId
+        let targetOwnerId = Self.deviceOwnerId
 
         do {
             let descriptor = FetchDescriptor<UserSetting>(
-                predicate: #Predicate { $0.ownerId == currentUserId }
+                predicate: #Predicate { $0.ownerId == targetOwnerId }
             )
             if let setting = try context.fetch(descriptor).first {
                 applySetting(setting)
-            } else {
-                // 如果不存在，创建默认设置
-                let newSetting = UserSetting.makeDefault(ownerId: currentUserId)
-                context.insert(newSetting)
-                try context.save()
-                applySetting(newSetting)
+                return
             }
+
+            let allSettings = try context.fetch(FetchDescriptor<UserSetting>())
+            if let migratedSetting = selectSettingForDeviceMigration(from: allSettings) {
+                migratedSetting.ownerId = Self.deviceOwnerId
+                try context.save()
+                applySetting(migratedSetting)
+                return
+            }
+
+            // 全新安装时创建设备级默认设置
+            let newSetting = UserSetting.makeDefault(ownerId: Self.deviceOwnerId)
+            context.insert(newSetting)
+            try context.save()
+            applySetting(newSetting)
         } catch {
             self.error = AppError.databaseError("无法加载用户设置: \(error)")
-            self.userSetting = UserSetting()
+            self.userSetting = UserSetting(ownerId: Self.deviceOwnerId)
             self.isLoaded = true
         }
     }
 
+    @MainActor
+    private func selectSettingForDeviceMigration(from settings: [UserSetting]) -> UserSetting? {
+        guard !settings.isEmpty else { return nil }
+
+        let currentUserId = AccountStore.shared.currentUserId
+        if currentUserId != "guest",
+           let currentUserSetting = settings.first(where: { $0.ownerId == currentUserId }) {
+            return currentUserSetting
+        }
+
+        if let lastUserId = UserDefaults.standard.string(forKey: "last_active_user_id"),
+           !lastUserId.isEmpty,
+           let lastUserSetting = settings.first(where: { $0.ownerId == lastUserId }) {
+            return lastUserSetting
+        }
+
+        if let anyAccountSetting = settings.first(where: { $0.ownerId != "guest" }) {
+            return anyAccountSetting
+        }
+
+        return settings.first(where: { $0.ownerId == "guest" }) ?? settings.first
+    }
+
     func loadUserSettingAsync() async {
         let backgroundContext = dataContainer.createBackgroundContext()
-        let (currentUserId, accountGeneration) = await MainActor.run {
-            (AccountStore.shared.currentUserId, AccountStore.shared.accountGeneration)
-        }
+        let targetOwnerId = Self.deviceOwnerId
 
         do {
             let descriptor = FetchDescriptor<UserSetting>(
-                predicate: #Predicate { $0.ownerId == currentUserId }
+                predicate: #Predicate { $0.ownerId == targetOwnerId }
             )
             let fetched = try backgroundContext.fetch(descriptor)
 
             if let setting = fetched.first {
                 let id = setting.persistentModelID
                 await MainActor.run {
-                    guard AccountStore.shared.currentUserId == currentUserId,
-                          AccountStore.shared.accountGeneration == accountGeneration else { return }
                     if let mainSetting = dataContainer.mainContext.model(for: id) as? UserSetting {
                         applySetting(mainSetting)
                     }
                 }
             } else {
                 await MainActor.run {
-                    guard AccountStore.shared.currentUserId == currentUserId,
-                          AccountStore.shared.accountGeneration == accountGeneration else { return }
-                    loadUserSetting() // 回退到主线程进行创建
+                    loadUserSetting()
                 }
             }
         } catch {
             await MainActor.run {
-                guard AccountStore.shared.currentUserId == currentUserId,
-                      AccountStore.shared.accountGeneration == accountGeneration else { return }
                 self.error = AppError.databaseError("无法加载用户设置: \(error)")
                 self.isLoaded = true
             }
@@ -194,6 +210,9 @@ final class UserSettingStore: AppSettingsProtocol {
         } catch {
             self.error = AppError.databaseError("无法保存插画排行榜设置: \(error)")
         }
+
+        ThemeManager.shared.updateThemeColor()
+        ThemeManager.shared.applyThemeMode()
     }
 
     /// 保存用户设置

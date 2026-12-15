@@ -69,7 +69,7 @@ final class PixivAPI {
 
     /// 使用 refresh_token 登录
     func loginWithRefreshToken(_ refreshToken: String) async throws -> (
-        accessToken: String, user: User, expiresIn: Int
+        accessToken: String, refreshToken: String, user: User, expiresIn: Int
     ) {
         try await authAPI.loginWithRefreshToken(refreshToken)
     }

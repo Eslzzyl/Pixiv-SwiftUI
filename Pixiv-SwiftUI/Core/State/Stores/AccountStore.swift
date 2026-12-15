@@ -30,6 +30,7 @@ final class AccountStore: AuthSessionProtocol {
     var showTokenRefreshFailedToast: Bool = false
     var tokenRefreshErrorMessage: String = ""
     private(set) var accountGeneration: UInt = 0
+    private(set) var needsCredentialReloadOnActive: Bool = false
 
     /// 获取当前用户 ID，未登录时返回 "guest"
     var currentUserId: String {
@@ -133,91 +134,110 @@ final class AccountStore: AuthSessionProtocol {
         }
 
         if let account = accountToUse {
-            self.currentAccount = account
-            self.isLoggedIn = true
+            // 从 Keychain / 沙盒备份加载令牌
+            let loadResult = loadTokensFromKeychain(for: account)
 
-            // 从 Keychain 加载令牌
-            loadTokensFromKeychain(for: account)
-
-            // SwiftData 中仍有账户资料不代表凭证可用。令牌缺失时保留账户列表，
-            // 但不要把应用标记为已登录，否则后续请求会以空令牌运行并表现为“自动掉线”。
-            guard !account.refreshToken.isEmpty else {
+            if !account.refreshToken.isEmpty {
+                self.currentAccount = account
+                self.isLoggedIn = true
+                self.needsCredentialReloadOnActive = false
+                PixivAPI.shared.setAccessToken(account.accessToken)
+                PixivAPI.shared.setAjaxSessionCookies(
+                    phpSessId: account.webPHPSESSID,
+                    yuidB: account.webYuidB,
+                    pAbDId: account.webPAbDId,
+                    pAbId: account.webPAbId,
+                    pAbId2: account.webPAbId2
+                )
+            } else if loadResult.isProtectedDataUnavailable {
+                // iOS 首次解锁前系统预热可能暂时无法访问 Keychain，保留登录态并在解锁/激活后重载凭证。
+                self.currentAccount = account
+                self.isLoggedIn = true
+                self.needsCredentialReloadOnActive = true
+                Logger.auth.debug("设备尚未首次解锁，延迟加载账号凭证: \(account.userId, privacy: .public)")
+                PixivAPI.shared.setAccessToken("")
+                PixivAPI.shared.setAjaxSessionCookies(
+                    phpSessId: account.webPHPSESSID,
+                    yuidB: account.webYuidB,
+                    pAbDId: account.webPAbDId,
+                    pAbId: account.webPAbId,
+                    pAbId2: account.webPAbId2
+                )
+            } else {
+                // SwiftData 中仍有账户资料不代表凭证可用。令牌确实缺失时保留账户列表，
+                // 但不要把应用标记为已登录，否则后续请求会以空令牌运行并表现为“自动掉线”。
                 self.currentAccount = nil
                 self.isLoggedIn = false
+                self.needsCredentialReloadOnActive = false
                 Logger.auth.error("账户凭证缺失，需要重新登录: \(account.userId, privacy: .public)")
                 PixivAPI.shared.setAccessToken("")
                 PixivAPI.shared.setAjaxSessionCookies(phpSessId: nil, yuidB: nil, pAbDId: nil, pAbId: nil, pAbId2: nil)
-                return
             }
-
-            PixivAPI.shared.setAccessToken(account.accessToken)
-            PixivAPI.shared.setAjaxSessionCookies(
-                phpSessId: account.webPHPSESSID,
-                yuidB: account.webYuidB,
-                pAbDId: account.webPAbDId,
-                pAbId: account.webPAbId,
-                pAbId2: account.webPAbId2
-            )
         } else {
             self.currentAccount = nil
             self.isLoggedIn = false
+            self.needsCredentialReloadOnActive = false
+            PixivAPI.shared.setAccessToken("")
             PixivAPI.shared.setAjaxSessionCookies(phpSessId: nil, yuidB: nil, pAbDId: nil, pAbId: nil, pAbId2: nil)
         }
     }
 
-    private func loadTokensFromKeychain(for account: AccountPersist) {
-        let userId = account.userId
-        do {
-            if let accessToken = try KeychainHelper.load(service: KeychainHelper.Service.authTokens, account: KeychainHelper.accountKey(userId: userId, type: .accessToken)) {
-                account.accessToken = accessToken
+    /// 设备解锁或回到前台后重新加载此前受保护的凭证
+    func reloadCredentialsIfNeeded() {
+        guard let account = currentAccount else { return }
+        guard needsCredentialReloadOnActive || account.refreshToken.isEmpty else { return }
+
+        let loadResult = loadTokensFromKeychain(for: account)
+        guard !account.refreshToken.isEmpty else {
+            if !loadResult.isProtectedDataUnavailable {
+                needsCredentialReloadOnActive = false
+                currentAccount = nil
+                isLoggedIn = false
+                Logger.auth.error("账户凭证缺失，需要重新登录: \(account.userId, privacy: .public)")
+                PixivAPI.shared.setAccessToken("")
+                PixivAPI.shared.setAjaxSessionCookies(phpSessId: nil, yuidB: nil, pAbDId: nil, pAbId: nil, pAbId2: nil)
             }
-            if let refreshToken = try KeychainHelper.load(service: KeychainHelper.Service.authTokens, account: KeychainHelper.accountKey(userId: userId, type: .refreshToken)) {
-                account.refreshToken = refreshToken
-            }
-            if let phpsessid = try KeychainHelper.load(service: KeychainHelper.Service.authTokens, account: KeychainHelper.accountKey(userId: userId, type: .phpsessid)) {
+            return
+        }
+
+        needsCredentialReloadOnActive = false
+        isLoggedIn = true
+        PixivAPI.shared.setAccessToken(account.accessToken)
+        PixivAPI.shared.setAjaxSessionCookies(
+            phpSessId: account.webPHPSESSID,
+            yuidB: account.webYuidB,
+            pAbDId: account.webPAbDId,
+            pAbId: account.webPAbId,
+            pAbId2: account.webPAbId2
+        )
+    }
+
+    @discardableResult
+    private func loadTokensFromKeychain(for account: AccountPersist) -> AuthCredentialLoadResult {
+        let result = AuthCredentialStorage.loadTokens(userId: account.userId)
+        if let snapshot = result.snapshot {
+            account.accessToken = snapshot.accessToken
+            account.refreshToken = snapshot.refreshToken
+            if let phpsessid = snapshot.phpSessId {
                 account.webPHPSESSID = phpsessid
             }
-        } catch {
-            Logger.auth.error("Failed to load tokens from keychain for \(userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
+        return result
     }
 
     @discardableResult
     private func saveTokensToKeychain(for account: AccountPersist, expiresIn: Int = 3600) -> Bool {
-        let userId = account.userId
-        do {
-            try KeychainHelper.save(account.accessToken, service: KeychainHelper.Service.authTokens, account: KeychainHelper.accountKey(userId: userId, type: .accessToken))
-            try KeychainHelper.save(account.refreshToken, service: KeychainHelper.Service.authTokens, account: KeychainHelper.accountKey(userId: userId, type: .refreshToken))
-            if let phpsessid = account.webPHPSESSID {
-                try KeychainHelper.save(phpsessid, service: KeychainHelper.Service.authTokens, account: KeychainHelper.accountKey(userId: userId, type: .phpsessid))
-            } else {
-                try KeychainHelper.delete(service: KeychainHelper.Service.authTokens, account: KeychainHelper.accountKey(userId: userId, type: .phpsessid))
-            }
-            // 保存 token 过期时间（使用服务端返回的 expires_in）
-            Logger.token.debug("服务端返回 expires_in=\(expiresIn)s (\(Double(expiresIn) / 60) 分钟)")
-            let expiryDate = Date().addingTimeInterval(TimeInterval(expiresIn))
-            Logger.token.debug("token 过期时间: \(ISO8601DateFormatter().string(from: expiryDate))")
-            try KeychainHelper.save(
-                ISO8601DateFormatter().string(from: expiryDate),
-                service: KeychainHelper.Service.authTokens,
-                account: KeychainHelper.accountKey(userId: userId, type: .tokenExpiry)
-            )
-            return true
-        } catch {
-            Logger.auth.error("Failed to save tokens to keychain for \(userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            return false
-        }
+        AuthCredentialStorage.saveTokens(
+            userId: account.userId,
+            accessToken: account.accessToken,
+            refreshToken: account.refreshToken,
+            phpSessId: account.webPHPSESSID,
+            expiresIn: expiresIn
+        )
     }
 
     private func deleteTokensFromKeychain(userId: String) {
-        do {
-            try KeychainHelper.delete(service: KeychainHelper.Service.authTokens, account: KeychainHelper.accountKey(userId: userId, type: .accessToken))
-            try KeychainHelper.delete(service: KeychainHelper.Service.authTokens, account: KeychainHelper.accountKey(userId: userId, type: .refreshToken))
-            try KeychainHelper.delete(service: KeychainHelper.Service.authTokens, account: KeychainHelper.accountKey(userId: userId, type: .phpsessid))
-            try KeychainHelper.delete(service: KeychainHelper.Service.authTokens, account: KeychainHelper.accountKey(userId: userId, type: .tokenExpiry))
-        } catch {
-            Logger.auth.error("Failed to delete tokens from keychain for \(userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
+        AuthCredentialStorage.deleteTokens(userId: userId)
     }
 
     /// 主动刷新缓冲时间，提前刷新避免边缘情况
@@ -228,8 +248,9 @@ final class AccountStore: AuthSessionProtocol {
         hasAttemptedLogin = true
     }
 
-    /// 启动时检查 token 是否已过期，过期则主动刷新
+    /// 启动或回到前台时检查 token 是否已过期，过期则主动刷新
     func refreshTokenIfExpired() async {
+        reloadCredentialsIfNeeded()
         guard let account = currentAccount, !account.refreshToken.isEmpty else { return }
         guard isTokenExpired() else {
             Logger.token.debug("token 仍有效，跳过主动刷新")
@@ -239,12 +260,7 @@ final class AccountStore: AuthSessionProtocol {
         Logger.token.debug("token 已过期，主动刷新...")
 
         do {
-            let (newAccessToken, newRefreshToken, _, expiresIn) = try await PixivAPI.shared.refreshAccessToken(account.refreshToken)
-            account.accessToken = newAccessToken
-            account.refreshToken = newRefreshToken
-            try updateAccount(account, expiresIn: expiresIn)
-            PixivAPI.shared.setAccessToken(newAccessToken)
-            Logger.token.info("主动刷新成功")
+            try await SessionManager.shared.refreshTokenIfNeeded(force: true)
         } catch {
             // 静默失败 — NetworkClient 的失败重试兜底
             Logger.token.debug("主动刷新失败，后续请求将自动重试: \(error.localizedDescription, privacy: .public)")
@@ -252,13 +268,10 @@ final class AccountStore: AuthSessionProtocol {
     }
 
     /// 判断存储的 token 是否已过期
-    private func isTokenExpired() -> Bool {
+    func isTokenExpired() -> Bool {
         guard let account = currentAccount else { return true }
-        let userId = account.userId
-        guard let dateStr = try? KeychainHelper.load(
-            service: KeychainHelper.Service.authTokens,
-            account: KeychainHelper.accountKey(userId: userId, type: .tokenExpiry)
-        ), let expiryDate = ISO8601DateFormatter().date(from: dateStr) else {
+        guard !account.accessToken.isEmpty else { return true }
+        guard let expiryDate = AuthCredentialStorage.loadTokenExpiry(userId: account.userId) else {
             // 无过期时间 → 按已过期处理
             return true
         }
@@ -278,13 +291,13 @@ final class AccountStore: AuthSessionProtocol {
         error = nil
 
         do {
-            let (accessToken, user, expiresIn) = try await PixivAPI.shared.loginWithRefreshToken(refreshToken)
+            let (accessToken, newRefreshToken, user, expiresIn) = try await PixivAPI.shared.loginWithRefreshToken(refreshToken)
 
             // 创建新账户
             let account = AccountPersist(
                 user: user,
                 accessToken: accessToken,
-                refreshToken: refreshToken,
+                refreshToken: newRefreshToken,
                 deviceToken: ""
             )
 
@@ -415,8 +428,10 @@ final class AccountStore: AuthSessionProtocol {
 
     /// 切换当前账户
     func switchAccount(_ account: AccountPersist) async {
+        _ = loadTokensFromKeychain(for: account)
         self.currentAccount = account
-        self.isLoggedIn = true
+        self.isLoggedIn = !account.refreshToken.isEmpty
+        self.needsCredentialReloadOnActive = false
         PixivAPI.shared.setAccessToken(account.accessToken)
         PixivAPI.shared.setAjaxSessionCookies(
             phpSessId: account.webPHPSESSID,
@@ -428,6 +443,9 @@ final class AccountStore: AuthSessionProtocol {
         UserDefaults.standard.set(account.userId, forKey: lastUserIdKey)
 
         await onAccountChanged()
+        if isLoggedIn {
+            await refreshTokenIfExpired()
+        }
     }
 
     /// 登出
@@ -494,23 +512,8 @@ final class AccountStore: AuthSessionProtocol {
             self.error = AppError.databaseError("无法保存 Ajax 会话: \(error)")
         }
 
-        // 同步保存 PHPSESSID 到 Keychain，确保下次启动时能恢复
-        do {
-            if let sessionId = current.webPHPSESSID {
-                try KeychainHelper.save(
-                    sessionId,
-                    service: KeychainHelper.Service.authTokens,
-                    account: KeychainHelper.accountKey(userId: current.userId, type: .phpsessid)
-                )
-            } else {
-                try KeychainHelper.delete(
-                    service: KeychainHelper.Service.authTokens,
-                    account: KeychainHelper.accountKey(userId: current.userId, type: .phpsessid)
-                )
-            }
-        } catch {
-            Logger.auth.error("Failed to save Web API session to keychain for \(current.userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
+        // 同步保存 PHPSESSID 到 Keychain 与沙盒备份，确保下次启动时能恢复
+        AuthCredentialStorage.savePHPSESSID(userId: current.userId, phpSessId: current.webPHPSESSID)
 
         PixivAPI.shared.setAjaxSessionCookies(
             phpSessId: current.webPHPSESSID,
@@ -550,23 +553,11 @@ final class AccountStore: AuthSessionProtocol {
 
     /// 刷新当前账户信息
     func refreshCurrentAccount() async {
-        guard let account = currentAccount else { return }
+        reloadCredentialsIfNeeded()
+        guard let account = currentAccount, !account.refreshToken.isEmpty else { return }
 
         do {
-            let (accessToken, refreshToken, user, expiresIn) = try await PixivAPI.shared.refreshAccessToken(account.refreshToken)
-
-            // 更新账户信息
-            account.accessToken = accessToken
-            account.refreshToken = refreshToken
-            account.userImage = user.profileImageUrls?.px170x170 ?? user.profileImageUrls?.medium ?? ""
-            account.name = user.name
-            account.account = user.account
-            account.mailAddress = user.mailAddress ?? ""
-            account.isPremium = (user.isPremium ?? false) ? 1 : 0
-            account.xRestrict = user.xRestrict ?? 0
-            account.isMailAuthorized = (user.isMailAuthorized ?? false) ? 1 : 0
-
-            try updateAccount(account, expiresIn: expiresIn)
+            try await SessionManager.shared.refreshTokenIfNeeded(force: true)
         } catch {
             Logger.auth.error("刷新账户信息失败: \(error.localizedDescription, privacy: .public)")
         }

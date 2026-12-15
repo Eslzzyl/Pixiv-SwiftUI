@@ -19,22 +19,31 @@ final class SessionManager {
 
     // MARK: - Token & Headers
 
-    /// 当前缓存的认证请求头。`nil` 表示未登录。
-    private(set) var authHeaders: [String: String]?
+    private var storedAccessToken: String?
 
-    /// 当前 accessToken（从 authHeaders 中提取的便捷属性）
-    var currentAccessToken: String? {
-        authHeaders?["Authorization"]?.replacingOccurrences(of: "Bearer ", with: "")
+    /// 当前缓存的认证请求头。`nil` 表示未登录。
+    /// 每次读取时重新生成 `X-Client-Time` 与 `X-Client-Hash`，避免后台挂起后时间戳过期。
+    var authHeaders: [String: String]? {
+        guard let token = storedAccessToken, !token.isEmpty else {
+            return nil
+        }
+        return buildAuthHeaders(for: token)
     }
 
-    /// 设置访问令牌并生成对应的认证请求头
+    /// 当前 accessToken
+    var currentAccessToken: String? {
+        storedAccessToken
+    }
+
+    /// 设置访问令牌并更新内存认证状态
     func setAccessToken(_ token: String) {
-        authHeaders = buildAuthHeaders(for: token)
+        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        storedAccessToken = trimmed.isEmpty ? nil : trimmed
     }
 
     /// 清除认证信息（登出时调用）
     func clearAccessToken() {
-        authHeaders = nil
+        storedAccessToken = nil
     }
 
     /// 根据当前 accessToken 构建请求头的便捷方法（用于 fetchNext 等场景）
@@ -42,59 +51,101 @@ final class SessionManager {
         buildAuthHeaders(for: token)
     }
 
+    /// 使用最新令牌与签名时间戳更新请求头
+    func applyFreshAuthHeaders(to request: inout URLRequest) {
+        guard let headers = authHeaders else { return }
+        for key in ["Authorization", "X-Client-Time", "X-Client-Hash"] {
+            if let value = headers[key] {
+                request.setValue(value, forHTTPHeaderField: key)
+            }
+        }
+    }
+
     // MARK: - Token 刷新
 
-    private var isRefreshing = false
     private var refreshTask: Task<Void, Error>?
 
     /// 刷新 token（如果需要）。
-    /// 支持防重入：多个并发请求同时发现 token 过期时，只有第一个会触发刷新，其余等待结果。
-    func refreshTokenIfNeeded() async throws {
-        if isRefreshing {
-            if let task = refreshTask {
-                try await task.value
-            }
+    /// 支持单飞防重入：多个并发请求同时发现 token 过期时，只有第一个会触发刷新，其余等待结果。
+    func refreshTokenIfNeeded(failedToken: String? = nil, force: Bool = false) async throws {
+        if let failedToken,
+           !failedToken.isEmpty,
+           let current = currentAccessToken,
+           !current.isEmpty,
+           current != failedToken {
             return
         }
 
-        guard let refreshToken = AccountStore.shared.currentAccount?.refreshToken else {
+        if !force && failedToken == nil && !AccountStore.shared.isTokenExpired() {
+            return
+        }
+
+        if let existingTask = refreshTask {
+            try await existingTask.value
+            return
+        }
+
+        guard let targetAccount = AccountStore.shared.currentAccount,
+              !targetAccount.refreshToken.isEmpty else {
             Logger.token.debug("无 refreshToken，无法刷新")
             notifyTokenRefreshFailed(message: "无登录凭证，请重新登录")
-            return
+            throw AppError.authenticationError("无登录凭证，请重新登录")
         }
 
-        isRefreshing = true
-        defer { isRefreshing = false }
+        let targetUserId = targetAccount.userId
+        let refreshToken = targetAccount.refreshToken
 
-        refreshTask = Task {
+        let task = Task<Void, Error> {
             let authAPI = AuthAPI()
             do {
-                let (newAccessToken, newRefreshToken, _, expiresIn) = try await authAPI.refreshAccessToken(refreshToken)
+                let (newAccessToken, newRefreshToken, user, expiresIn) = try await authAPI.refreshAccessToken(refreshToken)
 
-                if let currentAccount = AccountStore.shared.currentAccount {
-                    currentAccount.accessToken = newAccessToken
-                    currentAccount.refreshToken = newRefreshToken
-                    try AccountStore.shared.updateAccount(currentAccount, expiresIn: expiresIn)
+                guard let currentAccount = AccountStore.shared.currentAccount,
+                      currentAccount.userId == targetUserId else {
+                    return
                 }
+
+                currentAccount.accessToken = newAccessToken
+                currentAccount.refreshToken = newRefreshToken
+                currentAccount.userImage = user.profileImageUrls?.px170x170 ?? user.profileImageUrls?.medium ?? currentAccount.userImage
+                currentAccount.name = user.name
+                currentAccount.account = user.account
+                currentAccount.mailAddress = user.mailAddress ?? currentAccount.mailAddress
+                currentAccount.isPremium = (user.isPremium ?? false) ? 1 : 0
+                currentAccount.xRestrict = user.xRestrict ?? 0
+                currentAccount.isMailAuthorized = (user.isMailAuthorized ?? false) ? 1 : 0
+                try AccountStore.shared.updateAccount(currentAccount, expiresIn: expiresIn)
 
                 self.setAccessToken(newAccessToken)
                 PixivAPI.shared.setAccessToken(newAccessToken)
+                AccountStore.shared.tokenRefreshErrorMessage = ""
+                AccountStore.shared.showTokenRefreshFailedToast = false
 
                 Logger.token.info("Token 刷新成功，已更新本地存储")
             } catch {
-                Logger.token.error("Token 刷新失败: \(error.localizedDescription)")
-                AccountStore.shared.tokenRefreshErrorMessage = error.localizedDescription
-                AccountStore.shared.showTokenRefreshFailedToast = true
+                Logger.token.error("Token 刷新失败: \(error.localizedDescription, privacy: .public)")
+                if Self.isCredentialRejectionError(error) {
+                    notifyTokenRefreshFailed(message: error.localizedDescription)
+                }
                 throw error
             }
         }
 
-        try await refreshTask?.value
+        refreshTask = task
+        defer { refreshTask = nil }
+        try await task.value
     }
 
     private func notifyTokenRefreshFailed(message: String) {
         AccountStore.shared.tokenRefreshErrorMessage = message
         AccountStore.shared.showTokenRefreshFailedToast = true
+    }
+
+    private static func isCredentialRejectionError(_ error: Error) -> Bool {
+        if case NetworkError.httpError(let statusCode) = error {
+            return statusCode == 400 || statusCode == 401
+        }
+        return false
     }
 
     // MARK: - Private

@@ -6,12 +6,36 @@ enum KeychainHelper {
         let data = Data(value.utf8)
         let query = baseQuery(service: service, account: account)
 
-        SecItemDelete(query as CFDictionary)
+        let updateAttributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        var updateStatus = SecItemUpdate(query as CFDictionary, updateAttributes as CFDictionary)
+        if updateStatus == errSecParam {
+            let legacyAttributes: [String: Any] = [
+                kSecValueData as String: data,
+            ]
+            updateStatus = SecItemUpdate(query as CFDictionary, legacyAttributes as CFDictionary)
+        }
+
+        if updateStatus == errSecSuccess {
+            return
+        }
+
+        guard updateStatus == errSecItemNotFound else {
+            throw KeychainError.unhandledStatus(updateStatus)
+        }
 
         var attributes = query
         attributes[kSecValueData as String] = data
+        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 
-        let status = SecItemAdd(attributes as CFDictionary, nil)
+        var status = SecItemAdd(attributes as CFDictionary, nil)
+        if status == errSecParam {
+            var legacyAddAttributes = query
+            legacyAddAttributes[kSecValueData as String] = data
+            status = SecItemAdd(legacyAddAttributes as CFDictionary, nil)
+        }
         guard status == errSecSuccess else {
             throw KeychainError.unhandledStatus(status)
         }
@@ -77,10 +101,17 @@ enum KeychainError: LocalizedError {
     case invalidData
     case unhandledStatus(OSStatus)
 
+    var isInteractionNotAllowed: Bool {
+        if case .unhandledStatus(errSecInteractionNotAllowed) = self {
+            return true
+        }
+        return false
+    }
+
     var errorDescription: String? {
         switch self {
         case .invalidData:
-            return "钥匙串中的 WebDAV 凭据损坏，无法读取"
+            return "钥匙串中的凭据损坏，无法读取"
         case .unhandledStatus(let status):
             return "钥匙串访问失败（状态码：\(status)）"
         }
