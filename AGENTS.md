@@ -106,6 +106,21 @@ Shared/                   # Reusable components
 
 Refer to the documentation located in docs/agent/ when necessary.
 
+## i18n（Localizable.xcstrings）
+
+- 文件：`Pixiv-SwiftUI/Localizable.xcstrings`，`sourceLanguage` 为 `zh-Hans`，现有语言：`zh-Hans`、`zh-Hant`、`ja`、`en`。
+- 用户未明确要求时，不改该文件；用户要求补充或更新 i18n 文案时，同步维护对应条目。
+- 新增条目必须按 Xcode 的键排序规则插入，禁止追加到 `strings` 末尾：使用 Foundation `compare(options: [.numeric, .caseInsensitive], locale: Locale(identifier: "en_US"))` 升序；空键 `""` 固定在第一位。该顺序与原始目录及 `xcodebuild` 行为一致，编译过程不会重写目录。
+- 每个条目的语言键按字母序排列：`en`、`ja`、`zh-Hans`、`zh-Hant`。
+- 格式与 Xcode 输出保持一致：两空格缩进、`"key" : value`（冒号两侧空格）、空条目写作 `{` 后接空行再 `}`、文件末尾无换行、`/` 不转义、中文按 UTF-8 原样保存。
+- 占位符：`String(localized:)` 插值中 `Int` 生成 `%lld`，`String` 生成 `%@`；翻译必须保留占位符类型和数量，需要调整语序时使用位置占位符（如 `%1$lld`）；字面百分号写作 `%%`。
+- 代码写法：计算属性或函数返回本地化文案使用 `String(localized: "...")`；SwiftUI 中 `Text("字面量")` 自动本地化，`Text(someString)` 需要传入 `String(localized:)` 的结果。
+- 工具：可用 `.agents/skills/xcstrings-manager/localization_manager.py` 查询（`list`、`search`、`get`、`stats`）及新增或更新翻译。该脚本会重写整个 JSON，可能把已有的空条目 `{\n\n    }` 压缩成 `{}` 并改变文件末尾换行；使用后检查 `git diff`，出现无关格式变化时恢复文件，并针对目标条目做局部编辑。
+- 验证：
+  - `jq empty Pixiv-SwiftUI/Localizable.xcstrings`
+  - 检查键排序与每个条目的语言键顺序
+  - 构建后确认 `shasum Pixiv-SwiftUI/Localizable.xcstrings` 未变化
+
 ## Git
 
 - NEVER proactively execute git commit or git push, even if it has been done before in the conversation history.
@@ -117,9 +132,8 @@ Refer to the documentation located in docs/agent/ when necessary.
 - Debug logs can be added; don't remove existing logs
 - Reference ./pixivpy for Pixiv App API
 - Reference ./PixivFE and ./ajax-api-docs for Pixiv Web Ajax API
-- Unless the user explicitly requests, you should not actively modify `Localizable.xcstrings` file.
-- If a change involves user-facing text, `Localizable.xcstrings` should update automatically after compilation; add or update the translation data for the changed text.
--If you have questions that require user confirmation, use the question tool to organize them instead of directly outputting them.
+- i18n 文案处理规则见 `## i18n（Localizable.xcstrings）`。
+- If you have questions that require user confirmation, use the question tool to organize them instead of directly outputting them.
 
 ## Notes
 - No unit test target exists in this project
