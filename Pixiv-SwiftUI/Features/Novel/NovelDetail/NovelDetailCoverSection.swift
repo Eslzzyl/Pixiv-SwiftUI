@@ -1,16 +1,26 @@
 import SwiftUI
 
 struct NovelDetailCoverSection: View {
+    private static let placeholderCoverAspectRatio: CGFloat = 640.0 / 900.0
+
     let novel: Novel
     var coverAspectRatio: CGFloat?
     var onCoverSizeChange: ((CGSize) -> Void)?
     var onStartReading: (() -> Void)?
 
+    @State private var measuredCoverAspectRatio: CGFloat?
     @State private var savedIndex: Int?
     @State private var savedTotal: Int?
     @Environment(ThemeManager.self) var themeManager
 
     private let progressKey = "novel_reader_progress_"
+
+    private var effectiveCoverAspectRatio: CGFloat? {
+        if let coverAspectRatio, coverAspectRatio > 0, coverAspectRatio.isFinite {
+            return coverAspectRatio
+        }
+        return measuredCoverAspectRatio
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,6 +32,9 @@ struct NovelDetailCoverSection: View {
         .frame(maxWidth: .infinity, alignment: .top)
         .onAppear {
             loadProgress()
+        }
+        .onChange(of: novel.imageUrls.medium) { _, _ in
+            measuredCoverAspectRatio = nil
         }
         .onReceive(NotificationCenter.default.publisher(for: .novelReaderProgressDidSave)) { notification in
             if let novelId = notification.userInfo?["novelId"] as? Int, novelId == novel.id {
@@ -51,13 +64,28 @@ struct NovelDetailCoverSection: View {
         DynamicSizeCachedAsyncImage(
             urlString: novel.imageUrls.medium,
             placeholder: nil,
-            aspectRatio: coverAspectRatio ?? 1,
+            aspectRatio: effectiveCoverAspectRatio,
+            placeholderAspectRatio: Self.placeholderCoverAspectRatio,
             contentMode: .fit,
             onSizeChange: { size in
+                updateMeasuredCoverAspectRatio(from: size)
                 onCoverSizeChange?(size)
             },
             expiration: DefaultCacheExpiration.novel
         )
+    }
+
+    private func updateMeasuredCoverAspectRatio(from size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let newRatio = size.width / size.height
+        guard newRatio.isFinite, newRatio > 0 else { return }
+        if let currentRatio = measuredCoverAspectRatio {
+            if abs(currentRatio - newRatio) > 0.01 {
+                measuredCoverAspectRatio = newRatio
+            }
+        } else {
+            measuredCoverAspectRatio = newRatio
+        }
     }
 
     private var startReadingButton: some View {
