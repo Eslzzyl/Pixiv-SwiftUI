@@ -31,6 +31,7 @@ final class AccountStore: AuthSessionProtocol {
     var tokenRefreshErrorMessage: String = ""
     private(set) var accountGeneration: UInt = 0
     private(set) var needsCredentialReloadOnActive: Bool = false
+    private var cachedTokenExpiry: Date?
 
     /// 获取当前用户 ID，未登录时返回 "guest"
     var currentUserId: String {
@@ -134,7 +135,7 @@ final class AccountStore: AuthSessionProtocol {
         }
 
         if let account = accountToUse {
-            // 从 Keychain / 沙盒备份加载令牌
+            // 从 Keychain 加载令牌
             let loadResult = loadTokensFromKeychain(for: account)
 
             if !account.refreshToken.isEmpty {
@@ -177,6 +178,7 @@ final class AccountStore: AuthSessionProtocol {
             self.currentAccount = nil
             self.isLoggedIn = false
             self.needsCredentialReloadOnActive = false
+            self.cachedTokenExpiry = nil
             PixivAPI.shared.setAccessToken("")
             PixivAPI.shared.setAjaxSessionCookies(phpSessId: nil, yuidB: nil, pAbDId: nil, pAbId: nil, pAbId2: nil)
         }
@@ -221,19 +223,26 @@ final class AccountStore: AuthSessionProtocol {
             if let phpsessid = snapshot.phpSessId {
                 account.webPHPSESSID = phpsessid
             }
+            cachedTokenExpiry = snapshot.tokenExpiryISO8601.flatMap { ISO8601DateFormatter().date(from: $0) }
+        } else {
+            cachedTokenExpiry = nil
         }
         return result
     }
 
     @discardableResult
     private func saveTokensToKeychain(for account: AccountPersist, expiresIn: Int = 3600) -> Bool {
-        AuthCredentialStorage.saveTokens(
+        let saved = AuthCredentialStorage.saveTokens(
             userId: account.userId,
             accessToken: account.accessToken,
             refreshToken: account.refreshToken,
             phpSessId: account.webPHPSESSID,
             expiresIn: expiresIn
         )
+        if saved {
+            cachedTokenExpiry = Date().addingTimeInterval(TimeInterval(expiresIn))
+        }
+        return saved
     }
 
     private func deleteTokensFromKeychain(userId: String) {
@@ -271,7 +280,10 @@ final class AccountStore: AuthSessionProtocol {
     func isTokenExpired() -> Bool {
         guard let account = currentAccount else { return true }
         guard !account.accessToken.isEmpty else { return true }
-        guard let expiryDate = AuthCredentialStorage.loadTokenExpiry(userId: account.userId) else {
+        if cachedTokenExpiry == nil {
+            cachedTokenExpiry = AuthCredentialStorage.loadTokenExpiry(userId: account.userId)
+        }
+        guard let expiryDate = cachedTokenExpiry else {
             // 无过期时间 → 按已过期处理
             return true
         }
@@ -512,7 +524,7 @@ final class AccountStore: AuthSessionProtocol {
             self.error = AppError.databaseError("无法保存 Ajax 会话: \(error)")
         }
 
-        // 同步保存 PHPSESSID 到 Keychain 与沙盒备份，确保下次启动时能恢复
+        // 同步保存 PHPSESSID 到 Keychain，确保下次启动时能恢复
         AuthCredentialStorage.savePHPSESSID(userId: current.userId, phpSessId: current.webPHPSESSID)
 
         PixivAPI.shared.setAjaxSessionCookies(
