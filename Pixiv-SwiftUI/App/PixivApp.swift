@@ -12,6 +12,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         return UserDefaults.standard.bool(forKey: "quit_after_window_closed")
     }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        LogStore.shared.flush()
+        LogStore.shared.markSessionSuspended()
+    }
 }
 #endif
 
@@ -21,6 +26,7 @@ struct PixivApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     #endif
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var initializer = AppInitializer.shared
     @State private var pendingUpdateInfo: AppUpdateInfo?
 
@@ -57,7 +63,23 @@ struct PixivApp: App {
                 }
             }
             .task {
+                _ = LogStore.shared
                 await initializer.performInitialization()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .active:
+                    AppLog.general.info("scenePhase: active")
+                    LogStore.shared.markSessionActive()
+                case .background:
+                    AppLog.general.info("scenePhase: background")
+                    LogStore.shared.flush()
+                    LogStore.shared.markSessionSuspended()
+                case .inactive:
+                    LogStore.shared.flush()
+                @unknown default:
+                    break
+                }
             }
             #if os(iOS)
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in

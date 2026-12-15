@@ -79,6 +79,6 @@ struct StampPickerView: View {
 
 #Preview {
     StampPickerView { stamp in
-        Logger.general.debug("Selected: \(stamp)")
+        AppLog.general.debug("Selected: \(stamp)")
     }
 }

@@ -44,7 +44,7 @@ final class ImageRequestCoordinator {
                 existingEntry.progressCallbacks[waiterID] = onProgress
             }
             entries[key] = existingEntry
-            Logger.network.debug(
+            AppLog.network.debug(
                 "image progress waiter joined request=\(String(existingEntry.id.uuidString.prefix(8)), privacy: .public) waiters=\(existingEntry.waiterIDs.count) listeners=\(existingEntry.progressCallbacks.count) latest=\(existingEntry.hasReportedProgress)"
             )
             entry = existingEntry
@@ -71,7 +71,7 @@ final class ImageRequestCoordinator {
                 hasLoggedProgress: false
             )
             entries[key] = newEntry
-            Logger.network.debug(
+            AppLog.network.debug(
                 "image progress request started request=\(String(requestID.uuidString.prefix(8)), privacy: .public) listeners=\(callbacks.count)"
             )
             entry = newEntry
@@ -98,7 +98,7 @@ final class ImageRequestCoordinator {
         entries[key] = entry
         if shouldLog {
             let fraction = progress.map { String(format: "%.3f", $0) } ?? "unknown"
-            Logger.network.debug(
+            AppLog.network.debug(
                 "image progress delivered request=\(String(requestID.uuidString.prefix(8)), privacy: .public) fraction=\(fraction, privacy: .public) listeners=\(entry.progressCallbacks.count) waiters=\(entry.waiterIDs.count)"
             )
         }
@@ -277,14 +277,14 @@ final class ImagePrefetchCoordinator {
         }
         let prunedCount = prunePendingSourcesIfNeeded()
         if prunedCount > 0 {
-            Logger.network.info(
+            AppLog.network.info(
                 "image prefetch pruned count=\(prunedCount) pending=\(self.pendingSources.count) reason=pendingLimit"
             )
         }
         let pendingCountAfterEnqueue = pendingSources.count
         let activePrefetcherCount = activePrefetcher == nil ? 0 : 1
         let requestRole = PixivImageRequestLogContext.role(for: clampedPriority)
-        Logger.network.debug(
+        AppLog.network.debug(
             "image prefetch enqueue requested=\(sources.count) added=\(addedCount) cached=\(cachedCount) pruned=\(prunedCount) role=\(requestRole, privacy: .public) priority=\(clampedPriority) pending=\(pendingCountAfterEnqueue) active=\(activePrefetcherCount)"
         )
         startNextBatchIfNeeded()
@@ -315,7 +315,7 @@ final class ImagePrefetchCoordinator {
         let removedCount = pendingCount - pendingSources.count
         if removedCount > 0 {
             let pendingCountAfterRemoval = pendingSources.count
-            Logger.network.debug(
+            AppLog.network.debug(
                 "image prefetch removed count=\(removedCount) pending=\(pendingCountAfterRemoval)"
             )
         }
@@ -356,7 +356,7 @@ final class ImagePrefetchCoordinator {
         }
 
         if changedCount > 0 || pendingCount != pendingSources.count {
-            Logger.network.debug(
+            AppLog.network.debug(
                 "image prefetch cancelled count=\(changedCount) scope=\(String(describing: scope)) pending=\(self.pendingSources.count)"
             )
         }
@@ -381,7 +381,7 @@ final class ImagePrefetchCoordinator {
         activeBatchSources.removeAll()
         activeScope = nil
         if pendingCount > 0 || hadActivePrefetcher {
-            Logger.network.debug(
+            AppLog.network.debug(
                 "image prefetch stopped pending=\(pendingCount) active=\(hadActivePrefetcher ? 1 : 0)"
             )
         }
@@ -394,7 +394,7 @@ final class ImagePrefetchCoordinator {
         let currentGeneration = generation
         let delay = Duration.milliseconds(200)
         let pendingCount = pendingSources.count
-        Logger.network.debug(
+        AppLog.network.debug(
             "image prefetch waiting for idle start delayMs=200 pending=\(pendingCount)"
         )
         scheduledStartTask = Task { @MainActor [weak self] in
@@ -438,7 +438,7 @@ final class ImagePrefetchCoordinator {
         let currentGeneration = generation
         let pendingCountAfterStart = pendingSources.count
         let concurrency = maxConcurrentDownloads
-        Logger.network.info(
+        AppLog.network.info(
             "image prefetch batch started count=\(batchCount) role=\(batchRole, privacy: .public) priority=\(batchPriority) pending=\(pendingCountAfterStart) concurrency=\(concurrency) idleDelayMs=200 visibleWaitMs=\(visibleWaitMs)"
         )
 
@@ -460,7 +460,7 @@ final class ImagePrefetchCoordinator {
                     self.activeBatchKeys.removeAll()
                     self.activeBatchSources.removeAll()
                     self.activeScope = nil
-                    Logger.network.info(
+                    AppLog.network.info(
                         "image prefetch batch completed count=\(batchCount) role=\(batchRole, privacy: .public) completed=\(completedResources.count) failed=\(failedResources.count) skipped=\(skippedResources.count) pending=\(self.pendingSources.count)"
                     )
                     self.startNextBatchIfNeeded()

@@ -36,7 +36,7 @@ final class SearchSuggestionManager {
                 officialResults.append(suggestion)
             }
         } catch {
-            Logger.search.error("Failed to fetch API suggestions: \(error.localizedDescription, privacy: .public)")
+            AppLog.search.error("Failed to fetch API suggestions: \(error.localizedDescription, privacy: .public)")
         }
 
         let mergedResults = mergeResults(local: localResults, official: officialResults, limit: limit)

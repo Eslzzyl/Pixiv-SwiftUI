@@ -280,7 +280,7 @@ struct ExportPanel: View {
             } catch {
                 await MainActor.run {
                     isExporting = false
-                    Logger.ugoira.error("Export failed: \(error)")
+                    AppLog.ugoira.error("Export failed: \(error)")
                 }
             }
         }
@@ -304,7 +304,7 @@ struct ExportPanel: View {
                     }
                     try FileManager.default.moveItem(at: url, to: saveURL)
                 } catch {
-                    Logger.ugoira.error("Failed to save GIF: \(error)")
+                    AppLog.ugoira.error("Failed to save GIF: \(error)")
                 }
             }
             try? FileManager.default.removeItem(at: url)

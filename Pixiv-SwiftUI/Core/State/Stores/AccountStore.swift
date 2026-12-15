@@ -155,7 +155,7 @@ final class AccountStore: AuthSessionProtocol {
                 self.currentAccount = account
                 self.isLoggedIn = true
                 self.needsCredentialReloadOnActive = true
-                Logger.auth.debug("设备尚未首次解锁，延迟加载账号凭证: \(account.userId, privacy: .public)")
+                AppLog.auth.debug("设备尚未首次解锁，延迟加载账号凭证: \(account.userId, privacy: .public)")
                 PixivAPI.shared.setAccessToken("")
                 PixivAPI.shared.setAjaxSessionCookies(
                     phpSessId: account.webPHPSESSID,
@@ -170,7 +170,7 @@ final class AccountStore: AuthSessionProtocol {
                 self.currentAccount = nil
                 self.isLoggedIn = false
                 self.needsCredentialReloadOnActive = false
-                Logger.auth.error("账户凭证缺失，需要重新登录: \(account.userId, privacy: .public)")
+                AppLog.auth.error("账户凭证缺失，需要重新登录: \(account.userId, privacy: .public)")
                 PixivAPI.shared.setAccessToken("")
                 PixivAPI.shared.setAjaxSessionCookies(phpSessId: nil, yuidB: nil, pAbDId: nil, pAbId: nil, pAbId2: nil)
             }
@@ -195,7 +195,7 @@ final class AccountStore: AuthSessionProtocol {
                 needsCredentialReloadOnActive = false
                 currentAccount = nil
                 isLoggedIn = false
-                Logger.auth.error("账户凭证缺失，需要重新登录: \(account.userId, privacy: .public)")
+                AppLog.auth.error("账户凭证缺失，需要重新登录: \(account.userId, privacy: .public)")
                 PixivAPI.shared.setAccessToken("")
                 PixivAPI.shared.setAjaxSessionCookies(phpSessId: nil, yuidB: nil, pAbDId: nil, pAbId: nil, pAbId2: nil)
             }
@@ -262,17 +262,17 @@ final class AccountStore: AuthSessionProtocol {
         reloadCredentialsIfNeeded()
         guard let account = currentAccount, !account.refreshToken.isEmpty else { return }
         guard isTokenExpired() else {
-            Logger.token.debug("token 仍有效，跳过主动刷新")
+            AppLog.token.debug("token 仍有效，跳过主动刷新")
             return
         }
 
-        Logger.token.debug("token 已过期，主动刷新...")
+        AppLog.token.debug("token 已过期，主动刷新...")
 
         do {
             try await SessionManager.shared.refreshTokenIfNeeded(force: true)
         } catch {
             // 静默失败 — NetworkClient 的失败重试兜底
-            Logger.token.debug("主动刷新失败，后续请求将自动重试: \(error.localizedDescription, privacy: .public)")
+            AppLog.token.debug("主动刷新失败，后续请求将自动重试: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -568,7 +568,7 @@ final class AccountStore: AuthSessionProtocol {
         do {
             try await SessionManager.shared.refreshTokenIfNeeded(force: true)
         } catch {
-            Logger.auth.error("刷新账户信息失败: \(error.localizedDescription, privacy: .public)")
+            AppLog.auth.error("刷新账户信息失败: \(error.localizedDescription, privacy: .public)")
         }
     }
 }

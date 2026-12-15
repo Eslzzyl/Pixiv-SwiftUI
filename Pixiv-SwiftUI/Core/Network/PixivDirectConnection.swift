@@ -438,7 +438,7 @@ final class PixivDirectConnection: @unchecked Sendable {
                 await connectionPool.release(connection, for: key)
                 try deadline.check()
                 await endpointHealth.reportSuccess(address, host: host)
-                Logger.network.debug(
+                AppLog.network.debug(
                     "HTTP/3 直连传输完成 host=\(host, privacy: .public) endpoint=\(address, privacy: .public) protocol=\(result.negotiatedProtocol, privacy: .public) sni=\(host, privacy: .public) status=\(result.response.statusCode)"
                 )
                 return result
@@ -459,7 +459,7 @@ final class PixivDirectConnection: @unchecked Sendable {
                     throw PixivDirectConnectionError.timedOut
                 }
                 lastError = error
-                Logger.network.debug(
+                AppLog.network.debug(
                     "HTTP/3 直连节点失败 host=\(host, privacy: .public) endpoint=\(address, privacy: .public) error=\(error.localizedDescription, privacy: .public)"
                 )
             }
@@ -554,7 +554,7 @@ final class PixivDirectConnection: @unchecked Sendable {
                 let result = try await session.run()
                 try deadline.check()
                 await endpointHealth.reportSuccess(address, host: host)
-                Logger.network.debug(
+                AppLog.network.debug(
                     "HTTP/1.1 TCP 传输完成 host=\(host, privacy: .public) endpoint=\(address, privacy: .public) status=\(result.response.statusCode)"
                 )
                 return result
@@ -575,7 +575,7 @@ final class PixivDirectConnection: @unchecked Sendable {
                     throw PixivDirectConnectionError.timedOut
                 }
                 lastError = error
-                Logger.network.debug(
+                AppLog.network.debug(
                     "HTTP/1.1 TCP 节点失败 host=\(host, privacy: .public) endpoint=\(address, privacy: .public) error=\(error.localizedDescription, privacy: .public)"
                 )
             }
@@ -612,7 +612,7 @@ final class PixivDirectConnection: @unchecked Sendable {
                 do {
                     decodedData = try decodedData.gunzipped()
                 } catch {
-                    Logger.network.error(
+                    AppLog.network.error(
                         "HTTP/3 gzip decompression failed host=\(result.response.url?.host ?? "", privacy: .public) inputBytes=\(result.data.count) error=\(error.localizedDescription, privacy: .public)"
                     )
                     throw PixivDirectConnectionError.contentDecodingFailed
@@ -956,7 +956,7 @@ nonisolated private final class PixivHTTP3Session: @unchecked Sendable {
                     self.receiveNext(from: connection)
                 }
             } catch {
-                Logger.network.error(
+                AppLog.network.error(
                     "HTTP/3 direct response parse failed host=\(self.host, privacy: .public) error=\(error.localizedDescription, privacy: .public) \(self.responseParser.diagnosticSummary(), privacy: .public)"
                 )
                 let directError = error as? PixivDirectConnectionError

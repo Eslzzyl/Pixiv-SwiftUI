@@ -169,7 +169,7 @@ final class IllustDetailViewModel {
                     self.preloadDetailPages(around: 0)
                 }
             } catch {
-                Logger.illust.debug("[fetchDetail] FAILED: \(error)")
+                AppLog.illust.debug("[fetchDetail] FAILED: \(error)")
             }
         }
     }
@@ -206,7 +206,7 @@ final class IllustDetailViewModel {
                     .prefix(4)
                     .map { $0 }
             } catch {
-                Logger.illust.debug("[fetchAuthorLatestIllusts] FAILED: \(error)")
+                AppLog.illust.debug("[fetchAuthorLatestIllusts] FAILED: \(error)")
             }
         }
     }
@@ -367,7 +367,7 @@ final class IllustDetailViewModel {
     }
 
     func saveUgoira() async {
-        Logger.illust.debug("开始保存动图: \(self.illust.id)")
+        AppLog.illust.debug("开始保存动图: \(self.illust.id)")
         await DownloadStore.shared.addUgoiraTask(illust)
     }
 

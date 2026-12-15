@@ -98,7 +98,7 @@ final class NovelDetailViewModel {
                     }
                 }
             } catch {
-                Logger.novel.error("Failed to update novel bookmark: \(error)")
+                AppLog.novel.error("Failed to update novel bookmark: \(error)")
                 guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration) else { return }
                 if wasBookmarked && !forceUnbookmark {
                     do {
@@ -106,7 +106,7 @@ final class NovelDetailViewModel {
                         guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration) else { return }
                         novelData = detail
                     } catch {
-                        Logger.novel.error("Failed to reconcile novel bookmark state: \(error)")
+                        AppLog.novel.error("Failed to reconcile novel bookmark state: \(error)")
                     }
                 }
                 showToast?(String(localized: "出错了"))
@@ -129,7 +129,7 @@ final class NovelDetailViewModel {
                     self.isFollowed = detail.user.isFollowed
                 }
             } catch {
-                Logger.novel.error("Failed to fetch user detail: \(error)")
+                AppLog.novel.error("Failed to fetch user detail: \(error)")
             }
         }
     }
@@ -145,7 +145,7 @@ final class NovelDetailViewModel {
                 self.novelData = detail
                 self.isFollowed = detail.user.isFollowed
             } catch {
-                Logger.novel.error("Failed to refresh novel account state: \(error)")
+                AppLog.novel.error("Failed to refresh novel account state: \(error)")
             }
         }
     }
@@ -158,7 +158,7 @@ final class NovelDetailViewModel {
                     self.totalComments = comments.comments.count
                 }
             } catch {
-                Logger.novel.error("Failed to fetch comments: \(error)")
+                AppLog.novel.error("Failed to fetch comments: \(error)")
             }
         }
     }
@@ -206,7 +206,7 @@ final class NovelDetailViewModel {
                     self.isExporting = false
                 }
             } catch {
-                Logger.novel.error("导出小说失败: \(error)")
+                AppLog.novel.error("导出小说失败: \(error)")
                 await MainActor.run {
                     self.isExporting = false
                 }

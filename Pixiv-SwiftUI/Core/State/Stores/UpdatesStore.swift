@@ -82,7 +82,7 @@ class UpdatesStore {
         } catch {
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.error = AppError.unknown(error)
-            Logger.general.error("Failed to fetch updates: \(error.localizedDescription, privacy: .public)")
+            AppLog.general.error("Failed to fetch updates: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -122,7 +122,7 @@ class UpdatesStore {
         } catch {
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.error = AppError.unknown(error)
-            Logger.general.error("Failed to load more updates: \(error.localizedDescription, privacy: .public)")
+            AppLog.general.error("Failed to load more updates: \(error.localizedDescription, privacy: .public)")
             loadingNextUrlUpdates = nil
         }
     }
@@ -162,7 +162,7 @@ class UpdatesStore {
         } catch {
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.error = AppError.unknown(error)
-            Logger.general.error("Failed to fetch following: \(error.localizedDescription, privacy: .public)")
+            AppLog.general.error("Failed to fetch following: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -200,7 +200,7 @@ class UpdatesStore {
         } catch {
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.error = AppError.unknown(error)
-            Logger.general.error("Failed to load more following: \(error.localizedDescription, privacy: .public)")
+            AppLog.general.error("Failed to load more following: \(error.localizedDescription, privacy: .public)")
             loadingNextUrlFollowing = nil
         }
     }

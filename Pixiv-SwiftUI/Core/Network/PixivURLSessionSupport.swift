@@ -85,7 +85,7 @@ final class PixivURLSessionDelegate: NSObject, URLSessionTaskDelegate, @unchecke
         } else {
             imageContext = ""
         }
-        Logger.network.debug(
+        AppLog.network.debug(
             "URLSession metrics host=\(host, privacy: .public) status=\(statusCode) protocols=\(protocolDescription, privacy: .public) h3=\(didUseHTTP3) proxy=\(didUseProxy) durationMs=\(durationMs) responseBytes=\(responseBodyBytes) transactions=\(metrics.transactionMetrics.count)\(imageContext, privacy: .public)"
         )
     }

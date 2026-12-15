@@ -341,7 +341,7 @@ struct DeletedBookmarkDetailView: View {
                 await MainActor.run {
                     isSaving = false
                 }
-                Logger.bookmark.error("导出失败: \(error)")
+                AppLog.bookmark.error("导出失败: \(error)")
             }
         }
     }

@@ -30,7 +30,7 @@ final class TagTranslationService {
     private func loadTranslations() {
         guard let url = Bundle.main.url(forResource: "tags", withExtension: "json"),
               let data = try? Data(contentsOf: url) else {
-            Logger.tagTranslation.error("Failed to load tags.json from Bundle")
+            AppLog.tagTranslation.error("Failed to load tags.json from Bundle")
             return
         }
 
@@ -39,9 +39,9 @@ final class TagTranslationService {
             self.translations = tagTranslations.tags
             self.timestamp = tagTranslations.timestamp
             self.isLoaded = true
-            Logger.tagTranslation.info("Successfully loaded \(self.translations.count) tag translations")
+            AppLog.tagTranslation.info("Successfully loaded \(self.translations.count) tag translations")
         } catch {
-            Logger.tagTranslation.error("Failed to decode tags.json: \(error.localizedDescription)")
+            AppLog.tagTranslation.error("Failed to decode tags.json: \(error.localizedDescription)")
         }
     }
 

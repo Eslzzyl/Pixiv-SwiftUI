@@ -135,7 +135,7 @@ final class SearchViewModel {
                 show404Error = true
             }
         } catch {
-            Logger.search.error("Failed to load illust: \(error.localizedDescription, privacy: .public)")
+            AppLog.search.error("Failed to load illust: \(error.localizedDescription, privacy: .public)")
         }
     }
 

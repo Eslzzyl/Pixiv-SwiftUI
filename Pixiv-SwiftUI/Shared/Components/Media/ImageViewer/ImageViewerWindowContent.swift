@@ -372,7 +372,7 @@ struct ImageViewerWindowContent: View {
                 }
             }
         } catch {
-            Logger.general.error("Failed to save image: \(error)")
+            AppLog.general.error("Failed to save image: \(error)")
         }
     }
 
@@ -388,7 +388,7 @@ struct ImageViewerWindowContent: View {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.writeObjects([nsImage])
         } catch {
-            Logger.general.error("Failed to copy image: \(error)")
+            AppLog.general.error("Failed to copy image: \(error)")
         }
     }
 

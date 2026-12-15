@@ -1,11 +1,11 @@
 import Foundation
 
-struct CrashReport: Codable {
+nonisolated struct CrashReport: Codable {
     let header: ExportHeader
     let data: CrashReportData
 }
 
-struct CrashReportData: Codable {
+nonisolated struct CrashReportData: Codable {
     let crashType: CrashType
     let timestamp: Date
     let appVersion: String
@@ -20,32 +20,32 @@ struct CrashReportData: Codable {
     let logs: String
 }
 
-enum CrashType: String, Codable {
+nonisolated enum CrashType: String, Codable {
     case uncaughtException
     case signal
     case fatalError
     case unknown
 }
 
-struct ExceptionInfo: Codable {
+nonisolated struct ExceptionInfo: Codable {
     let name: String
     let reason: String
     let callStack: [String]
 }
 
-struct SignalInfo: Codable {
+nonisolated struct SignalInfo: Codable {
     let signal: Int32
     let signalName: String
     let address: UInt64?
 }
 
-struct ThreadInfo: Codable {
+nonisolated struct ThreadInfo: Codable {
     let threadNumber: Int
     let threadName: String?
     let isMain: Bool
 }
 
-struct AppStateInfo: Codable {
+nonisolated struct AppStateInfo: Codable {
     let isLoggedIn: Bool
     let currentUserId: String?
     let memoryUsage: UInt64

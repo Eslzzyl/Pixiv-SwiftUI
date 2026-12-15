@@ -206,7 +206,7 @@ final class NovelReaderStore {
         } catch {
             guard isCurrentContent(generation) else { return }
             translationError = "翻译失败，请检查服务配置"
-            Logger.novel.error("Translation failed for paragraph \(index): \(error.localizedDescription, privacy: .public)")
+            AppLog.novel.error("Translation failed for paragraph \(index): \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -275,6 +275,12 @@ final class NovelReaderStore {
     }
 
     func fetch() async {
+        await LogContext.withContext(["novel": String(novelId)]) {
+            await performFetch()
+        }
+    }
+
+    private func performFetch() async {
         guard !isLoading else { return }
 
         cancelTranslationWork(clearResults: true)
@@ -282,7 +288,7 @@ final class NovelReaderStore {
         let requestAccountGeneration = authSession.accountGeneration
         let requestUserId = authSession.currentUserId
 
-        Logger.novel.debug("Fetching content for novelId=\(self.novelId, privacy: .public)")
+        AppLog.novel.debug("Fetching content for novelId=\(self.novelId, privacy: .public)")
         isLoading = true
         error = nil
         resolvedSeriesNavigation = nil
@@ -298,7 +304,7 @@ final class NovelReaderStore {
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else {
                 return
             }
-            Logger.novel.debug("Fetched content, text length=\(fetchedContent.text.count)")
+            AppLog.novel.debug("Fetched content, text length=\(fetchedContent.text.count)")
             content = fetchedContent
             isBookmarked = fetchedContent.isBookmarked ?? false
             let navigation = await resolveSeriesNavigation(for: fetchedContent)
@@ -309,7 +315,7 @@ final class NovelReaderStore {
 
             let cleanedText = NovelTextParser.shared.cleanHTML(fetchedContent.text)
             spans = NovelTextParser.shared.parse(cleanedText, illusts: fetchedContent.illusts, images: fetchedContent.images)
-            Logger.novel.debug("Parsed into \(self.spans.count) spans")
+            AppLog.novel.debug("Parsed into \(self.spans.count) spans")
             logImageDiagnostics(content: fetchedContent, spans: spans)
 
             await cacheStore.preloadCache(for: novelId)
@@ -319,14 +325,14 @@ final class NovelReaderStore {
 
             loadProgress()
             if let index = savedIndex {
-                Logger.novel.debug("Restoring progress to index \(index)")
+                AppLog.novel.debug("Restoring progress to index \(index)")
                 NotificationCenter.default.post(name: .novelReaderShouldRestorePosition, object: nil)
             }
         } catch {
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else {
                 return
             }
-            Logger.novel.error("Fetch failed: \(error.localizedDescription, privacy: .public)")
+            AppLog.novel.error("Fetch failed: \(error.localizedDescription, privacy: .public)")
             self.error = AppError.unknown(error)
             resolvedSeriesNavigation = nil
         }
@@ -352,7 +358,7 @@ final class NovelReaderStore {
 
     private func resolveSeriesNavigation(for content: NovelReaderContent) async -> SeriesNavigation? {
         if let navigation = content.seriesNavigation, navigation.hasAdjacentNovel {
-            Logger.novel.debug("Series navigation source: content")
+            AppLog.novel.debug("Series navigation source: content")
             return navigation
         }
 
@@ -361,7 +367,7 @@ final class NovelReaderStore {
         }
 
         if let navigation = await fetchSeriesNavigationFromSeries(seriesId: seriesId) {
-            Logger.novel.debug("Series navigation source: series fallback")
+            AppLog.novel.debug("Series navigation source: series fallback")
             return navigation
         }
 
@@ -396,7 +402,7 @@ final class NovelReaderStore {
 
             return buildSeriesNavigationIfPossible(from: novels, nextURL: nil)
         } catch {
-            Logger.novel.error("Failed to resolve series navigation from series: \(error.localizedDescription, privacy: .public)")
+            AppLog.novel.error("Failed to resolve series navigation from series: \(error.localizedDescription, privacy: .public)")
             return nil
         }
     }
@@ -452,26 +458,26 @@ final class NovelReaderStore {
             return !imageURL.isEmpty
         }
 
-        Logger.novel.debug("Image diagnostics: uploadedAssets=\(uploadedAssets.count), illustAssets=\(illustAssets.count), uploadedSpans=\(uploadedSpans.count), resolvedUploadedSpans=\(resolvedUploadedSpans.count), pixivSpans=\(pixivSpans.count), resolvedPixivSpans=\(resolvedPixivSpans.count)")
+        AppLog.novel.debug("Image diagnostics: uploadedAssets=\(uploadedAssets.count), illustAssets=\(illustAssets.count), uploadedSpans=\(uploadedSpans.count), resolvedUploadedSpans=\(resolvedUploadedSpans.count), pixivSpans=\(pixivSpans.count), resolvedPixivSpans=\(resolvedPixivSpans.count)")
 
         for image in uploadedAssets.prefix(5) {
             let preferredURL = image.preferredDisplayURL ?? "nil"
             let host = URL(string: preferredURL)?.host ?? "nil"
-            Logger.novel.debug("Uploaded asset: id=\(image.id ?? "nil"), host=\(host), preferredURL=\(preferredURL)")
+            AppLog.novel.debug("Uploaded asset: id=\(image.id ?? "nil"), host=\(host), preferredURL=\(preferredURL)")
         }
 
         for illust in illustAssets.prefix(5) {
             let previewURL = [illust.illust.imageUrls.large, illust.illust.imageUrls.medium, illust.illust.imageUrls.squareMedium]
                 .first(where: { !$0.isEmpty }) ?? "nil"
             let host = URL(string: previewURL)?.host ?? "nil"
-            Logger.novel.debug("Pixiv asset: illustId=\(illust.illust.id), host=\(host), previewURL=\(previewURL)")
+            AppLog.novel.debug("Pixiv asset: illustId=\(illust.illust.id), host=\(host), previewURL=\(previewURL)")
         }
 
         for span in uploadedSpans.prefix(5) {
             let imageKey = span.metadata?["imageKey"] as? String ?? "nil"
             let imageURL = span.metadata?["imageUrl"] as? String ?? "nil"
             let host = URL(string: imageURL)?.host ?? "nil"
-            Logger.novel.debug("Uploaded span: spanId=\(span.id), imageKey=\(imageKey), host=\(host), imageURL=\(imageURL)")
+            AppLog.novel.debug("Uploaded span: spanId=\(span.id), imageKey=\(imageKey), host=\(host), imageURL=\(imageURL)")
         }
 
         let unresolvedUploadedKeys = uploadedSpans.prefix(20).compactMap { span -> String? in
@@ -480,7 +486,7 @@ final class NovelReaderStore {
             return span.metadata?["imageKey"] as? String
         }
         if !unresolvedUploadedKeys.isEmpty {
-            Logger.novel.debug("Uploaded spans unresolved keys: \(unresolvedUploadedKeys.joined(separator: ", "))")
+            AppLog.novel.debug("Uploaded spans unresolved keys: \(unresolvedUploadedKeys.joined(separator: ", "))")
         }
 
         for span in pixivSpans.prefix(5) {
@@ -488,7 +494,7 @@ final class NovelReaderStore {
             let targetIndex = span.metadata?["targetIndex"] as? Int ?? -1
             let imageURL = span.metadata?["imageUrl"] as? String ?? "nil"
             let host = URL(string: imageURL)?.host ?? "nil"
-            Logger.novel.debug("Pixiv span: spanId=\(span.id), illustId=\(illustId), targetIndex=\(targetIndex), host=\(host), imageURL=\(imageURL)")
+            AppLog.novel.debug("Pixiv span: spanId=\(span.id), illustId=\(illustId), targetIndex=\(targetIndex), host=\(host), imageURL=\(imageURL)")
         }
     }
 
@@ -733,7 +739,7 @@ final class NovelReaderStore {
                         return
                     }
                     translationError = "批量翻译失败，已回退单段翻译"
-                    Logger.novel.error("Batch translation failed: \(message)")
+                    AppLog.novel.error("Batch translation failed: \(message)")
 
                     for index in indices {
                         translatingIndices.remove(index)
@@ -890,7 +896,7 @@ private func performTranslation(text: String, serviceId: String, targetLanguage:
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else {
                 return
             }
-            Logger.novel.error("Failed to toggle bookmark: \(error.localizedDescription, privacy: .public)")
+            AppLog.novel.error("Failed to toggle bookmark: \(error.localizedDescription, privacy: .public)")
         }
     }
 

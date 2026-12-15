@@ -411,7 +411,7 @@ struct SearchResultView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 8)
                     .onChange(of: selectedTab) { _, newValue in
-                        Logger.search.debug("selectedTab changed to \(newValue)")
+                        AppLog.search.debug("selectedTab changed to \(newValue)")
                     }
 
                     resultContent(columnCount: dynamicColumnCount, waterfallWidth: waterfallWidth, userColumnCount: userColumnCount)
@@ -444,7 +444,7 @@ struct SearchResultView: View {
                 vm.recalculateShouldBlurFlags()
             }
             .onChange(of: selectedTab) { _, newValue in
-                Logger.search.debug("selectedTab changed to \(newValue)")
+                AppLog.search.debug("selectedTab changed to \(newValue)")
                 if newValue == 1 {
                     scheduleSearch {
                         await vm.performNovelSearch()
@@ -452,22 +452,22 @@ struct SearchResultView: View {
                 }
             }
             .onAppear {
-                Logger.search.debug("Appeared: word='\(word)', viewId=\(viewId)")
+                AppLog.search.debug("Appeared: word='\(word)', viewId=\(viewId)")
             }
             .task {
-                Logger.search.debug("task started: word='\(word)', viewId=\(viewId)")
+                AppLog.search.debug("task started: word='\(word)', viewId=\(viewId)")
                 if store.illustResults.isEmpty && store.novelResults.isEmpty && store.userResults.isEmpty {
-                    Logger.search.debug("performing search")
+                    AppLog.search.debug("performing search")
                     await vm.performIllustSearch()
                 } else {
-                    Logger.search.debug("skipping search - results already exist")
+                    AppLog.search.debug("skipping search - results already exist")
                 }
             }
             .onDisappear {
                 searchTask?.cancel()
                 searchTask = nil
                 store.cancelBackgroundTasks()
-                Logger.search.debug("disappeared: word='\(word)', viewId=\(viewId)")
+                AppLog.search.debug("disappeared: word='\(word)', viewId=\(viewId)")
             }
             .onFilterSettingsChange(from: settingStore, perform: vm.recalculateShouldBlurFlags)
         }

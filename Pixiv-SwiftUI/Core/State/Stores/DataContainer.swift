@@ -58,7 +58,7 @@ final class DataContainer {
             return
         } catch {
             persistenceErrorDescription = error.localizedDescription
-            Logger.database.error("无法初始化持久化 SwiftData 容器: \(error.localizedDescription, privacy: .public)")
+            AppLog.database.error("无法初始化持久化 SwiftData 容器: \(error.localizedDescription, privacy: .public)")
         }
 
         // 尝试全 Schema 内存容器
@@ -71,7 +71,7 @@ final class DataContainer {
             return
         }
 
-        Logger.database.error("警告: 内存模式也失败，使用最小化 Schema 回退。")
+        AppLog.database.error("警告: 内存模式也失败，使用最小化 Schema 回退。")
 
         // 最终回退：空 Schema + 内存模式，保证应用不会因 SwiftData 初始化失败而崩溃
         let fallbackContainer = DataContainer.createFallbackContainer()

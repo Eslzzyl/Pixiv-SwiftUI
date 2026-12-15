@@ -463,7 +463,7 @@ final class SearchResultStore {
             }
         } catch {
             guard isActiveSearchSession(searchSessionID) else { return }
-            Logger.search.error("Failed to load more illusts: \(error.localizedDescription, privacy: .public)")
+            AppLog.search.error("Failed to load more illusts: \(error.localizedDescription, privacy: .public)")
             illustLoadMoreError = AppError.unknown(error)
         }
     }
@@ -486,7 +486,7 @@ final class SearchResultStore {
             self.userHasMore = !more.isEmpty
         } catch {
             guard isActiveSearchSession(searchSessionID) else { return }
-            Logger.search.error("Failed to load more users: \(error.localizedDescription, privacy: .public)")
+            AppLog.search.error("Failed to load more users: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -766,7 +766,7 @@ final class SearchResultStore {
             }
         } catch {
             guard isActiveSearchSession(searchSessionID) else { return }
-            Logger.search.error("Failed to load more novels: \(error.localizedDescription, privacy: .public)")
+            AppLog.search.error("Failed to load more novels: \(error.localizedDescription, privacy: .public)")
             novelLoadMoreError = AppError.unknown(error)
         }
     }
@@ -1046,7 +1046,7 @@ final class SearchResultStore {
                 self.novelSearchSignature = prefetchNovelSignature
             } catch is CancellationError {
             } catch {
-                Logger.search.error("Failed to complete supplemental search preload: \(error.localizedDescription, privacy: .public)")
+                AppLog.search.error("Failed to complete supplemental search preload: \(error.localizedDescription, privacy: .public)")
             }
         }
     }

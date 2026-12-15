@@ -115,7 +115,7 @@ final class NetworkClient {
             let allTasks = dataTasks + uploadTasks + downloadTasks
             allTasks.forEach { $0.cancel() }
             session.invalidateAndCancel()
-            Logger.network.debug("网络模式切换: 已取消 \(allTasks.count) 个进行中的请求")
+            AppLog.network.debug("网络模式切换: 已取消 \(allTasks.count) 个进行中的请求")
         }
     }
 
@@ -276,7 +276,7 @@ final class NetworkClient {
             (bytes, response) = try await requestSession.bytes(for: request)
         } catch {
             guard !Task.isCancelled else { throw error }
-            Logger.network.error(
+            AppLog.network.error(
                 "image byte stream retry via file stream imageKey=\(imageKey, privacy: .public) reason=\(error.localizedDescription, privacy: .public)"
             )
             let fallbackURL = FileManager.default.temporaryDirectory
@@ -298,7 +298,7 @@ final class NetworkClient {
                 throw NetworkError.httpError(httpResponse.statusCode)
             }
             let data = try Data(contentsOf: downloadURL)
-            Logger.network.info(
+            AppLog.network.info(
                 "image byte stream file retry completed imageKey=\(imageKey, privacy: .public) receivedBytes=\(data.count) totalBytes=\(httpResponse.expectedContentLength)"
             )
             return (data, httpResponse)
@@ -318,7 +318,7 @@ final class NetworkClient {
         let progressIntervalBytes = total.map {
             Int(max(1, min(Int64(64 * 1024), $0 / 20)))
         } ?? (64 * 1024)
-        Logger.network.debug(
+        AppLog.network.debug(
             "image byte stream started imageKey=\(imageKey, privacy: .public) status=\(httpResponse.statusCode) expectedBytes=\(httpResponse.expectedContentLength) rangeTotal=\(rangeTotal.map(String.init) ?? "unknown") totalBytes=\(total.map(String.init) ?? "unknown") progressIntervalBytes=\(progressIntervalBytes)"
         )
         var data = Data()
@@ -346,7 +346,7 @@ final class NetworkClient {
             received += Int64(buffer.count)
             onProgress(received, total)
         }
-        Logger.network.debug(
+        AppLog.network.debug(
             "image byte stream completed imageKey=\(imageKey, privacy: .public) receivedBytes=\(received) totalBytes=\(total.map(String.init) ?? "unknown")"
         )
         return (data, httpResponse)
@@ -422,6 +422,30 @@ final class NetworkClient {
         isLongContent: Bool,
         retryCount: Int = 0
     ) async throws -> T {
+        if retryCount == 0 {
+            return try await LogContext.withContext(["req": LogContext.makeID()]) {
+                try await performRequest(
+                    request,
+                    responseType: responseType,
+                    isLongContent: isLongContent,
+                    retryCount: 0
+                )
+            }
+        }
+        return try await performRequest(
+            request,
+            responseType: responseType,
+            isLongContent: isLongContent,
+            retryCount: retryCount
+        )
+    }
+
+    private func performRequest<T: Decodable>(
+        _ request: URLRequest,
+        responseType: T.Type,
+        isLongContent: Bool,
+        retryCount: Int
+    ) async throws -> T {
         var request = request
         let initialHeaders = request.allHTTPHeaderFields ?? [:]
         if retryCount == 0,
@@ -454,19 +478,19 @@ final class NetworkClient {
             data: data
         ) {
             #if DEBUG
-            Logger.token.debug("检测到 OAuth 错误，尝试刷新 token...")
+            AppLog.token.debug("检测到 OAuth 错误，尝试刷新 token...")
             #endif
             let failedToken = bearerToken(from: request.allHTTPHeaderFields ?? [:])
             try await SessionManager.shared.refreshTokenIfNeeded(failedToken: failedToken, force: true)
 
             #if DEBUG
-            Logger.token.info("Token 刷新成功，重试请求")
+            AppLog.token.info("Token 刷新成功，重试请求")
             #endif
 
             if retryCount < 1 {
                 var newRequest = request
                 SessionManager.shared.applyFreshAuthHeaders(to: &newRequest)
-                return try await perform(newRequest, responseType: responseType, isLongContent: isLongContent, retryCount: retryCount + 1)
+                return try await performRequest(newRequest, responseType: responseType, isLongContent: isLongContent, retryCount: retryCount + 1)
             }
         }
 
@@ -1060,7 +1084,7 @@ final class NetworkClient {
         fallbackRequest.assumesHTTP3Capable = false
         try fallbackDeadline.apply(to: &fallbackRequest)
 
-        Logger.network.info(
+        AppLog.network.info(
             "HTTP/1.1 TCP fallback started origin=\(origin, privacy: .public) cause=\(cause, privacy: .public) timeout=\(timeout)"
         )
 
@@ -1083,14 +1107,14 @@ final class NetworkClient {
             } else {
                 errorDescription = error.localizedDescription
             }
-            Logger.network.error(
+            AppLog.network.error(
                 "HTTP/1.1 TCP fallback failed origin=\(origin, privacy: .public) cause=\(cause, privacy: .public) error=\(errorDescription, privacy: .public)"
             )
             throw PixivDirectConnectionError.directTCPFallbackFailed
         }
 
         let tcpPreferenceEnabled = await directTCPFallbackPolicy.recordTCPSuccess(for: origin)
-        Logger.network.info(
+        AppLog.network.info(
             "HTTP/1.1 TCP fallback completed origin=\(origin, privacy: .public) status=\((result.1 as? HTTPURLResponse)?.statusCode ?? -1) preferenceEnabled=\(tcpPreferenceEnabled) cooldown=30s"
         )
         return result
@@ -1250,7 +1274,7 @@ final class NetworkClient {
                 throw PixivDirectConnectionError.timedOut
             }
         }
-        Logger.network.debug("请求将在 \(delay)ms 后自动重试")
+        AppLog.network.debug("请求将在 \(delay)ms 后自动重试")
         try await Task.sleep(for: .milliseconds(delay))
         try deadline?.check()
     }
@@ -1279,7 +1303,6 @@ final class NetworkClient {
 
     /// 调试：打印请求信息
     private func debugPrintRequest(_ request: URLRequest) {
-        #if DEBUG
             let url: String
             if var components = request.url.flatMap({
                 URLComponents(url: $0, resolvingAgainstBaseURL: false)
@@ -1298,41 +1321,36 @@ final class NetworkClient {
             }
             let method = request.httpMethod ?? "GET"
             let directModeEnabled = useDirectConnection
-            Logger.network.debug(
+            AppLog.network.debug(
                 "request directModeEnabled=\(directModeEnabled) method=\(method, privacy: .public) url=\(url, privacy: .public)"
             )
-        #endif
     }
 
     /// 调试：打印成功信息
     private func debugPrintSuccess(_ request: URLRequest, data: Data) {
-        #if DEBUG
             do {
                 if let json = try JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] {
                     if let illusts = json["illusts"] as? [Any] {
-                        Logger.network.info("成功获取 \(illusts.count) 个插画")
+                        AppLog.network.info("成功获取 \(illusts.count) 个插画")
                     } else if let userPreviews = json["user_previews"] as? [Any] {
-                        Logger.network.debug("成功获取 \(userPreviews.count) 个用户预览")
+                        AppLog.network.debug("成功获取 \(userPreviews.count) 个用户预览")
                     } else {
-                        Logger.network.info("请求成功")
+                        AppLog.network.info("请求成功")
                     }
                 } else {
-                    Logger.network.info("请求成功")
+                    AppLog.network.info("请求成功")
                 }
             } catch {
-                Logger.network.info("请求成功")
+                AppLog.network.info("请求成功")
             }
-        #endif
     }
 
     /// 调试：打印响应信息（仅失败时）
     private func debugPrintResponse(_ response: HTTPURLResponse, data: Data, isLongContent: Bool = false) {
-        #if DEBUG
-            Logger.network.debug("请求失败，状态码: \(response.statusCode)")
+            AppLog.network.debug("请求失败，状态码: \(response.statusCode)")
             if let responseString = String(data: data, encoding: .utf8), !responseString.isEmpty {
-                Logger.network.debug("错误详情: \(responseString.redactingSensitiveValues())")
+                AppLog.network.debug("错误详情: \(responseString.redactingSensitiveValues())")
             }
-        #endif
     }
 
     /// 获取原始响应文本（用于 HTML 响应）
@@ -1350,7 +1368,7 @@ final class NetworkClient {
         }
 
         #if DEBUG
-        Logger.network.debug("GET \(url.absoluteString, privacy: .public)")
+        AppLog.network.debug("GET \(url.absoluteString, privacy: .public)")
         #endif
 
         let (data, response) = try await urlSessionData(for: request)
@@ -1361,7 +1379,7 @@ final class NetworkClient {
 
         guard (200...299).contains(httpResponse.statusCode) else {
             #if DEBUG
-            Logger.network.debug("请求失败，状态码: \(httpResponse.statusCode)")
+            AppLog.network.debug("请求失败，状态码: \(httpResponse.statusCode)")
             #endif
             throw NetworkError.httpError(httpResponse.statusCode)
         }

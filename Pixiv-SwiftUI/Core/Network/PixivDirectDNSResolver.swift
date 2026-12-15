@@ -128,7 +128,7 @@ actor PixivDirectDNSResolver {
                     for: host
                 )
             }
-            Logger.network.info(
+            AppLog.network.info(
                 "HTTP/3 DoH lookup accepted host=\(host, privacy: .public) addresses=\(resolution.addresses.count) ttl=\(resolution.ttl)"
             )
         } else {
@@ -209,13 +209,13 @@ actor PixivDirectDNSResolver {
                 maximumAddresses: maximumAddresses
             )
             if resolution == nil {
-                Logger.network.notice(
+                AppLog.network.notice(
                     "HTTP/3 DoH response rejected host=\(host, privacy: .public) reason=no usable IPv4 answer"
                 )
             }
             return resolution
         } catch {
-            Logger.network.debug(
+            AppLog.network.debug(
                 "HTTP/3 DoH lookup failed host=\(host, privacy: .public) error=\(error.localizedDescription, privacy: .public)"
             )
             return nil

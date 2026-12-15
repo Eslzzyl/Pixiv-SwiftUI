@@ -20,12 +20,12 @@ enum ImageOCRService {
         from cgImage: CGImage,
         languages: [String]
     ) async throws -> [ImageOCRResult] {
-        Logger.general.debug("ImageOCRService: Starting OCR, image size=\(cgImage.width)x\(cgImage.height), languages=\(languages.joined(separator: ","))")
+        AppLog.general.debug("ImageOCRService: Starting OCR, image size=\(cgImage.width)x\(cgImage.height), languages=\(languages.joined(separator: ","))")
 
         let results = try await visionRecognize(from: cgImage, languages: languages, level: .accurate)
 
         if results.isEmpty {
-            Logger.general.debug("ImageOCRService: .accurate returned 0 results, falling back to .fast")
+            AppLog.general.debug("ImageOCRService: .accurate returned 0 results, falling back to .fast")
             return try await visionRecognize(from: cgImage, languages: languages, level: .fast)
         }
 
@@ -56,10 +56,10 @@ enum ImageOCRService {
                         )
                     } ?? []
 
-                    Logger.general.debug("ImageOCRService: \(level == .accurate ? ".accurate" : ".fast") found \(results.count) text regions")
+                    AppLog.general.debug("ImageOCRService: \(level == .accurate ? ".accurate" : ".fast") found \(results.count) text regions")
                     continuation.resume(returning: results)
                 } catch {
-                    Logger.general.error("ImageOCRService: OCR failed (\(level == .accurate ? "accurate" : "fast")) - \(error.localizedDescription, privacy: .public)")
+                    AppLog.general.error("ImageOCRService: OCR failed (\(level == .accurate ? "accurate" : "fast")) - \(error.localizedDescription, privacy: .public)")
                     continuation.resume(throwing: error)
                 }
             }

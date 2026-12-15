@@ -34,7 +34,7 @@ class BookmarksStore {
     }
 
     func cancelCurrentFetch() {
-        Logger.bookmark.debug("取消当前请求")
+        AppLog.bookmark.debug("取消当前请求")
         fetchGeneration &+= 1
         loadingNextUrl = nil
         isLoadingBookmarks = false
@@ -60,20 +60,20 @@ class BookmarksStore {
         let capturedRestrict = self.bookmarkRestrict
         let cacheKey = CacheManager.bookmarksKey(userId: userId, restrict: capturedRestrict)
 
-        Logger.bookmark.debug("fetchBookmarks: restrict=\(capturedRestrict, privacy: .public), userId=\(userId, privacy: .public), forceRefresh=\(forceRefresh)")
+        AppLog.bookmark.debug("fetchBookmarks: restrict=\(capturedRestrict, privacy: .public), userId=\(userId, privacy: .public), forceRefresh=\(forceRefresh)")
 
         guard requestAccountGeneration == authSession.accountGeneration,
               requestUserId == authSession.currentUserId else { return }
 
         if !forceRefresh {
             if let cached: ([Illusts], String?) = cache.get(forKey: cacheKey) {
-                Logger.bookmark.debug("从缓存加载: key=\(cacheKey, privacy: .public), count=\(cached.0.count)")
+                AppLog.bookmark.debug("从缓存加载: key=\(cacheKey, privacy: .public), count=\(cached.0.count)")
                 self.bookmarks = cached.0
                 self.nextUrlBookmarks = cached.1
                 return
             }
             guard !isLoadingBookmarks else {
-                Logger.bookmark.debug("跳过: 已在加载中")
+                AppLog.bookmark.debug("跳过: 已在加载中")
                 return
             }
         } else if isLoadingBookmarks {
@@ -90,18 +90,18 @@ class BookmarksStore {
         }
 
         do {
-            Logger.bookmark.debug("开始网络请求: restrict=\(capturedRestrict, privacy: .public)")
+            AppLog.bookmark.debug("开始网络请求: restrict=\(capturedRestrict, privacy: .public)")
             let (illusts, nextUrl) = try await api.userAPI.getUserBookmarksIllusts(userId: userId, restrict: capturedRestrict)
 
             guard requestGeneration == self.fetchGeneration,
                   requestAccountGeneration == self.authSession.accountGeneration,
                   requestUserId == self.authSession.currentUserId,
                   capturedRestrict == self.bookmarkRestrict else {
-                Logger.bookmark.debug("丢弃结果: restrict已改变, captured=\(capturedRestrict, privacy: .public), current=\(self.bookmarkRestrict, privacy: .public)")
+                AppLog.bookmark.debug("丢弃结果: restrict已改变, captured=\(capturedRestrict, privacy: .public), current=\(self.bookmarkRestrict, privacy: .public)")
                 return
             }
 
-            Logger.bookmark.info("请求完成: restrict=\(capturedRestrict, privacy: .public), count=\(illusts.count)")
+            AppLog.bookmark.info("请求完成: restrict=\(capturedRestrict, privacy: .public), count=\(illusts.count)")
             self.bookmarks = illusts
             self.nextUrlBookmarks = nextUrl
             cache.set((illusts, nextUrl), forKey: cacheKey, expiration: expiration)
@@ -114,7 +114,7 @@ class BookmarksStore {
                   requestAccountGeneration == self.authSession.accountGeneration,
                   requestUserId == self.authSession.currentUserId else { return }
             self.error = AppError.unknown(error)
-            Logger.bookmark.error("Failed to fetch bookmarks: \(error.localizedDescription, privacy: .public)")
+            AppLog.bookmark.error("Failed to fetch bookmarks: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -166,7 +166,7 @@ class BookmarksStore {
                   requestAccountGeneration == self.authSession.accountGeneration,
                   requestUserId == self.authSession.currentUserId else { return }
             self.error = AppError.unknown(error)
-            Logger.bookmark.error("Failed to load more bookmarks: \(error.localizedDescription, privacy: .public)")
+            AppLog.bookmark.error("Failed to load more bookmarks: \(error.localizedDescription, privacy: .public)")
             loadingNextUrl = nil
         }
     }

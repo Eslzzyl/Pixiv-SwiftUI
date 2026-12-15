@@ -354,7 +354,7 @@ struct UserDetailView: View {
                 store.userDetail?.user.isFollowed = true
             }
         } catch {
-            Logger.user.error("Follow toggle failed: \(error)")
+            AppLog.user.error("Follow toggle failed: \(error)")
         }
     }
 
@@ -372,7 +372,7 @@ struct UserDetailView: View {
             isFollowed = true
             store.userDetail?.user.isFollowed = true
         } catch {
-            Logger.user.error("Follow user failed: \(error)")
+            AppLog.user.error("Follow user failed: \(error)")
         }
     }
 
@@ -390,7 +390,7 @@ struct UserDetailView: View {
             isFollowed = false
             store.userDetail?.user.isFollowed = false
         } catch {
-            Logger.user.error("Unfollow user failed: \(error)")
+            AppLog.user.error("Unfollow user failed: \(error)")
         }
     }
 

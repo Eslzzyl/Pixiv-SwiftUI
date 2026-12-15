@@ -28,7 +28,7 @@ struct ErrorStateView: View {
 #Preview("带重试") {
     ErrorStateView(
         message: "网络连接失败，请检查网络设置",
-        retryAction: { Logger.general.debug("重试") }
+        retryAction: { AppLog.general.debug("重试") }
     )
     .frame(height: 300)
 }

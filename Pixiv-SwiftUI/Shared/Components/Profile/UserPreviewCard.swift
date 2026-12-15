@@ -142,7 +142,7 @@ struct UserPreviewCard: View {
                     }
                     self.isFollowed = previousState
                 }
-                Logger.user.error("Failed to toggle follow: \(error)")
+                AppLog.user.error("Failed to toggle follow: \(error)")
             }
         }
     }

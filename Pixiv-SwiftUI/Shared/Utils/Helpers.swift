@@ -118,7 +118,7 @@ public struct CachedAsyncImage: View {
         let requestRole = PixivImageRequestLogContext.role(for: ImageRequestPriority.visible)
         let cacheTarget = targetCache == nil ? "default" : "custom"
         let startedAt = DispatchTime.now().uptimeNanoseconds
-        Logger.network.debug(
+        AppLog.network.debug(
             "image view load started id=\(loadID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) role=\(requestRole, privacy: .public) cacheTarget=\(cacheTarget, privacy: .public)"
         )
 
@@ -183,7 +183,7 @@ public struct CachedAsyncImage: View {
             let cacheType = requestResult.cacheType
 
             guard !Task.isCancelled else {
-                Logger.network.debug(
+                AppLog.network.debug(
                     "image view load cancelled id=\(loadID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) phase=retrieve cache=\(cacheType, privacy: .public) retrieveDurationMs=\(retrieveDurationMs)"
                 )
                 return
@@ -205,14 +205,14 @@ public struct CachedAsyncImage: View {
                 }
                 onImageLoaded?(CGSize(width: requestResult.image.size.width, height: requestResult.image.size.height))
                 let stateUpdateDurationMs = (DispatchTime.now().uptimeNanoseconds - stateUpdateStartedAt) / 1_000_000
-                Logger.network.info(
+                AppLog.network.info(
                     "image view ready id=\(loadID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) role=\(requestRole, privacy: .public) cache=\(cacheType, privacy: .public) retrieveDurationMs=\(retrieveDurationMs) stateUpdateDurationMs=\(stateUpdateDurationMs) imageWidth=\(Int(requestResult.image.size.width)) imageHeight=\(Int(requestResult.image.size.height))"
                 )
             }
         } catch {
             let outcome = PixivImageRequestLogContext.isCancellation(error) ? "cancelled" : "failed"
             let durationMs = (DispatchTime.now().uptimeNanoseconds - startedAt) / 1_000_000
-            Logger.network.error(
+            AppLog.network.error(
                 "image view load \(outcome, privacy: .public) id=\(loadID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) role=\(requestRole, privacy: .public) durationMs=\(durationMs) error=\(error.localizedDescription, privacy: .public)"
             )
         }
@@ -426,7 +426,7 @@ struct ImageURLHelper {
         }
 
         guard !sources.isEmpty else { return }
-        Logger.network.debug(
+        AppLog.network.debug(
             "image prefetch scheduled kind=cover quality=\(quality) count=\(sources.count) offset=\(startIndex)"
         )
         ImagePrefetchCoordinator.shared.enqueue(
@@ -467,7 +467,7 @@ struct ImageURLHelper {
         }
 
         guard !sources.isEmpty else { return }
-        Logger.network.debug(
+        AppLog.network.debug(
             "image prefetch scheduled kind=page quality=\(quality) count=\(sources.count) start=\(startIndex) requested=\(pageCount)"
         )
         ImagePrefetchCoordinator.shared.enqueue(

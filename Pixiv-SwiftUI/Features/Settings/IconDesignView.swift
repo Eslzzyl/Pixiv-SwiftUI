@@ -69,9 +69,9 @@ struct IconExportView: View {
             if response == .OK, let url = savePanel.url {
                 do {
                     try pngData.write(to: url)
-                    Logger.download.info("✅ 成功导出到: \(url.path)")
+                    AppLog.download.info("✅ 成功导出到: \(url.path)")
                 } catch {
-                    Logger.download.debug("❌ 保存失败: \(error)")
+                    AppLog.download.debug("❌ 保存失败: \(error)")
                 }
             }
         }

@@ -30,8 +30,8 @@ enum AuthCredentialStorage {
     ) -> Bool {
         let expiryDate = Date().addingTimeInterval(TimeInterval(expiresIn))
         let expiryString = ISO8601DateFormatter().string(from: expiryDate)
-        Logger.token.debug("服务端返回 expires_in=\(expiresIn)s (\(Double(expiresIn) / 60) 分钟)")
-        Logger.token.debug("token 过期时间: \(expiryString, privacy: .public)")
+        AppLog.token.debug("服务端返回 expires_in=\(expiresIn)s (\(Double(expiresIn) / 60) 分钟)")
+        AppLog.token.debug("token 过期时间: \(expiryString, privacy: .public)")
 
         let snapshot = AuthTokenSnapshot(
             accessToken: accessToken,
@@ -63,7 +63,7 @@ enum AuthCredentialStorage {
                 )
             }
         } catch {
-            Logger.auth.error("Failed to save Web API session to keychain for \(userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            AppLog.auth.error("Failed to save Web API session to keychain for \(userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -79,10 +79,10 @@ enum AuthCredentialStorage {
                 )
             } catch let error as KeychainError where error.isInteractionNotAllowed {
                 keychainLocked = true
-                Logger.auth.debug("Keychain locked before first unlock for \(userId, privacy: .public) (\(type.rawValue, privacy: .public))")
+                AppLog.auth.debug("Keychain locked before first unlock for \(userId, privacy: .public) (\(type.rawValue, privacy: .public))")
                 return nil
             } catch {
-                Logger.auth.error("Failed to load keychain item \(type.rawValue, privacy: .public) for \(userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                AppLog.auth.error("Failed to load keychain item \(type.rawValue, privacy: .public) for \(userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 return nil
             }
         }
@@ -123,7 +123,7 @@ enum AuthCredentialStorage {
             try KeychainHelper.delete(service: KeychainHelper.Service.authTokens, account: KeychainHelper.accountKey(userId: userId, type: .phpsessid))
             try KeychainHelper.delete(service: KeychainHelper.Service.authTokens, account: KeychainHelper.accountKey(userId: userId, type: .tokenExpiry))
         } catch {
-            Logger.auth.error("Failed to delete tokens from keychain for \(userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            AppLog.auth.error("Failed to delete tokens from keychain for \(userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
 
         UserDefaults.standard.removeObject(forKey: migrationKeyPrefix + userId)
@@ -146,7 +146,7 @@ enum AuthCredentialStorage {
             }
             return true
         } catch {
-            Logger.auth.error("Failed to save tokens to keychain for \(userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            AppLog.auth.error("Failed to save tokens to keychain for \(userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return false
         }
     }

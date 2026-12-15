@@ -187,7 +187,7 @@ private final class SauceNaoResultListStore {
                 items.append(item)
             } catch {
                 failedDetailCount += 1
-                Logger.search.error("load illust failed: \(match.illustId), error: \(error.localizedDescription)")
+                AppLog.search.error("load illust failed: \(match.illustId), error: \(error.localizedDescription)")
             }
         }
     }

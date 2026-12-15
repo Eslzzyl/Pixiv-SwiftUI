@@ -37,17 +37,17 @@ struct ImageSaver {
     static func saveToPhotosAlbum(data: Data, fileExtension: String = "jpg") async throws {
         #if os(iOS)
         let normalizedExtension = normalizedPhotoFileExtension(fileExtension)
-        Logger.download.debug("开始保存到相册，数据大小: \(data.count) bytes, 扩展名: \(normalizedExtension, privacy: .public)")
+        AppLog.download.debug("开始保存到相册，数据大小: \(data.count) bytes, 扩展名: \(normalizedExtension, privacy: .public)")
 
         let status = PHPhotoLibrary.authorizationStatus(for: .addOnly)
-        Logger.download.debug("相册权限状态: \(status.rawValue)")
+        AppLog.download.debug("相册权限状态: \(status.rawValue)")
 
         switch status {
         case .authorized, .limited:
             break
         case .notDetermined:
             let newStatus = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-            Logger.download.debug("请求权限后状态: \(newStatus.rawValue)")
+            AppLog.download.debug("请求权限后状态: \(newStatus.rawValue)")
             if newStatus != .authorized && newStatus != .limited {
                 throw ImageSaverError.permissionDenied
             }
@@ -73,7 +73,7 @@ struct ImageSaver {
         } catch {
             throw ImageSaverError.writeFailed(error.localizedDescription)
         }
-        Logger.download.info("保存到相册成功")
+        AppLog.download.info("保存到相册成功")
         #else
         throw ImageSaverError.permissionDenied
         #endif
@@ -149,11 +149,11 @@ struct ImageSaver {
 
     static func downloadImage(from urlString: String) async throws -> Data {
         guard let url = URL(string: urlString) else {
-            Logger.download.error("无效的 URL: \(urlString, privacy: .public)")
+            AppLog.download.error("无效的 URL: \(urlString, privacy: .public)")
             throw ImageSaverError.downloadFailed("无效的 URL")
         }
 
-        Logger.download.debug("开始下载: \(url.lastPathComponent, privacy: .public)")
+        AppLog.download.debug("开始下载: \(url.lastPathComponent, privacy: .public)")
 
         var headers: [String: String] = [:]
         if let modifiedRequest = PixivImageLoader.shared.modified(for: URLRequest(url: url)) {
@@ -164,22 +164,22 @@ struct ImageSaver {
         let data = try Data(contentsOf: tempURL)
         try? FileManager.default.removeItem(at: tempURL)
 
-        Logger.download.debug("下载完成，数据大小: \(data.count) bytes")
+        AppLog.download.debug("下载完成，数据大小: \(data.count) bytes")
 
         guard let httpResponse = response as? HTTPURLResponse else {
-            Logger.download.error("错误: 无效的 HTTP 响应")
+            AppLog.download.error("错误: 无效的 HTTP 响应")
             throw ImageSaverError.downloadFailed("无效的 HTTP 响应")
         }
 
-        Logger.download.debug("HTTP 状态码: \(httpResponse.statusCode), Content-Type: \(httpResponse.value(forHTTPHeaderField: "Content-Type") ?? "nil")")
+        AppLog.download.debug("HTTP 状态码: \(httpResponse.statusCode), Content-Type: \(httpResponse.value(forHTTPHeaderField: "Content-Type") ?? "nil")")
 
         guard (200...299).contains(httpResponse.statusCode) else {
-            Logger.download.error("错误: HTTP 状态码异常 \(httpResponse.statusCode)")
+            AppLog.download.error("错误: HTTP 状态码异常 \(httpResponse.statusCode)")
             throw ImageSaverError.downloadFailed("HTTP 错误: \(httpResponse.statusCode)")
         }
 
         guard !data.isEmpty else {
-            Logger.download.error("错误: 返回数据为空")
+            AppLog.download.error("错误: 返回数据为空")
             throw ImageSaverError.downloadFailed("返回数据为空")
         }
 

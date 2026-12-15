@@ -112,7 +112,7 @@ struct IllustDetailRelatedSection: View {
         }
         .onAppear {
             recalculateCaches()
-            Logger.illust.debug("onAppear - relatedCount: \(relatedIllusts.count), isLoggedIn: \(isLoggedIn)")
+            AppLog.illust.debug("onAppear - relatedCount: \(relatedIllusts.count), isLoggedIn: \(isLoggedIn)")
             if isLoggedIn && relatedIllusts.isEmpty && !isLoadingRelated {
                 fetchRelatedIllusts()
             }
@@ -228,7 +228,7 @@ struct IllustDetailRelatedSection: View {
                             ProgressView()
                                 .id(relatedNextUrl)
                                 .onAppear {
-                                    Logger.illust.debug("loadMore triggered \(paginationURLSummary(relatedNextUrl), privacy: .public)")
+                                    AppLog.illust.debug("loadMore triggered \(paginationURLSummary(relatedNextUrl), privacy: .public)")
                                     Task {
                                         await loadMoreRelatedIllusts()
                                     }
@@ -264,7 +264,7 @@ struct IllustDetailRelatedSection: View {
     }
 
     private func fetchRelatedIllusts() {
-        Logger.illust.debug("fetchInitial called for id: \(illustId)")
+        AppLog.illust.debug("fetchInitial called for id: \(illustId)")
         isLoadingRelated = true
         relatedIllustError = nil
         relatedNextUrl = nil
@@ -273,7 +273,7 @@ struct IllustDetailRelatedSection: View {
         Task {
             do {
                 let result = try await PixivAPI.shared.illustAPI.getRelatedIllusts(illustId: illustId)
-                Logger.illust.debug("API returned \(result.illusts.count) items, nextPage=\(paginationURLSummary(result.nextUrl), privacy: .public)")
+                AppLog.illust.debug("API returned \(result.illusts.count) items, nextPage=\(paginationURLSummary(result.nextUrl), privacy: .public)")
                 await MainActor.run {
                     // 过滤掉当前插画
                     self.relatedIllusts = result.illusts.filter { $0.id != illustId }
@@ -282,7 +282,7 @@ struct IllustDetailRelatedSection: View {
                     self.isLoadingRelated = false
                 }
             } catch {
-                Logger.illust.error("\(error.localizedDescription)")
+                AppLog.illust.error("\(error.localizedDescription)")
                 await MainActor.run {
                     self.relatedIllustError = error.localizedDescription
                     self.isLoadingRelated = false
@@ -293,11 +293,11 @@ struct IllustDetailRelatedSection: View {
 
     private func loadMoreRelatedIllusts() async {
         guard let nextUrl = relatedNextUrl, !isFetchingMoreRelated && hasMoreRelated else {
-            Logger.illust.debug("loadMore skipped: nextPage=\(paginationURLSummary(relatedNextUrl), privacy: .public), isFetching=\(isFetchingMoreRelated), hasMore=\(hasMoreRelated)")
+            AppLog.illust.debug("loadMore skipped: nextPage=\(paginationURLSummary(relatedNextUrl), privacy: .public), isFetching=\(isFetchingMoreRelated), hasMore=\(hasMoreRelated)")
             return
         }
 
-        Logger.illust.debug("loadMore starting \(paginationURLSummary(nextUrl), privacy: .public)")
+        AppLog.illust.debug("loadMore starting \(paginationURLSummary(nextUrl), privacy: .public)")
         isFetchingMoreRelated = true
         loadMoreError = nil
 
@@ -309,7 +309,7 @@ struct IllustDetailRelatedSection: View {
         while let currentPageURL = nextPageURL, hasMoreRelated, !Task.isCancelled {
             do {
                 let result = try await PixivAPI.shared.illustAPI.getIllustsByURL(currentPageURL)
-                Logger.illust.debug("loadMore returned \(result.illusts.count) items, nextPage=\(paginationURLSummary(result.nextUrl), privacy: .public)")
+                AppLog.illust.debug("loadMore returned \(result.illusts.count) items, nextPage=\(paginationURLSummary(result.nextUrl), privacy: .public)")
 
                 let newIllusts = result.illusts.filter { new in
                     !relatedIllusts.contains(where: { $0.id == new.id }) && new.id != illustId
@@ -318,16 +318,16 @@ struct IllustDetailRelatedSection: View {
                 hasMoreRelated = result.nextUrl != nil
 
                 if newIllusts.isEmpty, let nextURL = result.nextUrl {
-                    Logger.illust.debug("all filtered, retrying next page")
+                    AppLog.illust.debug("all filtered, retrying next page")
                     nextPageURL = nextURL
                     continue
                 }
 
                 relatedIllusts.append(contentsOf: newIllusts)
-                Logger.illust.debug("Added \(newIllusts.count) items, total: \(relatedIllusts.count), nextUrl exists: \(hasMoreRelated)")
+                AppLog.illust.debug("Added \(newIllusts.count) items, total: \(relatedIllusts.count), nextUrl exists: \(hasMoreRelated)")
                 return
             } catch {
-                Logger.illust.error("loadMore Error: \(error.localizedDescription)")
+                AppLog.illust.error("loadMore Error: \(error.localizedDescription)")
                 loadMoreError = error.localizedDescription
                 return
             }

@@ -103,10 +103,10 @@ final class BookmarkCacheStore {
         do {
             cachedBookmarks = try context.fetch(descriptor)
             #if DEBUG
-            Logger.bookmark.debug("加载缓存记录: \(self.cachedBookmarks.count) 条")
+            AppLog.bookmark.debug("加载缓存记录: \(self.cachedBookmarks.count) 条")
             #endif
         } catch {
-            Logger.bookmark.warning("加载缓存失败: \(error)")
+            AppLog.bookmark.warning("加载缓存失败: \(error)")
             cachedBookmarks = []
         }
     }
@@ -166,7 +166,7 @@ final class BookmarkCacheStore {
             try context.save()
             loadCachedBookmarks(for: ownerId)
         } catch {
-            Logger.bookmark.warning("添加/更新缓存失败: \(error)")
+            AppLog.bookmark.warning("添加/更新缓存失败: \(error)")
         }
     }
 
@@ -193,10 +193,10 @@ final class BookmarkCacheStore {
             try context.save()
             loadCachedBookmarks(for: ownerId)
             #if DEBUG
-            Logger.bookmark.debug("批量更新缓存: \(illusts.count) 条")
+            AppLog.bookmark.debug("批量更新缓存: \(illusts.count) 条")
             #endif
         } catch {
-            Logger.bookmark.warning("批量更新缓存失败: \(error)")
+            AppLog.bookmark.warning("批量更新缓存失败: \(error)")
         }
     }
 
@@ -218,7 +218,7 @@ final class BookmarkCacheStore {
                 }
             }
         } catch {
-            Logger.bookmark.warning("删除缓存失败: \(error)")
+            AppLog.bookmark.warning("删除缓存失败: \(error)")
         }
     }
 
@@ -241,10 +241,10 @@ final class BookmarkCacheStore {
             try context.save()
             loadCachedBookmarks(for: ownerId)
             #if DEBUG
-            Logger.bookmark.debug("标记 \(illustIds.count) 个作品为已删除")
+            AppLog.bookmark.debug("标记 \(illustIds.count) 个作品为已删除")
             #endif
         } catch {
-            Logger.bookmark.warning("标记删除失败: \(error)")
+            AppLog.bookmark.warning("标记删除失败: \(error)")
         }
     }
 
@@ -263,7 +263,7 @@ final class BookmarkCacheStore {
                 loadCachedBookmarks(for: ownerId)
             }
         } catch {
-            Logger.bookmark.warning("恢复删除标记失败: \(error)")
+            AppLog.bookmark.warning("恢复删除标记失败: \(error)")
         }
     }
 
@@ -282,7 +282,7 @@ final class BookmarkCacheStore {
                 try context.save()
             }
         } catch {
-            Logger.bookmark.warning("更新预取状态失败: \(error)")
+            AppLog.bookmark.warning("更新预取状态失败: \(error)")
         }
     }
 
@@ -293,7 +293,7 @@ final class BookmarkCacheStore {
     func performFullSync(userId: String, ownerId: String, settings: UserSetting) async {
         guard !syncState.isRunning else {
             #if DEBUG
-            Logger.bookmark.debug("同步已在进行中")
+            AppLog.bookmark.debug("同步已在进行中")
             #endif
             return
         }
@@ -361,7 +361,7 @@ final class BookmarkCacheStore {
             } while privateNextUrl != nil
 
             #if DEBUG
-            Logger.bookmark.info("获取完成，共 \(allIllusts.count) 个收藏")
+            AppLog.bookmark.info("获取完成，共 \(allIllusts.count) 个收藏")
             #endif
 
             await MainActor.run {
@@ -406,7 +406,7 @@ final class BookmarkCacheStore {
                             allPages: allPages
                         )
                     } catch {
-                        Logger.bookmark.warning("预取图片失败: \(illust.id) - \(error)")
+                        AppLog.bookmark.warning("预取图片失败: \(illust.id) - \(error)")
                         updatePreloadStatus(
                             illustId: illust.id,
                             ownerId: ownerId,
@@ -434,7 +434,7 @@ final class BookmarkCacheStore {
             }
 
             #if DEBUG
-            Logger.bookmark.info("全量同步完成")
+            AppLog.bookmark.info("全量同步完成")
             #endif
 
         } catch {
@@ -442,7 +442,7 @@ final class BookmarkCacheStore {
                 guard authSession.isCurrentAccount(generation: requestGeneration, userId: ownerId) else { return }
                 syncState = .failed(error.localizedDescription)
             }
-            Logger.bookmark.warning("全量同步失败: \(error)")
+            AppLog.bookmark.warning("全量同步失败: \(error)")
         }
     }
     // swiftlint:enable cyclomatic_complexity
@@ -479,7 +479,7 @@ final class BookmarkCacheStore {
         do {
             try dataContainer.mainContext.save()
         } catch {
-            Logger.bookmark.warning("更新预取状态失败: \(error)")
+            AppLog.bookmark.warning("更新预取状态失败: \(error)")
         }
     }
 
@@ -503,7 +503,7 @@ final class BookmarkCacheStore {
                 await calculateCacheSize()
             }
         } catch {
-            Logger.bookmark.warning("清理缓存失败: \(error)")
+            AppLog.bookmark.warning("清理缓存失败: \(error)")
         }
     }
 }

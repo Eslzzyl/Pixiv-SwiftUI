@@ -44,22 +44,22 @@ final class ImageTranslationStore {
         progress = 0
 
         do {
-            Logger.general.debug("ImageTranslationStore: Loading image from \(urlString, privacy: .public)")
+            AppLog.general.debug("ImageTranslationStore: Loading image from \(urlString, privacy: .public)")
 
             let cgImage: CGImage = try await Task.detached {
                 try await self.loadCGImage(from: urlString)
             }.value
 
-            Logger.general.debug("ImageTranslationStore: Image loaded, size=\(cgImage.width)x\(cgImage.height)")
+            AppLog.general.debug("ImageTranslationStore: Image loaded, size=\(cgImage.width)x\(cgImage.height)")
 
             phase = .recognizingText
-            Logger.general.debug("ImageTranslationStore: Starting OCR")
+            AppLog.general.debug("ImageTranslationStore: Starting OCR")
 
             let ocrResults: [ImageOCRResult] = try await Task.detached {
                 try await ImageOCRService.recognizeText(from: cgImage)
             }.value
 
-            Logger.general.debug("ImageTranslationStore: OCR returned \(ocrResults.count) results")
+            AppLog.general.debug("ImageTranslationStore: OCR returned \(ocrResults.count) results")
 
             guard !ocrResults.isEmpty else {
                 phase = .error("未识别到文字")
@@ -106,7 +106,7 @@ final class ImageTranslationStore {
             segments = results
             phase = .completed
         } catch {
-            Logger.general.error("ImageTranslationStore: Failed - \(error.localizedDescription, privacy: .public)")
+            AppLog.general.error("ImageTranslationStore: Failed - \(error.localizedDescription, privacy: .public)")
             phase = .error(error.localizedDescription)
         }
     }
@@ -130,13 +130,13 @@ final class ImageTranslationStore {
         progress = 0
 
         do {
-            Logger.general.debug("ImageTranslationStore: Loading image for VLM from \(urlString, privacy: .public)")
+            AppLog.general.debug("ImageTranslationStore: Loading image for VLM from \(urlString, privacy: .public)")
 
             let cgImage: CGImage = try await Task.detached {
                 try await self.loadCGImage(from: urlString)
             }.value
 
-            Logger.general.debug("ImageTranslationStore: Image loaded for VLM, size=\(cgImage.width)x\(cgImage.height)")
+            AppLog.general.debug("ImageTranslationStore: Image loaded for VLM, size=\(cgImage.width)x\(cgImage.height)")
 
             phase = .analyzingWithVLM
 
@@ -164,7 +164,7 @@ final class ImageTranslationStore {
             vlmExplanation = result.text
             phase = .completed
         } catch {
-            Logger.general.error("ImageTranslationStore: VLM failed - \(error.localizedDescription, privacy: .public)")
+            AppLog.general.error("ImageTranslationStore: VLM failed - \(error.localizedDescription, privacy: .public)")
             phase = .error(error.localizedDescription)
         }
     }

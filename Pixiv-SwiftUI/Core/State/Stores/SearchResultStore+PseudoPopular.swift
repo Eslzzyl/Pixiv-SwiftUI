@@ -833,7 +833,7 @@ extension SearchResultStore {
                 }
             } catch is CancellationError {
             } catch {
-                Logger.search.error("Failed to supplemental search: \(error.localizedDescription, privacy: .public)")
+                AppLog.search.error("Failed to supplemental search: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -888,7 +888,7 @@ extension SearchResultStore {
                 )
             } catch is CancellationError {
             } catch {
-                Logger.search.error("Failed to preload pseudo-popular illusts: \(error.localizedDescription, privacy: .public)")
+                AppLog.search.error("Failed to preload pseudo-popular illusts: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -943,7 +943,7 @@ extension SearchResultStore {
                 )
             } catch is CancellationError {
             } catch {
-                Logger.search.error("Failed to preload pseudo-popular novels: \(error.localizedDescription, privacy: .public)")
+                AppLog.search.error("Failed to preload pseudo-popular novels: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -1076,7 +1076,7 @@ extension SearchResultStore {
                 )
             } catch is CancellationError {
             } catch {
-                Logger.search.error("Failed to preload search entry pseudo-popular results: \(error.localizedDescription, privacy: .public)")
+                AppLog.search.error("Failed to preload search entry pseudo-popular results: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -1162,7 +1162,7 @@ extension SearchResultStore {
                 self.illustHasMore = batch.hasMore
             } catch is CancellationError {
             } catch {
-                Logger.search.error("Failed to enrich pseudo-popular illusts: \(error.localizedDescription, privacy: .public)")
+                AppLog.search.error("Failed to enrich pseudo-popular illusts: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -1226,7 +1226,7 @@ extension SearchResultStore {
                 self.novelHasMore = batch.hasMore
             } catch is CancellationError {
             } catch {
-                Logger.search.error("Failed to enrich pseudo-popular novels: \(error.localizedDescription, privacy: .public)")
+                AppLog.search.error("Failed to enrich pseudo-popular novels: \(error.localizedDescription, privacy: .public)")
             }
         }
     }

@@ -134,7 +134,7 @@ final class UserDetailStore {
         } catch {
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.error = AppError.unknown(error)
-            Logger.user.error("Error fetching user detail: \(error.localizedDescription, privacy: .public)")
+            AppLog.user.error("Error fetching user detail: \(error.localizedDescription, privacy: .public)")
         }
 
         if isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) {
@@ -164,7 +164,7 @@ final class UserDetailStore {
         } catch {
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.error = AppError.unknown(error)
-            Logger.user.error("Error loading more illusts: \(error.localizedDescription, privacy: .public)")
+            AppLog.user.error("Error loading more illusts: \(error.localizedDescription, privacy: .public)")
         }
 
         isLoadingMoreIllusts = false
@@ -188,7 +188,7 @@ final class UserDetailStore {
         } catch {
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.error = AppError.unknown(error)
-            Logger.user.error("Error loading more mangas: \(error.localizedDescription, privacy: .public)")
+            AppLog.user.error("Error loading more mangas: \(error.localizedDescription, privacy: .public)")
         }
 
         isLoadingMoreMangas = false
@@ -212,7 +212,7 @@ final class UserDetailStore {
         } catch {
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.error = AppError.unknown(error)
-            Logger.user.error("Error loading more bookmarks: \(error.localizedDescription, privacy: .public)")
+            AppLog.user.error("Error loading more bookmarks: \(error.localizedDescription, privacy: .public)")
         }
 
         isLoadingMoreBookmarks = false
@@ -236,7 +236,7 @@ final class UserDetailStore {
         } catch {
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.error = AppError.unknown(error)
-            Logger.user.error("Error loading more novels: \(error.localizedDescription, privacy: .public)")
+            AppLog.user.error("Error loading more novels: \(error.localizedDescription, privacy: .public)")
         }
 
         isLoadingMoreNovels = false

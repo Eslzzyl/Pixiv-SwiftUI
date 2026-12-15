@@ -241,30 +241,35 @@ final class DownloadStore {
     }
 
     private func executeDownload(task: DownloadTask, generation: UInt, ownerId: String) async {
-        guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
+        await LogContext.withContext([
+            "task": String(task.id.uuidString.prefix(8)).lowercased(),
+            "illust": String(task.illustId)
+        ]) {
+            guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
 
-        switch task.contentType {
-        case .ugoira:
-            await executeUgoiraDownload(task: task, generation: generation, ownerId: ownerId)
-        case .novel:
-            await executeNovelDownload(task: task, generation: generation, ownerId: ownerId)
-        case .novelSeries:
-            await executeNovelSeriesDownload(task: task, generation: generation, ownerId: ownerId)
-        case .image:
-            await executeImageDownload(task: task, generation: generation, ownerId: ownerId)
+            switch task.contentType {
+            case .ugoira:
+                await executeUgoiraDownload(task: task, generation: generation, ownerId: ownerId)
+            case .novel:
+                await executeNovelDownload(task: task, generation: generation, ownerId: ownerId)
+            case .novelSeries:
+                await executeNovelSeriesDownload(task: task, generation: generation, ownerId: ownerId)
+            case .image:
+                await executeImageDownload(task: task, generation: generation, ownerId: ownerId)
+            }
         }
     }
 
     private func executeImageDownload(task: DownloadTask, generation: UInt, ownerId: String) async {
         guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
-        Logger.download.debug("开始下载图片任务: \(task.title, privacy: .public), 页数: \(task.imageURLs.count)")
+        AppLog.download.debug("开始下载图片任务: \(task.title, privacy: .public), 页数: \(task.imageURLs.count)")
 
         var savedPaths: [URL] = []
         var lastError: String?
         var failedPages: [Int] = []
 
         for (index, urlString) in task.imageURLs.enumerated() {
-            Logger.download.debug("下载第 \(index + 1)/\(task.imageURLs.count) 页")
+            AppLog.download.debug("下载第 \(index + 1)/\(task.imageURLs.count) 页")
 
             guard !Task.isCancelled else {
                 if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
@@ -280,7 +285,7 @@ final class DownloadStore {
             do {
                 var imageData: Data
                 if let cachedData = await ImageSaver.getCachedImageData(for: urlString) {
-                    Logger.download.debug("发现缓存图片，跳过网络下载")
+                    AppLog.download.debug("发现缓存图片，跳过网络下载")
                     imageData = cachedData
                 } else {
                     imageData = try await ImageSaver.downloadImage(from: urlString)
@@ -295,11 +300,11 @@ final class DownloadStore {
 
                 let ext = (urlString as NSString).pathExtension.lowercased()
                 let actualExt = ext.isEmpty ? "jpg" : ext
-                Logger.download.info("第 \(index + 1) 页下载成功，扩展名: \(actualExt)")
+                AppLog.download.info("第 \(index + 1) 页下载成功，扩展名: \(actualExt)")
 
                 #if os(iOS)
                 try await ImageSaver.saveToPhotosAlbum(data: imageData, fileExtension: actualExt)
-                Logger.download.info("第 \(index + 1) 页保存到相册成功")
+                AppLog.download.info("第 \(index + 1) 页保存到相册成功")
                 // swiftlint:disable:next force_unwrapping
                 savedPaths.append(URL(string: "photos://\(task.illustId)_\(index)")!)  // iOS 保存到相册，没有文件路径
                 #else
@@ -357,7 +362,7 @@ final class DownloadStore {
                     let isSourceJpg = actualExt == "jpg" || actualExt == "jpeg"
 
                     if (targetExt == "png" && isSourceJpg) || (isTargetJpg && actualExt == "png") {
-                        Logger.download.debug("检测到扩展名不匹配 (\(actualExt) -> \(targetExt))，正在转换格式...")
+                        AppLog.download.debug("检测到扩展名不匹配 (\(actualExt) -> \(targetExt))，正在转换格式...")
                         finalData = ImageSaver.convert(data: imageData, toExtension: targetExt)
                     }
                 }
@@ -376,7 +381,7 @@ final class DownloadStore {
                 }
 
             } catch {
-                Logger.download.error("第 \(index + 1) 页下载/保存失败: \(error.localizedDescription)")
+                AppLog.download.error("第 \(index + 1) 页下载/保存失败: \(error.localizedDescription)")
                 lastError = error.localizedDescription
                 failedPages.append(index)
             }
@@ -385,7 +390,7 @@ final class DownloadStore {
         guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
 
         runningTasks.removeValue(forKey: task.id)
-        Logger.download.info("下载完成，成功: \(savedPaths.count)/\(task.imageURLs.count), 失败: \(failedPages.count)")
+        AppLog.download.info("下载完成，成功: \(savedPaths.count)/\(task.imageURLs.count), 失败: \(failedPages.count)")
 
         if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
             var taskItem = tasks[idx]
@@ -393,15 +398,15 @@ final class DownloadStore {
             taskItem.completedAt = Date()
 
             if Task.isCancelled {
-                Logger.download.debug("任务被取消，恢复等待状态")
+                AppLog.download.debug("任务被取消，恢复等待状态")
                 taskItem.status = .waiting
                 taskItem.progress = 0
                 taskItem.currentPage = 0
             } else if savedPaths.count == task.imageURLs.count {
-                Logger.download.info("全部下载成功")
+                AppLog.download.info("全部下载成功")
                 taskItem.status = .completed
             } else {
-                Logger.download.warning("部分失败，失败页码: \(failedPages)")
+                AppLog.download.warning("部分失败，失败页码: \(failedPages)")
                 taskItem.status = .failed
                 taskItem.error = lastError ?? "部分页面下载失败"
             }
@@ -415,10 +420,10 @@ final class DownloadStore {
 
     private func executeUgoiraDownload(task: DownloadTask, generation: UInt, ownerId: String) async {
         guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
-        Logger.download.debug("开始处理动图任务: \(task.title, privacy: .public)")
+        AppLog.download.debug("开始处理动图任务: \(task.title, privacy: .public)")
 
         guard !Task.isCancelled else {
-            Logger.download.debug("动图任务被取消")
+            AppLog.download.debug("动图任务被取消")
             return
         }
 
@@ -439,7 +444,7 @@ final class DownloadStore {
 
             // 如果还没准备好（没有缓存），则开始下载
             if !ugoiraStore.isReady {
-                Logger.download.debug("动图未准备好，开始下载: \(task.illustId, privacy: .public)")
+                AppLog.download.debug("动图未准备好，开始下载: \(task.illustId, privacy: .public)")
                 ugoiraStore.startDownload()
             }
 
@@ -459,7 +464,7 @@ final class DownloadStore {
                 }
 
                 guard !Task.isCancelled else {
-                    Logger.download.debug("动图加载被取消")
+                    AppLog.download.debug("动图加载被取消")
                     return
                 }
             }
@@ -468,7 +473,7 @@ final class DownloadStore {
                 throw DownloadError.ugoiraLoadFailed
             }
 
-            Logger.download.info("动图数据准备完成，帧数: \(ugoiraStore.frameURLs.count)")
+            AppLog.download.info("动图数据准备完成，帧数: \(ugoiraStore.frameURLs.count)")
 
             // 更新进度为导出中
             if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
@@ -487,7 +492,7 @@ final class DownloadStore {
                 outputURL: outputURL
             )
 
-            Logger.download.info("GIF导出成功: \(outputURL, privacy: .public)")
+            AppLog.download.info("GIF导出成功: \(outputURL, privacy: .public)")
 
             // 保存GIF到相册或文件
             var gifData = try Data(contentsOf: outputURL)
@@ -501,7 +506,7 @@ final class DownloadStore {
 
             #if os(iOS)
             try await ImageSaver.saveToPhotosAlbum(data: gifData, fileExtension: "gif")
-            Logger.download.info("GIF保存到相册成功")
+            AppLog.download.info("GIF保存到相册成功")
             // swiftlint:disable:next force_unwrapping
             let savedURL = URL(string: "photos://\(task.illustId)_ugoira")!
             #else
@@ -534,7 +539,7 @@ final class DownloadStore {
             }
 
             try await ImageSaver.saveToFile(data: gifData, url: saveURL)
-            Logger.download.info("GIF保存到文件成功: \(saveURL, privacy: .public)")
+            AppLog.download.info("GIF保存到文件成功: \(saveURL, privacy: .public)")
             let savedURL = saveURL
             #endif
 
@@ -553,11 +558,11 @@ final class DownloadStore {
                 tasks[idx] = taskItem
             }
 
-            Logger.download.info("动图任务完成: \(task.title, privacy: .public)")
+            AppLog.download.info("动图任务完成: \(task.title, privacy: .public)")
 
         } catch {
             guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
-            Logger.download.error("动图任务失败: \(error)")
+            AppLog.download.error("动图任务失败: \(error)")
 
             runningTasks.removeValue(forKey: task.id)
             if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
@@ -579,7 +584,7 @@ final class DownloadStore {
             let keyOwnerId = ownerId ?? authSession.currentUserId
             UserDefaults.standard.set(data, forKey: "download_tasks_\(keyOwnerId)")
         } catch {
-            Logger.download.error("保存任务失败: \(error)")
+            AppLog.download.error("保存任务失败: \(error)")
         }
     }
 
@@ -591,7 +596,7 @@ final class DownloadStore {
             tasks = tasks.filter { $0.status != .completed ||
                 (($0.completedAt ?? Date()).timeIntervalSinceNow > -7 * 24 * 60 * 60) }
         } catch {
-            Logger.download.error("加载任务失败: \(error)")
+            AppLog.download.error("加载任务失败: \(error)")
             tasks = []
         }
     }
@@ -618,7 +623,7 @@ final class DownloadStore {
 
     private func executeNovelDownload(task: DownloadTask, generation: UInt, ownerId: String) async {
         guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
-        Logger.download.debug("开始导出小说任务: \(task.title, privacy: .public)")
+        AppLog.download.debug("开始导出小说任务: \(task.title, privacy: .public)")
 
         guard let metadata = task.metadata,
               let format = metadata.novelFormat else {
@@ -734,11 +739,11 @@ final class DownloadStore {
                 tasks[idx] = taskItem
             }
 
-            Logger.download.info("小说导出成功: \(savedURL.path, privacy: .public)")
+            AppLog.download.info("小说导出成功: \(savedURL.path, privacy: .public)")
 
         } catch {
             guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
-            Logger.download.error("小说导出失败: \(error)")
+            AppLog.download.error("小说导出失败: \(error)")
 
             runningTasks.removeValue(forKey: task.id)
             if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
@@ -757,7 +762,7 @@ final class DownloadStore {
     // swiftlint:disable cyclomatic_complexity
     private func executeNovelSeriesDownload(task: DownloadTask, generation: UInt, ownerId: String) async {
         guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
-        Logger.download.debug("开始导出系列任务: \(task.title, privacy: .public), 共 \(task.pageCount) 章")
+        AppLog.download.debug("开始导出系列任务: \(task.title, privacy: .public), 共 \(task.pageCount) 章")
 
         guard let metadata = task.metadata,
               let format = metadata.novelFormat,
@@ -787,12 +792,12 @@ final class DownloadStore {
             for (index, chapter) in chapters.enumerated() {
                 // 如果是恢复任务，跳过已下载的章节
                 if index < startIndex {
-                    Logger.download.debug("跳过已下载的第 \(index + 1) 章")
+                    AppLog.download.debug("跳过已下载的第 \(index + 1) 章")
                     continue
                 }
 
                 guard !Task.isCancelled else {
-                    Logger.download.debug("系列导出被取消")
+                    AppLog.download.debug("系列导出被取消")
                     if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
                         var taskItem = tasks[idx]
                         taskItem.status = .paused
@@ -805,7 +810,7 @@ final class DownloadStore {
                 }
 
                 do {
-                    Logger.download.debug("正在下载第 \(index + 1)/\(totalChapters) 章: \(chapter.title, privacy: .public)")
+                    AppLog.download.debug("正在下载第 \(index + 1)/\(totalChapters) 章: \(chapter.title, privacy: .public)")
 
                     // 重试最多3次
                     var retries = 0
@@ -867,7 +872,7 @@ final class DownloadStore {
                             break
                         } catch {
                             retries += 1
-                            Logger.download.warning("第 \(chapter.title, privacy: .public) 章下载失败，重试 \(retries)/\(maxRetries): \(error)")
+                            AppLog.download.warning("第 \(chapter.title, privacy: .public) 章下载失败，重试 \(retries)/\(maxRetries): \(error)")
                             if retries < maxRetries {
                                 try await Task.sleep(nanoseconds: 1_000_000_000)  // 等待1秒后重试
                             }
@@ -877,10 +882,10 @@ final class DownloadStore {
                     if let content = content, let novel = novel {
                         novelsWithContent.append((novel: novel, content: content))
                         allNovels.append(novel)
-                        Logger.download.info("第 \(index + 1) 章下载成功")
+                        AppLog.download.info("第 \(index + 1) 章下载成功")
                     } else {
                         failedChapters.append(index)
-                        Logger.download.error("第 \(index + 1) 章 (\(chapter.title, privacy: .public)) 下载失败，超过最大重试次数")
+                        AppLog.download.error("第 \(index + 1) 章 (\(chapter.title, privacy: .public)) 下载失败，超过最大重试次数")
                     }
 
                     // 更新进度
@@ -894,7 +899,7 @@ final class DownloadStore {
                     }
 
                 } catch {
-                    Logger.download.error("处理第 \(index + 1) 章时出错: \(error)")
+                    AppLog.download.error("处理第 \(index + 1) 章时出错: \(error)")
                     failedChapters.append(index)
                 }
             }
@@ -904,7 +909,7 @@ final class DownloadStore {
                 throw NSError(domain: "NovelSeriesExport", code: -1, userInfo: [NSLocalizedDescriptionKey: "所有章节下载均失败"])
             }
 
-            Logger.download.info("已下载 \(novelsWithContent.count) 章，失败 \(failedChapters.count) 章")
+            AppLog.download.info("已下载 \(novelsWithContent.count) 章，失败 \(failedChapters.count) 章")
 
             // 第二阶段：生成导出文件（30%）
             let filename = NovelExporter.buildFilename(
@@ -1005,11 +1010,11 @@ final class DownloadStore {
                 tasks[idx] = taskItem
             }
 
-            Logger.download.info("系列导出成功: \(savedURL.path, privacy: .public)")
+            AppLog.download.info("系列导出成功: \(savedURL.path, privacy: .public)")
 
         } catch {
             guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
-            Logger.download.error("系列导出失败: \(error)")
+            AppLog.download.error("系列导出失败: \(error)")
 
             runningTasks.removeValue(forKey: task.id)
             if let idx = tasks.firstIndex(where: { $0.id == task.id }) {

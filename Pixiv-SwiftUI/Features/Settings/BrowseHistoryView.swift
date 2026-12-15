@@ -275,26 +275,26 @@ struct BrowseHistoryView: View {
     }
 
     private func loadHistory() async {
-        Logger.general.debug("loadHistory: selectedType=\(String(describing: selectedType))")
+        AppLog.general.debug("loadHistory: selectedType=\(String(describing: selectedType))")
         isLoading = true
         error = nil
 
         do {
             if selectedType == .illust {
                 allHistoryIds = try illustStore.getGlanceHistoryIds(limit: 100)
-                Logger.general.debug("loadHistory: illustIds=\(String(describing: allHistoryIds))")
+                AppLog.general.debug("loadHistory: illustIds=\(String(describing: allHistoryIds))")
                 loadedCount = 0
                 illusts = []
                 await loadBatch()
             } else {
                 allHistoryIds = try novelStore.getGlanceHistoryIds(limit: 100)
-                Logger.general.debug("loadHistory: novelIds=\(String(describing: allHistoryIds))")
+                AppLog.general.debug("loadHistory: novelIds=\(String(describing: allHistoryIds))")
                 loadedCount = 0
                 novels = []
                 await loadBatch()
             }
         } catch {
-            Logger.general.error("loadHistory error: \(error.localizedDescription, privacy: .public)")
+            AppLog.general.error("loadHistory error: \(error.localizedDescription, privacy: .public)")
             self.error = error
         }
 

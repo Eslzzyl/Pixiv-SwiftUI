@@ -87,7 +87,7 @@ final class SessionManager {
 
         guard let targetAccount = AccountStore.shared.currentAccount,
               !targetAccount.refreshToken.isEmpty else {
-            Logger.token.debug("无 refreshToken，无法刷新")
+            AppLog.token.debug("无 refreshToken，无法刷新")
             notifyTokenRefreshFailed(message: "无登录凭证，请重新登录")
             throw AppError.authenticationError("无登录凭证，请重新登录")
         }
@@ -121,9 +121,9 @@ final class SessionManager {
                 AccountStore.shared.tokenRefreshErrorMessage = ""
                 AccountStore.shared.showTokenRefreshFailedToast = false
 
-                Logger.token.info("Token 刷新成功，已更新本地存储")
+                AppLog.token.info("Token 刷新成功，已更新本地存储")
             } catch {
-                Logger.token.error("Token 刷新失败: \(error.localizedDescription, privacy: .public)")
+                AppLog.token.error("Token 刷新失败: \(error.localizedDescription, privacy: .public)")
                 if Self.isCredentialRejectionError(error) {
                     notifyTokenRefreshFailed(message: error.localizedDescription)
                 }

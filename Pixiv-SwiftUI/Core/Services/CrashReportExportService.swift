@@ -1,159 +1,150 @@
 import Foundation
 
-final class CrashReportExportService {
+private nonisolated func pixivUncaughtExceptionHandler(_ exception: NSException) {
+    CrashReportExportService.shared.handleException(exception)
+}
+
+private nonisolated func pixivSignalHandler(_ signalNumber: Int32) {
+    CrashReportExportService.shared.handleSignal(signalNumber)
+    signal(signalNumber, SIG_DFL)
+    raise(signalNumber)
+}
+
+nonisolated final class CrashReportExportService: @unchecked Sendable {
     static let shared = CrashReportExportService()
 
-    private let subsystem = "com.pixiv.app"
+    private let fileManager = FileManager.default
+    private var installed = false
 
     private init() {}
 
-    func collectLogs(for crashDate: Date, duration: TimeInterval = 60) throws -> String {
-        #if os(macOS)
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withYear, .withMonth, .withDay, .withTime, .withFractionalSeconds]
-
-        let startDate = crashDate.addingTimeInterval(-duration)
-        let endDate = crashDate
-
-        let startStr = formatter.string(from: startDate)
-        let endStr = formatter.string(from: endDate)
-
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/log")
-        process.arguments = [
-            "show",
-            "--predicate", "subsystem == '\(subsystem)'",
-            "--start", startStr,
-            "--end", endStr,
-            "--style", "compact"
-        ]
-
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-
-        try process.run()
-        process.waitUntilExit()
-
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        return String(data: data, encoding: .utf8) ?? ""
-        #else
-        return ""
-        #endif
+    func install() {
+        guard !installed else { return }
+        installed = true
+        NSSetUncaughtExceptionHandler(pixivUncaughtExceptionHandler)
+        signal(SIGABRT, pixivSignalHandler)
+        signal(SIGSEGV, pixivSignalHandler)
+        signal(SIGBUS, pixivSignalHandler)
+        signal(SIGILL, pixivSignalHandler)
+        signal(SIGFPE, pixivSignalHandler)
+        signal(SIGTRAP, pixivSignalHandler)
     }
 
-    func hasCrashReports() -> Bool {
-        let crashDir = crashReportsDirectory()
-        guard let files = try? FileManager.default.contentsOfDirectory(at: crashDir, includingPropertiesForKeys: nil) else {
-            return false
-        }
-        return !files.isEmpty
-    }
-
-    private func crashReportsDirectory() -> URL {
-        let supportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+    func crashReportsDirectory() -> URL {
+        let supportDir = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
         let crashDir = supportDir.appendingPathComponent("CrashReports", isDirectory: true)
-        try? FileManager.default.createDirectory(at: crashDir, withIntermediateDirectories: true)
+        try? fileManager.createDirectory(at: crashDir, withIntermediateDirectories: true)
         return crashDir
     }
 
-    func exportCrashReportWithLogs(crashDate: Date) async throws -> URL {
-        let logs = try collectLogs(for: crashDate)
+    func hasCrashReports() -> Bool {
+        let files = (try? fileManager.contentsOfDirectory(
+            at: crashReportsDirectory(),
+            includingPropertiesForKeys: nil
+        )) ?? []
+        return !files.isEmpty
+    }
 
-        let threadInfo = await MainActor.run {
-            ThreadInfo(
-                threadNumber: Thread.current.hashValue,
-                threadName: Thread.current.name,
-                isMain: Thread.isMainThread
-            )
-        }
+    func handleException(_ exception: NSException) {
+        let stack = exception.callStackSymbols.joined(separator: "\n")
+        let report = makeReport(
+            crashType: .uncaughtException,
+            exception: ExceptionInfo(
+                name: exception.name.rawValue,
+                reason: exception.reason ?? "",
+                callStack: exception.callStackSymbols
+            ),
+            signal: nil,
+            stackTrace: stack
+        )
+        write(report)
+    }
 
-        let accountStore = AccountStore.shared
+    func handleSignal(_ signalNumber: Int32) {
+        let stack = Thread.callStackSymbols.joined(separator: "\n")
+        let report = makeReport(
+            crashType: .signal,
+            exception: nil,
+            signal: SignalInfo(
+                signal: signalNumber,
+                signalName: signalName(signalNumber),
+                address: nil
+            ),
+            stackTrace: stack
+        )
+        write(report)
+    }
 
-        let report = CrashReport(
-            header: ExportHeader(version: 1, type: .crashReport, exportedAt: Date()),
+    private func makeReport(
+        crashType: CrashType,
+        exception: ExceptionInfo?,
+        signal: SignalInfo?,
+        stackTrace: String
+    ) -> CrashReport {
+        let timestamp = Date()
+        let appState = makeAppState()
+        return CrashReport(
+            header: ExportHeader(version: 1, type: .crashReport, exportedAt: timestamp),
             data: CrashReportData(
-                crashType: .unknown,
-                timestamp: crashDate,
-                appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown",
-                buildNumber: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown",
-                osVersion: ProcessInfo.processInfo.operatingSystemVersionString,
-                deviceModel: getDeviceModel(),
-                exception: nil,
-                signal: nil,
-                stackTrace: "",
-                threadInfo: threadInfo,
-                appState: AppStateInfo(
-                    isLoggedIn: accountStore.isLoggedIn,
-                    currentUserId: accountStore.currentUserId,
-                    memoryUsage: getMemoryUsage(),
-                    cpuUsage: getCpuUsage()
+                crashType: crashType,
+                timestamp: timestamp,
+                appVersion: DeviceInfo.appVersion,
+                buildNumber: DeviceInfo.buildNumber,
+                osVersion: DeviceInfo.osVersion,
+                deviceModel: DeviceInfo.deviceModel,
+                exception: exception,
+                signal: signal,
+                stackTrace: stackTrace,
+                threadInfo: ThreadInfo(
+                    threadNumber: Thread.current.hashValue,
+                    threadName: Thread.current.name,
+                    isMain: Thread.isMainThread
                 ),
-                logs: logs
+                appState: appState,
+                logs: LogStore.shared.recentLines(limit: 500).joined(separator: "\n")
             )
         )
+    }
 
+    private func makeAppState() -> AppStateInfo {
+        var isLoggedIn = false
+        var userId: String?
+        if Thread.isMainThread {
+            isLoggedIn = MainActor.assumeIsolated { AccountStore.shared.isLoggedIn }
+            userId = MainActor.assumeIsolated { AccountStore.shared.currentUserId }
+        }
+        return AppStateInfo(
+            isLoggedIn: isLoggedIn,
+            currentUserId: userId,
+            memoryUsage: DeviceInfo.memoryUsage,
+            cpuUsage: DeviceInfo.cpuUsage
+        )
+    }
+
+    private func write(_ report: CrashReport) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let jsonData = try encoder.encode(report)
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(report) else { return }
 
-        let fileName = "crash_report_\(crashDate.ISO8601Format()).json"
-        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-        try jsonData.write(to: tempURL)
-
-        return tempURL
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
+        let fileName = "crash_\(formatter.string(from: report.data.timestamp)).json"
+        let url = crashReportsDirectory().appendingPathComponent(fileName)
+        try? data.write(to: url, options: .atomic)
     }
 
-    private func getDeviceModel() -> String {
-        #if os(macOS)
-        var size = 0
-        sysctlbyname("hw.model", nil, &size, nil, 0)
-        var model = [CChar](repeating: 0, count: size)
-        sysctlbyname("hw.model", &model, &size, nil, 0)
-        let modelData = Data(bytes: model, count: size)
-        let trimmedData = modelData.prefix { $0 != 0 }
-        return String(bytes: trimmedData, encoding: .utf8) ?? ""
-        #else
-        var systemInfo = utsname()
-        uname(&systemInfo)
-        let machineMirror = Mirror(reflecting: systemInfo.machine)
-        let identifier = machineMirror.children.reduce("") { identifier, element in
-            guard let value = element.value as? Int8, value != 0 else { return identifier }
-            return identifier + String(UnicodeScalar(UInt8(value)))
+    private func signalName(_ signalNumber: Int32) -> String {
+        switch signalNumber {
+        case SIGABRT: return "SIGABRT"
+        case SIGSEGV: return "SIGSEGV"
+        case SIGBUS: return "SIGBUS"
+        case SIGILL: return "SIGILL"
+        case SIGFPE: return "SIGFPE"
+        case SIGTRAP: return "SIGTRAP"
+        default: return "SIG\(signalNumber)"
         }
-        return identifier
-        #endif
-    }
-
-    private func getMemoryUsage() -> UInt64 {
-        var info = mach_task_basic_info()
-        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size)/4
-
-        let kerr: kern_return_t = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: 1) {
-                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
-            }
-        }
-
-        if kerr == KERN_SUCCESS {
-            return info.resident_size
-        }
-        return 0
-    }
-
-    private func getCpuUsage() -> Double {
-        var info = task_thread_times_info()
-        var count = mach_msg_type_number_t(MemoryLayout<task_thread_times_info>.size)/4
-
-        let kerr: kern_return_t = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: 1) {
-                task_info(mach_task_self_, task_flavor_t(TASK_THREAD_TIMES_INFO), $0, &count)
-            }
-        }
-
-        if kerr == KERN_SUCCESS {
-            return Double(info.user_time.seconds) + Double(info.system_time.seconds)
-        }
-        return 0.0
     }
 }

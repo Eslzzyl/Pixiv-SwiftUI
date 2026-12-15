@@ -1,6 +1,6 @@
 import Foundation
 
-struct ExportHeader: Codable {
+nonisolated struct ExportHeader: Codable {
     let version: Int
     let type: ExportDataType
     let exportedAt: Date
@@ -12,11 +12,12 @@ struct ExportHeader: Codable {
     }
 }
 
-enum ExportDataType: String, Codable {
+nonisolated enum ExportDataType: String, Codable {
     case searchHistory
     case glanceHistory
     case muteData
     case crashReport
+    case diagnostics
 }
 
 struct SearchHistoryExport: Codable {

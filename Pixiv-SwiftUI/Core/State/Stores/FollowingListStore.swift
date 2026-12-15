@@ -71,7 +71,7 @@ class FollowingListStore {
                 return
             }
             self.error = AppError.unknown(error)
-            Logger.user.error("Failed to fetch following: \(error.localizedDescription, privacy: .public)")
+            AppLog.user.error("Failed to fetch following: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -108,7 +108,7 @@ class FollowingListStore {
                 return
             }
             self.error = AppError.unknown(error)
-            Logger.user.error("Failed to load more following: \(error.localizedDescription, privacy: .public)")
+            AppLog.user.error("Failed to load more following: \(error.localizedDescription, privacy: .public)")
             loadingNextUrlFollowing = nil
         }
     }

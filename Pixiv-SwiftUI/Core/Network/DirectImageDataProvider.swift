@@ -147,7 +147,7 @@ private actor PixivImageRequestCoordinator {
             if priority > existing.priority {
                 existing.priority = priority
                 await existing.priorityState.promote(to: priority)
-                Logger.network.info(
+                AppLog.network.info(
                     "image request promoted imageKey=\(imageKey, privacy: .public) from=\(PixivImageRequestLogContext.role(for: existingPriority), privacy: .public) to=\(PixivImageRequestLogContext.role(for: priority), privacy: .public)"
                 )
             }
@@ -156,11 +156,11 @@ private actor PixivImageRequestCoordinator {
                 onProgress?(latestProgress.received, latestProgress.total)
             }
             if reusedCancellationGrace {
-                Logger.network.info(
+                AppLog.network.info(
                     "image request cancellation grace reused imageKey=\(imageKey, privacy: .public) graceMs=\(Self.cancellationGraceMilliseconds)"
                 )
             }
-            Logger.network.debug(
+            AppLog.network.debug(
                 "image request coalesced imageKey=\(imageKey, privacy: .public) existingRole=\(PixivImageRequestLogContext.role(for: existingPriority), privacy: .public) requestedRole=\(PixivImageRequestLogContext.role(for: priority), privacy: .public) progressListeners=\(existing.progressCallbacks.count)"
             )
             entry = existing
@@ -237,7 +237,7 @@ private actor PixivImageRequestCoordinator {
         entry.latestProgress = currentProgress
         entries[key] = entry
         if shouldLog {
-            Logger.network.debug(
+            AppLog.network.debug(
                 "image provider progress imageKey=\(imageKey, privacy: .public) receivedBytes=\(currentProgress.received) totalBytes=\(currentProgress.total.map(String.init) ?? "unknown") waiters=\(entry.waiterCount) listeners=\(entry.progressCallbacks.count)"
             )
         }
@@ -276,7 +276,7 @@ private actor PixivImageRequestCoordinator {
         entry.progressCallbacks.removeValue(forKey: waiterID)
 
         if cancelled, entry.waiterCount > 0 {
-            Logger.network.debug(
+            AppLog.network.debug(
                 "image request waiter cancelled imageKey=\(imageKey, privacy: .public) remainingWaiters=\(entry.waiterCount)"
             )
         }
@@ -297,13 +297,13 @@ private actor PixivImageRequestCoordinator {
                             entryID: entryID
                         )
                     }
-                    Logger.network.info(
+                    AppLog.network.info(
                         "image request cancellation grace scheduled imageKey=\(imageKey, privacy: .public) graceMs=\(graceMilliseconds)"
                     )
                 }
             } else {
                 entry.task.cancel()
-                Logger.network.debug(
+                AppLog.network.debug(
                     "image request coalesced task cancelled imageKey=\(imageKey, privacy: .public) remainingWaiters=0"
                 )
             }
@@ -324,7 +324,7 @@ private actor PixivImageRequestCoordinator {
         }
         entry.task.cancel()
         entries.removeValue(forKey: key)
-        Logger.network.info(
+        AppLog.network.info(
             "image request cancellation grace expired imageKey=\(imageKey, privacy: .public) graceMs=\(Self.cancellationGraceMilliseconds)"
         )
     }
@@ -433,7 +433,7 @@ final class DirectImageDataProvider: ImageDataProvider {
         let cancellationGraceMilliseconds = usesSegmentedDownload && requestRole == "prefetch"
             ? PixivImageRequestCoordinator.cancellationGraceMilliseconds
             : 0
-        Logger.network.debug(
+        AppLog.network.debug(
             "image request queued id=\(requestID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) role=\(requestRole, privacy: .public) domain=\(domain, privacy: .public) host=\(host, privacy: .public) routedHost=\(routedHost, privacy: .public) segmented=\(usesSegmentedDownload) configuredConcurrency=\(configuredConcurrency.map(String.init) ?? "1") priority=\(priority) cancellationGraceMs=\(cancellationGraceMilliseconds)"
         )
 
@@ -465,7 +465,7 @@ final class DirectImageDataProvider: ImageDataProvider {
                 }
                 let durationMs = (DispatchTime.now().uptimeNanoseconds - queuedAt) / 1_000_000
                 let outcome = PixivImageRequestLogContext.isCancellation(error) ? "cancelled" : "failed"
-                Logger.network.error(
+                AppLog.network.error(
                     "image request \(outcome, privacy: .public) id=\(requestID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) role=\(requestRole, privacy: .public) segmented=true durationMs=\(durationMs) error=\(error.localizedDescription, privacy: .public)"
                 )
                 throw error
@@ -481,7 +481,7 @@ final class DirectImageDataProvider: ImageDataProvider {
             networkStartedAt = DispatchTime.now().uptimeNanoseconds
             let queueWaitMs = (networkStartedAt - queuedAt) / 1_000_000
             let capacityClass = requestRole == "visible" ? "visible" : "shared"
-            Logger.network.debug(
+            AppLog.network.debug(
                 "image request started id=\(requestID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) role=\(requestRole, privacy: .public) active=\(activeCount)/16 capacityClass=\(capacityClass, privacy: .public) visibleReserve=\(PixivImageRequestLimiter.visibleReservation) queueWaitMs=\(queueWaitMs)"
             )
             do {
@@ -501,7 +501,7 @@ final class DirectImageDataProvider: ImageDataProvider {
                 }
                 let durationMs = (DispatchTime.now().uptimeNanoseconds - networkStartedAt) / 1_000_000
                 let outcome = PixivImageRequestLogContext.isCancellation(error) ? "cancelled" : "failed"
-                Logger.network.error(
+                AppLog.network.error(
                     "image request \(outcome, privacy: .public) id=\(requestID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) role=\(requestRole, privacy: .public) segmented=false durationMs=\(durationMs) activeAfter=\(activeAfter ?? 0) error=\(error.localizedDescription, privacy: .public)"
                 )
                 throw error
@@ -511,7 +511,7 @@ final class DirectImageDataProvider: ImageDataProvider {
         let completedAt = DispatchTime.now().uptimeNanoseconds
         let totalDurationMs = (completedAt - queuedAt) / 1_000_000
         let networkDurationMs = (completedAt - networkStartedAt) / 1_000_000
-        Logger.network.info(
+        AppLog.network.info(
             "image request completed id=\(requestID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) role=\(requestRole, privacy: .public) domain=\(domain, privacy: .public) segmented=\(usesSegmentedDownload) bytes=\(data.count) totalDurationMs=\(totalDurationMs) networkDurationMs=\(networkDurationMs) activeAfter=\(activeAfter.map(String.init) ?? "child")"
         )
         return data

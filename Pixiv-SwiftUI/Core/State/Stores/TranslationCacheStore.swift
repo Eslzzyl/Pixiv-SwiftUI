@@ -28,7 +28,7 @@ actor TranslationCacheStore {
             try modelContext.save()
             return cache.translatedText
         } catch {
-            Logger.cache.warning("TranslationCacheStore: Failed to get cache - \(error.localizedDescription, privacy: .public)")
+            AppLog.cache.warning("TranslationCacheStore: Failed to get cache - \(error.localizedDescription, privacy: .public)")
             return nil
         }
     }
@@ -71,7 +71,7 @@ actor TranslationCacheStore {
                 performCleanup()
             }
         } catch {
-            Logger.cache.warning("TranslationCacheStore: Failed to save cache - \(error.localizedDescription, privacy: .public)")
+            AppLog.cache.warning("TranslationCacheStore: Failed to save cache - \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -90,9 +90,9 @@ actor TranslationCacheStore {
             }
 
             try modelContext.save()
-            Logger.cache.debug("TranslationCacheStore: Cleaned up \(toDelete.count) old cache entries")
+            AppLog.cache.debug("TranslationCacheStore: Cleaned up \(toDelete.count) old cache entries")
         } catch {
-            Logger.cache.warning("TranslationCacheStore: Failed to cleanup - \(error.localizedDescription, privacy: .public)")
+            AppLog.cache.warning("TranslationCacheStore: Failed to cleanup - \(error.localizedDescription, privacy: .public)")
         }
     }
 

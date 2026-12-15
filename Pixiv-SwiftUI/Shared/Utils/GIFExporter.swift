@@ -58,7 +58,7 @@ struct GIFExporter {
 
             } catch {
                 failedFrames += 1
-                Logger.download.debug("帧 \(index) 处理失败: \(error)")
+                AppLog.download.debug("帧 \(index) 处理失败: \(error)")
             }
         }
 
@@ -66,7 +66,7 @@ struct GIFExporter {
             throw GIFExportError.allFramesFailed
         }
 
-        Logger.download.info("成功处理 \(processedFrames.count) 帧，失败 \(failedFrames) 帧")
+        AppLog.download.info("成功处理 \(processedFrames.count) 帧，失败 \(failedFrames) 帧")
 
         guard let destination = CGImageDestinationCreateWithURL(
             outputURL as CFURL,
@@ -99,7 +99,7 @@ struct GIFExporter {
             throw GIFExportError.finalizationFailed
         }
 
-        Logger.download.info("GIF 导出成功: \(outputURL)")
+        AppLog.download.info("GIF 导出成功: \(outputURL)")
     }
 
     private static func getImageData(from url: URL) throws -> Data {
@@ -115,7 +115,7 @@ struct GIFExporter {
             do {
                 return try Data(contentsOf: fileURL)
             } catch {
-                Logger.download.debug("从磁盘缓存读取失败: \(error)")
+                AppLog.download.debug("从磁盘缓存读取失败: \(error)")
                 throw GIFExportError.imageLoadFailed
             }
         } else {

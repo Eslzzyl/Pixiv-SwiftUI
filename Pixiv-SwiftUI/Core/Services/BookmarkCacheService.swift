@@ -25,9 +25,9 @@ actor BookmarkCacheService {
                 self.bookmarkCache = cache
                 return
             }
-            Logger.cache.error("无法创建图片缓存目录: \(bookmarkCacheDirectory.path)")
+            AppLog.cache.error("无法创建图片缓存目录: \(bookmarkCacheDirectory.path)")
         } else {
-            Logger.cache.error("无法获取缓存目录")
+            AppLog.cache.error("无法获取缓存目录")
         }
 
         // 回退到 Kingfisher 默认缓存，避免 fatalError 导致崩溃
@@ -52,7 +52,7 @@ actor BookmarkCacheService {
 
         // 检查是否已缓存
         if let cache = bookmarkCache, cache.isCached(forKey: key) {
-            Logger.cache.debug("已缓存，跳过: \(urlString.suffix(50))")
+            AppLog.cache.debug("已缓存，跳过: \(urlString.suffix(50))")
             return
         }
 
@@ -76,9 +76,9 @@ actor BookmarkCacheService {
                 with: source,
                 options: options
             )
-            Logger.cache.info("预取成功: \(urlString.suffix(50))")
+            AppLog.cache.info("预取成功: \(urlString.suffix(50))")
         } catch {
-            Logger.cache.error("预取失败: \(error.localizedDescription)")
+            AppLog.cache.error("预取失败: \(error.localizedDescription)")
             throw error
         }
     }
@@ -167,7 +167,7 @@ actor BookmarkCacheService {
 
     /// 删除指定作品的图片缓存
     func removeImageCache(for illustId: Int) async {
-        Logger.cache.debug("删除作品 \(illustId) 的图片缓存")
+        AppLog.cache.debug("删除作品 \(illustId) 的图片缓存")
     }
 
     /// 计算缓存大小
@@ -195,7 +195,7 @@ actor BookmarkCacheService {
                 }
             }
         }
-        Logger.cache.debug("已清理所有图片缓存")
+        AppLog.cache.debug("已清理所有图片缓存")
     }
 
     /// 获取缓存实例（用于 CachedAsyncImage）

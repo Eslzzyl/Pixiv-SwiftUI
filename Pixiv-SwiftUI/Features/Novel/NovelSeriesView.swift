@@ -41,7 +41,7 @@ struct NovelSeriesView: View {
         .navigationTitle(store.seriesDetail?.title ?? String(localized: "系列详情"))
         .id("SeriesScrollView-\(seriesId)")  // 添加稳定的 ID
         .onAppear {
-            Logger.novel.debug("onAppear - seriesId: \(seriesId)")
+            AppLog.novel.debug("onAppear - seriesId: \(seriesId)")
         }
         .refreshable {
             await store.fetch()
@@ -311,7 +311,7 @@ struct NovelSeriesView: View {
             // 加载所有剩余章节（如果还有未加载的）
             await loadAllSeriesPages()
 
-            Logger.novel.debug("已加载完整系列，共 \(store.novels.count) 章")
+            AppLog.novel.debug("已加载完整系列，共 \(store.novels.count) 章")
 
             // 添加导出任务到下载队列
             await DownloadStore.shared.addNovelSeriesTask(
@@ -329,7 +329,7 @@ struct NovelSeriesView: View {
                 showingExportAlert = false
             }
 
-            Logger.novel.debug("系列导出任务已添加到下载队列")
+            AppLog.novel.debug("系列导出任务已添加到下载队列")
         }
     }
 
@@ -349,7 +349,7 @@ struct NovelSeriesView: View {
             // 加载所有剩余章节（如果还有未加载的）
             await loadAllSeriesPages()
 
-            Logger.novel.debug("已加载完整系列，共 \(store.novels.count) 章")
+            AppLog.novel.debug("已加载完整系列，共 \(store.novels.count) 章")
 
             // 添加导出任务到下载队列（指定自定义保存位置）
             await DownloadStore.shared.addNovelSeriesTask(
@@ -367,7 +367,7 @@ struct NovelSeriesView: View {
                 showingExportAlert = false
             }
 
-            Logger.novel.debug("系列导出任务已添加到下载队列（自定义位置）")
+            AppLog.novel.debug("系列导出任务已添加到下载队列（自定义位置）")
         }
     }
 
@@ -381,7 +381,7 @@ struct NovelSeriesView: View {
             // 加载所有剩余章节（如果还有未加载的）
             await loadAllSeriesPages()
 
-            Logger.novel.debug("已加载完整系列，共 \(store.novels.count) 章")
+            AppLog.novel.debug("已加载完整系列，共 \(store.novels.count) 章")
 
             // 在 macOS 上，先显示保存对话框让用户选择位置
             let filename = NovelExporter.buildFilename(
@@ -442,7 +442,7 @@ struct NovelSeriesView: View {
             await store.loadMore()
 
             guard store.novels.count > countBeforeLoad || store.nextUrl != nextURL else {
-                Logger.novel.warning("停止加载系列分页：分页没有前进")
+                AppLog.novel.warning("停止加载系列分页：分页没有前进")
                 break
             }
         }

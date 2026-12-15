@@ -8,6 +8,7 @@ enum ExportItemType: String, CaseIterable, Identifiable {
     case searchHistory = "search_history"
     case glanceHistory = "glance_history"
     case muteData = "mute_data"
+    case diagnostics = "diagnostics"
 
     var id: String { rawValue }
 
@@ -19,6 +20,8 @@ enum ExportItemType: String, CaseIterable, Identifiable {
             return "浏览历史"
         case .muteData:
             return "屏蔽数据"
+        case .diagnostics:
+            return String(localized: "诊断日志")
         }
     }
 
@@ -30,7 +33,13 @@ enum ExportItemType: String, CaseIterable, Identifiable {
             return "clock.arrow.circlepath"
         case .muteData:
             return "nosign"
+        case .diagnostics:
+            return "doc.zipper"
         }
+    }
+
+    var supportsImport: Bool {
+        self != .diagnostics
     }
 }
 
@@ -48,8 +57,13 @@ final class DataExportViewModel {
     var toastMessage = ""
     var showError = false
     var errorMessage = ""
+    var logStats: LogStatistics?
 
     let exportService = DataExportService.shared
+
+    func refreshLogStatistics() {
+        logStats = LogStore.shared.statistics()
+    }
 
     func export(_ itemType: ExportItemType) async {
         isExporting = true
@@ -64,6 +78,8 @@ final class DataExportViewModel {
                 url = try await exportService.exportGlanceHistory()
             case .muteData:
                 url = try await exportService.exportMuteData()
+            case .diagnostics:
+                url = try await DiagnosticsExportService.shared.exportDiagnostics()
             }
 
             shareURL = url
@@ -103,6 +119,8 @@ final class DataExportViewModel {
                 try await exportService.importGlanceHistory(from: url, strategy: strategy)
             case .muteData:
                 try await exportService.importMuteData(from: url, strategy: strategy)
+            case .diagnostics:
+                return
             }
 
             toastMessage = "导入成功"

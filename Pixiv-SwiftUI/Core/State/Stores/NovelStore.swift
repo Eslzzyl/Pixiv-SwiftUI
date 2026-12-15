@@ -155,7 +155,7 @@ final class NovelStore {
             self.nextUrlRecom = result.nextUrl
             cache.set(NovelResponse(novels: result.novels, nextUrl: result.nextUrl), forKey: requestCacheKey, expiration: expiration)
         } catch {
-            Logger.novel.error("Failed to load recommended novels: \(error)")
+            AppLog.novel.error("Failed to load recommended novels: \(error)")
         }
     }
 
@@ -220,7 +220,7 @@ final class NovelStore {
             self.nextUrlFollowing = result.nextUrl
             cache.set(NovelResponse(novels: result.novels, nextUrl: result.nextUrl), forKey: cacheKey, expiration: expiration)
         } catch {
-            Logger.novel.error("Failed to load following novels: \(error)")
+            AppLog.novel.error("Failed to load following novels: \(error)")
         }
     }
 
@@ -285,7 +285,7 @@ final class NovelStore {
             self.nextUrlBookmark = result.nextUrl
             cache.set(NovelResponse(novels: result.novels, nextUrl: result.nextUrl), forKey: cacheKey, expiration: expiration)
         } catch {
-            Logger.novel.error("Failed to load bookmark novels: \(error)")
+            AppLog.novel.error("Failed to load bookmark novels: \(error)")
         }
     }
 
@@ -461,7 +461,7 @@ final class NovelStore {
             self.nextUrlDailyRanking = result.nextUrl
             cache.set(NovelRankingResponse(novels: result.novels, nextUrl: result.nextUrl), forKey: cacheKeyDailyRanking, expiration: expiration)
         } catch {
-            Logger.novel.error("Failed to load daily ranking novels: \(error)")
+            AppLog.novel.error("Failed to load daily ranking novels: \(error)")
         }
     }
 
@@ -490,7 +490,7 @@ final class NovelStore {
             self.nextUrlDailyMaleRanking = result.nextUrl
             cache.set(NovelRankingResponse(novels: result.novels, nextUrl: result.nextUrl), forKey: cacheKeyDailyMaleRanking, expiration: expiration)
         } catch {
-            Logger.novel.error("Failed to load daily male ranking novels: \(error)")
+            AppLog.novel.error("Failed to load daily male ranking novels: \(error)")
         }
     }
 
@@ -519,7 +519,7 @@ final class NovelStore {
             self.nextUrlDailyFemaleRanking = result.nextUrl
             cache.set(NovelRankingResponse(novels: result.novels, nextUrl: result.nextUrl), forKey: cacheKeyDailyFemaleRanking, expiration: expiration)
         } catch {
-            Logger.novel.error("Failed to load daily female ranking novels: \(error)")
+            AppLog.novel.error("Failed to load daily female ranking novels: \(error)")
         }
     }
 
@@ -548,7 +548,7 @@ final class NovelStore {
             self.nextUrlWeeklyRanking = result.nextUrl
             cache.set(NovelRankingResponse(novels: result.novels, nextUrl: result.nextUrl), forKey: cacheKeyWeeklyRanking, expiration: expiration)
         } catch {
-            Logger.novel.error("Failed to load weekly ranking novels: \(error)")
+            AppLog.novel.error("Failed to load weekly ranking novels: \(error)")
         }
     }
 
@@ -657,7 +657,7 @@ final class NovelStore {
     // MARK: - 浏览历史
 
     func recordGlance(_ novelId: Int, novel: Novel? = nil) throws {
-        Logger.novel.debug("recordGlance: novelId=\(novelId, privacy: .public)")
+        AppLog.novel.debug("recordGlance: novelId=\(novelId, privacy: .public)")
         let context = dataContainer.mainContext
         let uid = currentUserId
 
@@ -665,7 +665,7 @@ final class NovelStore {
             predicate: #Predicate { $0.novelId == novelId && $0.ownerId == uid }
         )
         if let existing = try context.fetch(descriptor).first {
-            Logger.novel.debug("recordGlance: found existing, deleting")
+            AppLog.novel.debug("recordGlance: found existing, deleting")
             context.delete(existing)
             try context.save()
         }
@@ -679,7 +679,7 @@ final class NovelStore {
 
         try enforceGlanceHistoryLimit(context: context)
         try context.save()
-        Logger.novel.info("recordGlance: success")
+        AppLog.novel.info("recordGlance: success")
     }
 
     private func saveNovelToCache(_ novel: Novel) throws {
@@ -748,7 +748,7 @@ final class NovelStore {
 
     func getGlanceHistoryIds(limit: Int = 100) throws -> [Int] {
         let history = try getGlanceHistory(limit: limit)
-        Logger.novel.debug("getGlanceHistoryIds: count=\(history.count), ids=\(history.map { $0.novelId })")
+        AppLog.novel.debug("getGlanceHistoryIds: count=\(history.count), ids=\(history.map { $0.novelId })")
         return history.map { $0.novelId }
     }
 
@@ -761,7 +761,7 @@ final class NovelStore {
         descriptor.fetchLimit = limit
         descriptor.sortBy = [SortDescriptor(\.viewedAt, order: .reverse)]
         let result = try context.fetch(descriptor)
-        Logger.novel.debug("getGlanceHistory: fetched \(result.count) items")
+        AppLog.novel.debug("getGlanceHistory: fetched \(result.count) items")
         return result
     }
 

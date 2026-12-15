@@ -70,7 +70,7 @@ class RecommendedUsersStore {
             cache.set((users, nextUrl), forKey: requestCacheKey, expiration: expiration)
         } catch {
             self.error = AppError.unknown(error)
-            Logger.user.error("Failed to fetch recommended users: \(error.localizedDescription, privacy: .public)")
+            AppLog.user.error("Failed to fetch recommended users: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -100,7 +100,7 @@ class RecommendedUsersStore {
             self.nextUrl = response.nextUrl
             loadingNextUrl = nil
         } catch {
-            Logger.user.error("Failed to load more recommended users: \(error.localizedDescription, privacy: .public)")
+            AppLog.user.error("Failed to load more recommended users: \(error.localizedDescription, privacy: .public)")
             loadingNextUrl = nil
         }
     }

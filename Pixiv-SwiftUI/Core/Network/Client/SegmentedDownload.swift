@@ -329,7 +329,7 @@ extension NetworkClient {
         let allowsUnvalidatedRanges = sourceURL.host.map(PixivNetworkConfiguration.isPixivImageHost) ?? false
         guard safeConcurrency > 1, !hasRangeHeader else {
             let reason = safeConcurrency <= 1 ? "singleWorker" : "rangeHeaderPresent"
-            Logger.network.debug(
+            AppLog.network.debug(
                 "image segmented bypass reason=\(reason, privacy: .public) configuredConcurrency=\(safeConcurrency) hasRangeHeader=\(hasRangeHeader)"
             )
             return try await fetchImageDataWithGlobalLimiter(
@@ -358,7 +358,7 @@ extension NetworkClient {
             await PixivImageRequestLimiter.shared.release()
         } catch NetworkError.httpError(let statusCode) where [400, 405, 416, 501].contains(statusCode) {
             await PixivImageRequestLimiter.shared.release()
-            Logger.network.info(
+            AppLog.network.info(
                 "image segmented fallback id=\(segmentedRequestID, privacy: .public) reason=firstRangeHTTP\(statusCode)"
             )
             return try await fetchImageDataWithGlobalLimiter(
@@ -387,12 +387,12 @@ extension NetworkClient {
             hasValidFirstRange = false
         }
         let sizeEligible = (initialRange?.total ?? 0) > minimumParallelDownloadSize
-        Logger.network.debug(
+        AppLog.network.debug(
             "image segmented first-range id=\(segmentedRequestID, privacy: .public) status=\(firstResponse.statusCode) rangeValid=\(hasValidFirstRange) responseBytes=\(firstData.count) totalBytes=\(initialRange?.total ?? 0) sizeEligible=\(sizeEligible) strongETag=\(validator != nil) unvalidatedRanges=\(allowsUnvalidatedRanges) identityEncoded=\(identityEncoded)"
         )
 
         if firstResponse.statusCode == 200 {
-            Logger.network.debug(
+            AppLog.network.debug(
                 "image segmented direct id=\(segmentedRequestID, privacy: .public) reason=rangeIgnored bytes=\(firstData.count)"
             )
             return firstData
@@ -407,10 +407,10 @@ extension NetworkClient {
             } else {
                 reason = "nonIdentityEncoding"
             }
-            Logger.network.info(
+            AppLog.network.info(
                 "image segmented failure id=\(segmentedRequestID, privacy: .public) kind=rangeMismatch phase=firstRange"
             )
-            Logger.network.info(
+            AppLog.network.info(
                 "image segmented fallback id=\(segmentedRequestID, privacy: .public) reason=\(reason, privacy: .public) totalBytes=\(initialRange?.total ?? 0)"
             )
             firstData.removeAll(keepingCapacity: false)
@@ -423,14 +423,14 @@ extension NetworkClient {
         }
 
         if !sizeEligible {
-            Logger.network.debug(
+            AppLog.network.debug(
                 "image segmented direct id=\(segmentedRequestID, privacy: .public) reason=belowMinimumSize bytes=\(firstData.count)"
             )
             return firstData
         }
 
         guard validator != nil || allowsUnvalidatedRanges else {
-            Logger.network.info(
+            AppLog.network.info(
                 "image segmented fallback id=\(segmentedRequestID, privacy: .public) reason=missingStrongETag totalBytes=\(initialRange.total)"
             )
             firstData.removeAll(keepingCapacity: false)
@@ -480,13 +480,13 @@ extension NetworkClient {
             return result
         } catch PixivSegmentedDownloadFailure.rangeResponseMismatch {
             await PixivSegmentedDownloadLimiter.shared.unregister(requestID: requestID)
-            Logger.network.info(
+            AppLog.network.info(
                 "image segmented failure id=\(segmentedRequestID, privacy: .public) kind=rangeMismatch phase=chunk"
             )
-            Logger.network.info(
+            AppLog.network.info(
                 "image segmented fallback id=\(segmentedRequestID, privacy: .public) reason=rangeResponseMismatch"
             )
-            Logger.network.info("内存分片响应校验失败，改用单路图片请求")
+            AppLog.network.info("内存分片响应校验失败，改用单路图片请求")
             return try await fetchImageDataWithGlobalLimiter(
                 from: url,
                 headers: headers,
@@ -526,7 +526,7 @@ extension NetworkClient {
                 )
                 if promotion.didPromote {
                     let promotedRole = PixivImageRequestLogContext.role(for: effectivePriority)
-                    Logger.network.info(
+                    AppLog.network.info(
                         "image segmented promotion id=\(segmentedRequestID, privacy: .public) role=\(promotedRole, privacy: .public) activeWorkers=\(promotion.activeWorkers) workerLimit=\(promotion.workerLimit) requestedWorkers=\(workerCount)"
                     )
                     return
@@ -543,7 +543,7 @@ extension NetworkClient {
         }
 
         let requestRole = PixivImageRequestLogContext.role(for: priority)
-        Logger.network.debug(
+        AppLog.network.debug(
             "image segmented budget id=\(segmentedRequestID, privacy: .public) role=\(requestRole, privacy: .public) requestedWorkers=\(workerCount) initialWorkers=\(initialWorkerLimit) chunks=\(ranges.count) visibleReserve=\(PixivImageRequestLimiter.visibleReservation) strongETag=\(validator != nil) unvalidatedRanges=\(allowsUnvalidatedRanges)"
         )
 
@@ -563,7 +563,7 @@ extension NetworkClient {
                     )
                     if promotion.didPromote {
                         let promotedRole = PixivImageRequestLogContext.role(for: effectivePriority)
-                        Logger.network.info(
+                        AppLog.network.info(
                             "image segmented promotion id=\(segmentedRequestID, privacy: .public) role=\(promotedRole, privacy: .public) activeWorkers=\(promotion.activeWorkers) workerLimit=\(promotion.workerLimit) requestedWorkers=\(workerCount)"
                         )
                     }
@@ -636,12 +636,12 @@ extension NetworkClient {
         phase: String
     ) throws -> Never {
         if PixivImageRequestLogContext.isCancellation(error) {
-            Logger.network.info(
+            AppLog.network.info(
                 "image segmented failure id=\(id, privacy: .public) kind=cancelled phase=\(phase, privacy: .public)"
             )
             throw CancellationError()
         }
-        Logger.network.info(
+        AppLog.network.info(
             "image segmented failure id=\(id, privacy: .public) kind=transportFailure phase=\(phase, privacy: .public) error=\(error.localizedDescription, privacy: .public)"
         )
         throw error
@@ -829,7 +829,7 @@ extension NetworkClient {
                 reportProgress: reportProgress
             )
         } catch NetworkError.rangeNotSupported {
-            Logger.network.info("服务器分段响应与探测结果不一致，改用单路下载")
+            AppLog.network.info("服务器分段响应与探测结果不一致，改用单路下载")
             try? FileManager.default.removeItem(at: tempURL)
             let result = try await urlSessionDownloadWithByteProgress(
                 from: url,

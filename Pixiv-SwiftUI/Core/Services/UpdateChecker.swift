@@ -131,12 +131,12 @@ final class UpdateChecker {
             }
 
             if httpResponse.statusCode == 403 || httpResponse.statusCode == 429 {
-                Logger.updater.debug("API rate limited, falling back to HTML parsing")
+                AppLog.updater.debug("API rate limited, falling back to HTML parsing")
                 return await checkForUpdateFromHTML()
             }
 
             guard httpResponse.statusCode == 200 else {
-                Logger.updater.debug("API returned status code: \(httpResponse.statusCode)")
+                AppLog.updater.debug("API returned status code: \(httpResponse.statusCode)")
                 return await checkForUpdateFromHTML()
             }
 
@@ -155,7 +155,7 @@ final class UpdateChecker {
 
             return updateInfo
         } catch {
-            Logger.updater.error("Failed to check for update: \(error.localizedDescription, privacy: .public)")
+            AppLog.updater.error("Failed to check for update: \(error.localizedDescription, privacy: .public)")
             return await checkForUpdateFromHTML()
         }
     }
@@ -176,12 +176,12 @@ final class UpdateChecker {
             guard let httpResponse = response as? HTTPURLResponse,
                   httpResponse.statusCode == 200,
                   let html = String(data: data, encoding: .utf8) else {
-                Logger.updater.debug("Failed to fetch HTML page")
+                AppLog.updater.debug("Failed to fetch HTML page")
                 return nil
             }
 
             guard let redirectURL = httpResponse.url else {
-                Logger.updater.debug("No redirect URL found")
+                AppLog.updater.debug("No redirect URL found")
                 return nil
             }
 
@@ -189,7 +189,7 @@ final class UpdateChecker {
             guard let regex = try? NSRegularExpression(pattern: tagPattern),
                   let match = regex.firstMatch(in: redirectURL.absoluteString, range: NSRange(redirectURL.absoluteString.startIndex..., in: redirectURL.absoluteString)),
                   let range = Range(match.range(at: 1), in: redirectURL.absoluteString) else {
-                Logger.updater.debug("Could not extract version tag from URL")
+                AppLog.updater.debug("Could not extract version tag from URL")
                 return nil
             }
 
@@ -213,7 +213,7 @@ final class UpdateChecker {
 
             return updateInfo
         } catch {
-            Logger.updater.error("Failed to parse HTML: \(error.localizedDescription, privacy: .public)")
+            AppLog.updater.error("Failed to parse HTML: \(error.localizedDescription, privacy: .public)")
             return nil
         }
     }

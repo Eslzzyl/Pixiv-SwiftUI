@@ -113,7 +113,7 @@ final class AjaxAPI {
 
         let prefix = String(html.prefix(240))
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-        Logger.network.debug("Failed to extract CSRF token. htmlLength=\(html.count), hasNextData=\(html.contains("__NEXT_DATA__")), prefix=\(prefix.redactingSensitiveValues())")
+        AppLog.network.debug("Failed to extract CSRF token. htmlLength=\(html.count), hasNextData=\(html.contains("__NEXT_DATA__")), prefix=\(prefix.redactingSensitiveValues())")
 
         throw NetworkError.invalidResponse
     }
@@ -146,7 +146,7 @@ final class AjaxAPI {
         }
 
         let maskedCookieValue = cookieHeaderValue.map(Self.maskCookieHeader) ?? "None"
-        Logger.network.debug("Fetching search suggestion with cookies: \(maskedCookieValue, privacy: .public)")
+        AppLog.network.debug("Fetching search suggestion with cookies: \(maskedCookieValue, privacy: .public)")
 
         let response = try await client.get(
             from: url,

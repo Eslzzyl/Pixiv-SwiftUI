@@ -33,7 +33,7 @@ enum VLMImageService {
             ]))
         ]
 
-        Logger.general.debug("VLMImageService: Sending image to VLM, model=\(model, privacy: .public), detail=\(detail, privacy: .public)")
+        AppLog.general.debug("VLMImageService: Sending image to VLM, model=\(model, privacy: .public), detail=\(detail, privacy: .public)")
 
         let response = try await client.chatCompletion(
             model: model,
@@ -50,7 +50,7 @@ enum VLMImageService {
             throw LLMChatClientError.emptyResponse
         }
 
-        Logger.general.debug("VLMImageService: Received response, \(text.count, privacy: .public) characters")
+        AppLog.general.debug("VLMImageService: Received response, \(text.count, privacy: .public) characters")
 
         return ExplanationResult(text: text)
     }

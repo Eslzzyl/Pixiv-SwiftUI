@@ -65,7 +65,7 @@ final class MangaStore {
             self.nextUrlRecommended = result.nextUrl
             cache.set((result.illusts, result.nextUrl), forKey: cacheKeyRecommended, expiration: expiration)
         } catch {
-            Logger.general.error("Failed to load recommended manga: \(error.localizedDescription, privacy: .public)")
+            AppLog.general.error("Failed to load recommended manga: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -104,7 +104,7 @@ final class MangaStore {
             self.nextUrlWatchlist = result.nextUrl
             cache.set((result.series, result.nextUrl), forKey: cacheKeyWatchlist, expiration: expiration)
         } catch {
-            Logger.general.error("Failed to load watchlist manga: \(error.localizedDescription, privacy: .public)")
+            AppLog.general.error("Failed to load watchlist manga: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -133,7 +133,7 @@ final class MangaStore {
                 watchlistSeries[index].isFollowed = true
             }
         } catch {
-            Logger.general.error("Failed to add series: \(error.localizedDescription, privacy: .public)")
+            AppLog.general.error("Failed to add series: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -144,7 +144,7 @@ final class MangaStore {
                 watchlistSeries[index].isFollowed = false
             }
         } catch {
-            Logger.general.error("Failed to remove series: \(error.localizedDescription, privacy: .public)")
+            AppLog.general.error("Failed to remove series: \(error.localizedDescription, privacy: .public)")
         }
     }
 }

@@ -145,13 +145,13 @@ class SearchStore {
         let requestUserId = authSession.currentUserId
 
         if let cached: [TrendTag] = cache.get(forKey: cacheKey) {
-            Logger.search.debug("Use cached trend tags for key: \(cacheKey)")
+            AppLog.search.debug("Use cached trend tags for key: \(cacheKey)")
             self.trendTags = cached
             return
         }
 
         guard authSession.isLoggedIn else {
-            Logger.search.debug("Skip fetching trend tags in guest mode")
+            AppLog.search.debug("Skip fetching trend tags in guest mode")
             return
         }
 
@@ -168,7 +168,7 @@ class SearchStore {
             self.trendTags = tags
             cache.set(tags, forKey: cacheKey, expiration: trendTagsExpiration)
         } catch {
-            Logger.search.error("Failed to fetch trend tags: \(error.localizedDescription, privacy: .public)")
+            AppLog.search.error("Failed to fetch trend tags: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -176,7 +176,7 @@ class SearchStore {
         // 推荐标签 / 为你推荐标签依赖 Pixiv Web Ajax 会话（cookies）。
         // 没有有效的 Web 登录时不要请求，也不要用热门标签兜底，避免“推荐=热门”的错乱。
         guard authSession.isWebLoggedIn else {
-            Logger.search.debug("Skip fetching recommended tags: Web(Ajax) not logged in")
+            AppLog.search.debug("Skip fetching recommended tags: Web(Ajax) not logged in")
             return
         }
 
@@ -188,7 +188,7 @@ class SearchStore {
         if !forceRefresh,
            let cachedTags: [TrendTag] = cache.get(forKey: tagsKey),
            let cachedGroups: [RecommendByTagGroup] = cache.get(forKey: groupsKey) {
-            Logger.search.debug("Use cached recommended tags and groups")
+            AppLog.search.debug("Use cached recommended tags and groups")
             self.recommendedSearchTags = cachedTags
             self.recommendByTagGroups = cachedGroups
             return
@@ -293,8 +293,8 @@ class SearchStore {
         } catch {
             // Ajax 失败时不做热门标签兜底：避免推荐内容错误地变成热门标签。
             // 保留当前内存中的推荐数据（可能来自上一次成功或缓存命中）。
-            Logger.search.error("Failed to fetch recommended tags via Ajax: \(error.localizedDescription, privacy: .public)")
-            Logger.search.debug("Ajax state: isLoggedIn=\(self.authSession.isLoggedIn), isWebLoggedIn=\(self.authSession.isWebLoggedIn), hasAjaxSession=\(self.authSession.hasAjaxSession)")
+            AppLog.search.error("Failed to fetch recommended tags via Ajax: \(error.localizedDescription, privacy: .public)")
+            AppLog.search.debug("Ajax state: isLoggedIn=\(self.authSession.isLoggedIn), isWebLoggedIn=\(self.authSession.isWebLoggedIn), hasAjaxSession=\(self.authSession.hasAjaxSession)")
         }
     }
 
@@ -310,7 +310,7 @@ class SearchStore {
         self.suggestions = []
         self.isLoadingTrendTags = false
         self.isLoadingRecommendedTags = false
-        Logger.search.debug("Memory cache cleared")
+        AppLog.search.debug("Memory cache cleared")
     }
 
     private func isCurrentRequest(generation: UInt, userId: String) -> Bool {

@@ -396,7 +396,7 @@ final class IllustStore {
 
         guard authSession.isLoggedIn else {
             if mode == .day {
-                Logger.illust.debug("Skip loading daily ranking in guest mode")
+                AppLog.illust.debug("Skip loading daily ranking in guest mode")
             }
             return
         }
@@ -416,7 +416,7 @@ final class IllustStore {
             self.nextUrlsByRankingMode[mode] = result.nextUrl
             cache.set(IllustRankingResponseDTO(illusts: result.illusts.map { IllustDTO.fromDomain($0) }, nextUrl: result.nextUrl), forKey: cacheKey, expiration: expiration)
         } catch {
-            Logger.illust.error("Failed to load \(mode.rawValue) ranking illusts: \(error.localizedDescription, privacy: .public)")
+            AppLog.illust.error("Failed to load \(mode.rawValue) ranking illusts: \(error.localizedDescription, privacy: .public)")
         }
     }
 

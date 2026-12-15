@@ -134,7 +134,7 @@ struct NovelDetailInfoSection: View {
                     let detail = try await PixivAPI.shared.userAPI.getUserDetail(userId: novel.user.id.stringValue)
                     isFollowed = detail.user.isFollowed
                 } catch {
-                    Logger.general.error("Failed to fetch user detail: \(error)")
+                    AppLog.general.error("Failed to fetch user detail: \(error)")
                 }
             }
         }
@@ -397,7 +397,7 @@ struct NovelDetailInfoSection: View {
                     isFollowed = true
                 }
             } catch {
-                Logger.general.error("Follow toggle failed: \(error)")
+                AppLog.general.error("Follow toggle failed: \(error)")
             }
         }
     }

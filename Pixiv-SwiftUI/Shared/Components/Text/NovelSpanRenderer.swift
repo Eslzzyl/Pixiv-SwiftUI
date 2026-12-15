@@ -145,10 +145,10 @@ struct NovelSpanRenderer: View {
             KFImage.source(.pixivNetwork(imageURL))
                 .fade(duration: 0.3)
                 .onSuccess { result in
-                    Logger.novel.info("\(logContext) 加载成功: url=\(imageURL.absoluteString), cache=\(String(describing: result.cacheType)), size=\(Int(result.image.size.width))x\(Int(result.image.size.height))")
+                    AppLog.novel.info("\(logContext) 加载成功: url=\(imageURL.absoluteString), cache=\(String(describing: result.cacheType)), size=\(Int(result.image.size.width))x\(Int(result.image.size.height))")
                 }
                 .onFailure { error in
-                    Logger.novel.warning("加载失败: url=\(imageURL.absoluteString), error=\(error)")
+                    AppLog.novel.warning("加载失败: url=\(imageURL.absoluteString), error=\(error)")
                 }
                 .placeholder {
                     ProgressView()
@@ -164,10 +164,10 @@ struct NovelSpanRenderer: View {
                 .fade(duration: 0.3)
                 .requestModifier(PixivImageLoader.shared)
                 .onSuccess { result in
-                    Logger.novel.info("\(logContext) 加载成功: url=\(imageURL.absoluteString), cache=\(String(describing: result.cacheType)), size=\(Int(result.image.size.width))x\(Int(result.image.size.height))")
+                    AppLog.novel.info("\(logContext) 加载成功: url=\(imageURL.absoluteString), cache=\(String(describing: result.cacheType)), size=\(Int(result.image.size.width))x\(Int(result.image.size.height))")
                 }
                 .onFailure { error in
-                    Logger.novel.warning("加载失败: url=\(imageURL.absoluteString), error=\(error)")
+                    AppLog.novel.warning("加载失败: url=\(imageURL.absoluteString), error=\(error)")
                 }
                 .placeholder {
                     ProgressView()
@@ -189,7 +189,7 @@ struct NovelSpanRenderer: View {
 
     private func logImageLoadStart(imageURL: URL, logContext: String, directConnection: Bool) {
         let host = imageURL.host ?? "nil"
-        Logger.novel.debug("\(logContext) 开始加载: url=\(imageURL.absoluteString), host=\(host), direct=\(directConnection)")
+        AppLog.novel.debug("\(logContext) 开始加载: url=\(imageURL.absoluteString), host=\(host), direct=\(directConnection)")
     }
 
     private var jumpUriView: some View {

@@ -28,6 +28,13 @@ struct DataExportView: View {
                     )
                 }
 
+                if let stats = viewModel.logStats {
+                    Text(logSummary(stats))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+
                 Divider()
 
                 Text("兼容 PixEz Flutter 导出的数据格式")
@@ -81,6 +88,17 @@ struct DataExportView: View {
                 }
             }
         }
+        .task {
+            viewModel.refreshLogStatistics()
+        }
+    }
+
+    private func logSummary(_ stats: LogStatistics) -> String {
+        let size = ByteCountFormatter.string(fromByteCount: stats.totalBytes, countStyle: .file)
+        let exitState = stats.previousSessionUnclean
+            ? String(localized: "异常退出")
+            : String(localized: "正常退出")
+        return String(localized: "日志文件：\(stats.fileCount) 个，共 \(size) · 上次退出：\(exitState)")
     }
 
     #if os(macOS)
@@ -88,7 +106,7 @@ struct DataExportView: View {
         let savePanel = NSSavePanel()
         savePanel.canCreateDirectories = true
         savePanel.nameFieldStringValue = url.lastPathComponent
-        savePanel.allowedContentTypes = [.json]
+        savePanel.allowedContentTypes = [UTType(filenameExtension: url.pathExtension) ?? .data]
         savePanel.isExtensionHidden = false
 
         savePanel.begin { response in
@@ -97,7 +115,7 @@ struct DataExportView: View {
                     let fileData = try Data(contentsOf: url)
                     try fileData.write(to: saveURL)
                 } catch {
-                    Logger.general.error("Failed to save file: \(error)")
+                    AppLog.general.error("Failed to save file: \(error)")
                 }
             }
             viewModel.showShareSheet = false
@@ -184,16 +202,18 @@ struct ExportItemRow: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(isExporting)
 
-                Button {
-                    showFilePicker = true
-                } label: {
-                    HStack {
-                        Image(systemName: "square.and.arrow.down")
-                        Text("导入")
+                if itemType.supportsImport {
+                    Button {
+                        showFilePicker = true
+                    } label: {
+                        HStack {
+                            Image(systemName: "square.and.arrow.down")
+                            Text("导入")
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: .infinity)
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
             }
         }
         .padding()
@@ -223,6 +243,8 @@ struct ExportItemRow: View {
             return "导出/导入插画和小说浏览历史"
         case .muteData:
             return "导出/导入屏蔽的标签、用户和作品"
+        case .diagnostics:
+            return String(localized: "导出运行日志、设备环境和错误摘要（zip）")
         }
     }
 

@@ -219,7 +219,7 @@ struct EPUBContentBuilder {
                                 )
                                 images.append(image)
                             } catch {
-                                Logger.download.error("Failed to download illust \(illustId): \(error)")
+                                AppLog.download.error("Failed to download illust \(illustId): \(error)")
                             }
                         }
                     }
@@ -246,7 +246,7 @@ struct EPUBContentBuilder {
                                 )
                                 images.append(image)
                             } catch {
-                                Logger.download.error("Failed to download uploaded image \(imageKey): \(error)")
+                                AppLog.download.error("Failed to download uploaded image \(imageKey): \(error)")
                             }
                         }
                     }
@@ -270,7 +270,7 @@ struct EPUBContentBuilder {
                 data: imageData
             )
         } catch {
-            Logger.download.error("Failed to download cover: \(error)")
+            AppLog.download.error("Failed to download cover: \(error)")
             return nil
         }
     }

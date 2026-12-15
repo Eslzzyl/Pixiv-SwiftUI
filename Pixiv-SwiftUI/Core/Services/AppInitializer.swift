@@ -20,6 +20,11 @@ final class AppInitializer {
 
     /// 执行应用初始化序列
     func performInitialization() async {
+        CrashReportExportService.shared.install()
+        AppLog.general.info(
+            "应用启动 version=\(DeviceInfo.appVersion)(\(DeviceInfo.buildNumber)) os=\(DeviceInfo.osVersion) session=\(LogStore.shared.sessionID) previousUnclean=\(LogStore.shared.previousSessionUnclean) networkMode=\(NetworkModeStore.shared.currentMode.rawValue)"
+        )
+
         // 1. 初始化 SwiftData 容器（此时 LaunchScreenView 已显示，不会阻塞首帧）
         let dataContainer = DataContainer.shared
         let container = dataContainer.modelContainer
@@ -28,6 +33,7 @@ final class AppInitializer {
         // 持久化失败时不能继续使用内存库，否则用户会在下次启动时看到账号和设置全部消失。
         guard dataContainer.isPersistent else {
             let detail = dataContainer.persistenceErrorDescription ?? "未知原因"
+            AppLog.database.error("初始化失败: 持久化存储不可用: \(detail)")
             self.initializationError = .databaseError("本地数据存储无法打开：\(detail)")
             self.isLaunching = false
             return
@@ -44,6 +50,8 @@ final class AppInitializer {
         await uStore.loadUserSettingAsync()
 
         guard aStore.error == nil, uStore.error == nil else {
+            let detail = (aStore.error ?? uStore.error)?.localizedDescription ?? "启动数据加载失败"
+            AppLog.general.error("初始化失败: 数据加载失败: \(detail)")
             self.initializationError = aStore.error ?? uStore.error
                 ?? .databaseError("启动数据加载失败")
             self.isLaunching = false
@@ -64,6 +72,9 @@ final class AppInitializer {
         self.accountStore = aStore
         self.illustStore = iStore
         self.userSettingStore = uStore
+        AppLog.general.info(
+            "初始化完成 loggedIn=\(aStore.isLoggedIn) networkMode=\(NetworkModeStore.shared.currentMode.rawValue) persistentStore=\(dataContainer.isPersistent)"
+        )
 
         // 6. 结束启动状态
         withAnimation(.easeInOut(duration: 0.4)) {
@@ -93,7 +104,7 @@ final class AppInitializer {
 
         Task {
             if let updateInfo = await UpdateChecker.shared.checkForUpdate() {
-                Logger.updater.debug("Current: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"), Latest: \(updateInfo.version), Newer: \(updateInfo.isNewerThanCurrent)")
+                AppLog.updater.debug("Current: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"), Latest: \(updateInfo.version), Newer: \(updateInfo.isNewerThanCurrent)")
                 await MainActor.run {
                     if updateInfo.isNewerThanCurrent,
                        !UpdateChecker.shared.isVersionSkipped(updateInfo.version) {
