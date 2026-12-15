@@ -4,8 +4,6 @@ struct NovelDetailCoverSection: View {
     private static let placeholderCoverAspectRatio: CGFloat = 640.0 / 900.0
 
     let novel: Novel
-    var coverAspectRatio: CGFloat?
-    var onCoverSizeChange: ((CGSize) -> Void)?
     var onStartReading: (() -> Void)?
 
     @State private var measuredCoverAspectRatio: CGFloat?
@@ -16,10 +14,7 @@ struct NovelDetailCoverSection: View {
     private let progressKey = "novel_reader_progress_"
 
     private var effectiveCoverAspectRatio: CGFloat? {
-        if let coverAspectRatio, coverAspectRatio > 0, coverAspectRatio.isFinite {
-            return coverAspectRatio
-        }
-        return measuredCoverAspectRatio
+        measuredCoverAspectRatio
     }
 
     var body: some View {
@@ -69,7 +64,6 @@ struct NovelDetailCoverSection: View {
             contentMode: .fit,
             onSizeChange: { size in
                 updateMeasuredCoverAspectRatio(from: size)
-                onCoverSizeChange?(size)
             },
             expiration: DefaultCacheExpiration.novel
         )
