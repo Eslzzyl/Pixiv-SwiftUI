@@ -280,9 +280,6 @@ final class AccountStore: AuthSessionProtocol {
     func isTokenExpired() -> Bool {
         guard let account = currentAccount else { return true }
         guard !account.accessToken.isEmpty else { return true }
-        if cachedTokenExpiry == nil {
-            cachedTokenExpiry = AuthCredentialStorage.loadTokenExpiry(userId: account.userId)
-        }
         guard let expiryDate = cachedTokenExpiry else {
             // 无过期时间 → 按已过期处理
             return true
@@ -440,7 +437,7 @@ final class AccountStore: AuthSessionProtocol {
 
     /// 切换当前账户
     func switchAccount(_ account: AccountPersist) async {
-        _ = loadTokensFromKeychain(for: account)
+        loadTokensFromKeychain(for: account)
         self.currentAccount = account
         self.isLoggedIn = !account.refreshToken.isEmpty
         self.needsCredentialReloadOnActive = false

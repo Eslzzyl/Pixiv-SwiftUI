@@ -2,7 +2,7 @@ import Foundation
 import os.log
 
 /// 单个账号的认证凭证快照
-struct AuthTokenSnapshot: Codable, Sendable, Equatable {
+struct AuthTokenSnapshot {
     var accessToken: String
     var refreshToken: String
     var phpSessId: String?
@@ -113,18 +113,6 @@ enum AuthCredentialStorage {
             snapshot: nil,
             isProtectedDataUnavailable: keychainLocked
         )
-    }
-
-    /// 读取 token 过期时间
-    static func loadTokenExpiry(userId: String) -> Date? {
-        let formatter = ISO8601DateFormatter()
-        if let dateStr = try? KeychainHelper.load(
-            service: KeychainHelper.Service.authTokens,
-            account: KeychainHelper.accountKey(userId: userId, type: .tokenExpiry)
-        ), let date = formatter.date(from: dateStr) {
-            return date
-        }
-        return nil
     }
 
     /// 删除指定账号的 Keychain 凭证
