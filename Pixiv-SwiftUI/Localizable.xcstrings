@@ -4240,6 +4240,34 @@
         }
       }
     },
+    "写入诊断文件失败: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to write diagnostics file: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "診断ファイルの書き込みに失敗しました: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写入诊断文件失败: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "寫入診斷檔案失敗: %@"
+          }
+        }
+      }
+    },
     "出错了" : {
       "localizations" : {
         "en" : {
@@ -4558,6 +4586,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "建立時間"
+          }
+        }
+      }
+    },
+    "创建诊断包失败: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to create diagnostics archive: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "診断パッケージの作成に失敗しました: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建诊断包失败: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "建立診斷套件失敗: %@"
           }
         }
       }
@@ -7420,6 +7476,34 @@
         }
       }
     },
+    "导出运行日志、设备环境和错误摘要（zip）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export runtime logs, device environment, and error summary (zip)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行ログ、デバイス環境、エラー概要を書き出す（zip）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出运行日志、设备环境和错误摘要（zip）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯出執行日誌、裝置環境與錯誤摘要（zip）"
+          }
+        }
+      }
+    },
     "将删除所有已缓存的收藏图片，不影响收藏记录数据。" : {
       "localizations" : {
         "en" : {
@@ -8851,6 +8935,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開始閱讀"
+          }
+        }
+      }
+    },
+    "异常退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exited abnormally"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "異常終了"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "异常退出"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "異常結束"
           }
         }
       }
@@ -10340,6 +10452,34 @@
     },
     "无需代理，国内网络直接连接。" : {
 
+    },
+    "日志文件：%lld 个，共 %@ · 上次退出：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log files: %lld, %@ total · Last exit: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログファイル：%lld 件、合計 %@ · 前回の終了：%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日志文件：%lld 个，共 %@ · 上次退出：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日誌檔案：%lld 個，共 %@ · 上次結束：%@"
+          }
+        }
+      }
     },
     "日期筛选" : {
       "localizations" : {
@@ -12136,6 +12276,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正常顯示"
+          }
+        }
+      }
+    },
+    "正常退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exited normally"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正常終了"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正常退出"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正常結束"
           }
         }
       }
@@ -16137,6 +16305,34 @@
         }
       }
     },
+    "诊断日志" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostic Logs"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "診断ログ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "诊断日志"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "診斷日誌"
+          }
+        }
+      }
+    },
     "译文" : {
       "localizations" : {
         "en" : {
@@ -17820,202 +18016,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "預設私密收藏"
-          }
-        }
-      }
-    },
-    "诊断日志" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "诊断日志"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diagnostic Logs"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "診断ログ"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "診斷日誌"
-          }
-        }
-      }
-    },
-    "导出运行日志、设备环境和错误摘要（zip）" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导出运行日志、设备环境和错误摘要（zip）"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Export runtime logs, device environment, and error summary (zip)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "実行ログ、デバイス環境、エラー概要を書き出す（zip）"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "匯出執行日誌、裝置環境與錯誤摘要（zip）"
-          }
-        }
-      }
-    },
-    "正常退出" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正常退出"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exited normally"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正常終了"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正常結束"
-          }
-        }
-      }
-    },
-    "异常退出" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "异常退出"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exited abnormally"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "異常終了"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "異常結束"
-          }
-        }
-      }
-    },
-    "日志文件：%lld 个，共 %@ · 上次退出：%@" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "日志文件：%lld 个，共 %@ · 上次退出：%@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Log files: %lld, %@ total · Last exit: %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ログファイル：%lld 件、合計 %@ · 前回の終了：%@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "日誌檔案：%lld 個，共 %@ · 上次結束：%@"
-          }
-        }
-      }
-    },
-    "创建诊断包失败: %@" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "创建诊断包失败: %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed to create diagnostics archive: %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "診断パッケージの作成に失敗しました: %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "建立診斷套件失敗: %@"
-          }
-        }
-      }
-    },
-    "写入诊断文件失败: %@" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写入诊断文件失败: %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed to write diagnostics file: %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "診断ファイルの書き込みに失敗しました: %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "寫入診斷檔案失敗: %@"
           }
         }
       }
