@@ -38,20 +38,22 @@ private struct MainTabViewNew: View {
         usesRegularWidthLayout ? NavigationItem.mainItems : NavigationItem.mainItemsForPhone
     }
 
+    private var nonSearchMainItems: [NavigationItem] {
+        mainItems.filter { $0 != .search }
+    }
+
     var body: some View {
         TabView(selection: $selectedTab) {
-            ForEach(mainItems) { item in
-                if item == .search {
-                    Tab(value: item, role: .search) {
-                        item.destination
-                            .tint(nil)
-                    }
-                } else {
-                    Tab(item.title, systemImage: item.icon, value: item) {
-                        item.destination
-                            .tint(nil)
-                    }
+            ForEach(nonSearchMainItems) { item in
+                Tab(item.title, systemImage: item.icon, value: item) {
+                    item.destination
+                        .tint(nil)
                 }
+            }
+
+            Tab(value: NavigationItem.search, role: .search) {
+                SearchView()
+                    .tint(nil)
             }
 
             if usesRegularWidthLayout {
