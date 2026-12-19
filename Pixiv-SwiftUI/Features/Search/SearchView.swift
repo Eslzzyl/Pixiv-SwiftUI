@@ -16,8 +16,10 @@ struct SearchView: View {
     @State private var pendingIllustId: Int?
     @State private var pendingUserId: String?
     @State private var showProfilePanel = false
-    @State private var isSearchPresented = false
     @State private var isHistoryExpanded = false
+    #if os(iOS)
+    @State private var dismissSearchTrigger = 0
+    #endif
     var accountStore: AccountStore = .shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -44,50 +46,49 @@ struct SearchView: View {
         #endif
     }
 
-    var body: some View {
-        localSearchView
+    #if os(iOS)
+    private var searchPlacement: SearchFieldPlacement {
+        if #available(iOS 26.0, *) {
+            .automatic
+        } else {
+            .navigationBarDrawer(displayMode: .always)
+        }
     }
+    #endif
 
-    private var localSearchView: some View {
-        #if os(iOS)
-        @Bindable var store = store
-        return navigationContent
-            .searchable(
-                text: $store.searchText,
-                isPresented: $isSearchPresented,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: vm.searchPrompt
-            )
-            .searchSuggestions {
-                searchSuggestions
-            }
-            .onSubmit(of: .search, submitSearch)
-        #else
-        return navigationContent
-        #endif
+    var body: some View {
+        navigationContent
     }
 
     private var navigationContent: some View {
-        #if os(macOS)
         @Bindable var bindableStore = store
-        #endif
         @Bindable var navigationRouter = navigationRouter
 
         return NavigationStack(path: $navigationRouter.path) {
             GeometryReader { proxy in
                 VStack(spacing: 0) {
-                #if os(iOS)
-                if store.searchText.isEmpty || !isSearchPresented {
+                    #if os(iOS)
+                    SearchContentContainer(
+                        hasSearchText: !store.searchText.isEmpty,
+                        dismissTrigger: dismissSearchTrigger
+                    ) {
+                        searchHistoryAndTrends(containerWidth: proxy.size.width)
+                    } suggestionsContent: {
+                        suggestionList
+                    }
+                    #else
                     searchHistoryAndTrends(containerWidth: proxy.size.width)
-                } else {
-                    suggestionList
-                }
-                #else
-                searchHistoryAndTrends(containerWidth: proxy.size.width)
-                #endif
+                    #endif
                 }
             }
-            #if os(macOS)
+            #if os(iOS)
+            .searchable(
+                text: $bindableStore.searchText,
+                placement: searchPlacement,
+                prompt: vm.searchPrompt
+            )
+            .onSubmit(of: .search, submitSearch)
+            #else
             .searchable(
                 text: $bindableStore.searchText,
                 placement: .toolbar,
@@ -235,9 +236,7 @@ struct SearchView: View {
         store.searchText = ""
 
         #if os(iOS)
-        DispatchQueue.main.async {
-            isSearchPresented = false
-        }
+        dismissSearchTrigger &+= 1
         #endif
     }
 
@@ -512,24 +511,48 @@ struct SearchView: View {
         }
     }
 
+    #if os(iOS)
     private var suggestionList: some View {
         List {
-            SearchSuggestionView(
-                store: store,
-                accountStore: accountStore,
-                pendingIllustId: $pendingIllustId,
-                pendingUserId: $pendingUserId,
-                triggerHaptic: triggerHaptic,
-                copyToClipboard: copyToClipboard,
-                addBlockedTag: { name, translatedName in
-                    try? userSettingStore.addBlockedTagWithInfo(name, translatedName: translatedName)
-                    showBlockToast = true
-                }
-            )
+            searchSuggestions
         }
         .listStyle(.plain)
     }
+    #endif
 }
+
+#if os(iOS)
+private struct SearchContentContainer<HistoryContent: View, SuggestionsContent: View>: View {
+    let hasSearchText: Bool
+    let dismissTrigger: Int
+    @ViewBuilder let historyContent: () -> HistoryContent
+    @ViewBuilder let suggestionsContent: () -> SuggestionsContent
+
+    @Environment(\.isSearching) private var isSearching
+    @Environment(\.dismissSearch) private var dismissSearch
+
+    private var isShowingSuggestions: Bool {
+        isSearching && hasSearchText
+    }
+
+    var body: some View {
+        ZStack {
+            historyContent()
+                .opacity(isShowingSuggestions ? 0 : 1)
+                .allowsHitTesting(!isShowingSuggestions)
+                .accessibilityHidden(isShowingSuggestions)
+
+            suggestionsContent()
+                .opacity(isShowingSuggestions ? 1 : 0)
+                .allowsHitTesting(isShowingSuggestions)
+                .accessibilityHidden(!isShowingSuggestions)
+        }
+        .onChange(of: dismissTrigger) { _, _ in
+            dismissSearch()
+        }
+    }
+}
+#endif
 
 #Preview {
     SearchView()
