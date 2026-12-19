@@ -104,8 +104,10 @@ struct ProgressiveCachedAsyncImage: View {
             Task { await DirectImageDataProvider.promote(url: url, to: current) }
         }
         .task(id: TaskIdentifier(targetURL: targetURL, isFallbackEnabled: isFallbackEnabled)) {
-            targetProgress = nil
-            targetRequestID = nil
+            if showsProgressRing {
+                targetProgress = nil
+                targetRequestID = nil
+            }
             hasCachedTarget = false
             let cachedURL = await ImageCacheLookup.shared.firstCachedURL(
                 targetURL: targetURL,
@@ -141,7 +143,7 @@ struct ProgressiveCachedAsyncImage: View {
     private func loadImage(urlString: String) async -> KFCrossPlatformImage? {
         guard !Task.isCancelled, let url = URL(string: urlString), !urlString.isEmpty else { return nil }
 
-        let requestID = urlString == targetURL && !hasCachedTarget ? UUID() : nil
+        let requestID = showsProgressRing && urlString == targetURL && !hasCachedTarget ? UUID() : nil
         if let requestID {
             targetRequestID = requestID
             targetProgress = nil

@@ -131,7 +131,8 @@ public struct CachedAsyncImage: View {
             .downloadPriority(ImageRequestPriority.visible)
         ]
 
-        if let processor = downsamplingProcessor {
+        let processor = downsamplingProcessor
+        if let processor {
             options.append(.processor(processor))
         }
         if let targetCache = targetCache {
@@ -143,7 +144,7 @@ public struct CachedAsyncImage: View {
 
         let requestKey = ImageRequestKey.make(
             source: source,
-            processorIdentifier: downsamplingProcessor?.identifier,
+            processorIdentifier: processor?.identifier,
             targetCache: targetCache,
             expiration: expiration.timeInterval
         )

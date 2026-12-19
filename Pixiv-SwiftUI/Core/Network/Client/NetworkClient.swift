@@ -270,14 +270,16 @@ final class NetworkClient {
             requestSession = session
         }
 
-        let bytes: URLSession.AsyncBytes
-        let response: URLResponse
         do {
-            (bytes, response) = try await requestSession.bytes(for: request)
-        } catch {
-            guard !Task.isCancelled else { throw error }
+            return try await sessionDelegate.stream(
+                session: requestSession,
+                request: request,
+                destination: .memory(imageKey: imageKey, progress: onProgress)
+            )
+        } catch let failure as PixivImageResponseFailure {
+            try Task.checkCancellation()
             AppLog.network.error(
-                "image byte stream retry via file stream imageKey=\(imageKey, privacy: .public) reason=\(error.localizedDescription, privacy: .public)"
+                "image byte stream retry via file stream imageKey=\(imageKey, privacy: .public) reason=\(failure.underlying.localizedDescription, privacy: .public)"
             )
             let fallbackURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("\(UUID().uuidString).image")
@@ -303,53 +305,6 @@ final class NetworkClient {
             )
             return (data, httpResponse)
         }
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw NetworkError.invalidResponse
-        }
-        guard (200...299).contains(httpResponse.statusCode) else {
-            throw NetworkError.httpError(httpResponse.statusCode)
-        }
-
-        let rangeTotal = httpResponse.value(forHTTPHeaderField: "Content-Range")
-            .flatMap { $0.split(separator: "/").last }
-            .flatMap { Int64($0) }
-        let total = rangeTotal ?? (httpResponse.expectedContentLength > 0 ? httpResponse.expectedContentLength : nil)
-        let progressIntervalBytes = total.map {
-            Int(max(1, min(Int64(64 * 1024), $0 / 20)))
-        } ?? (64 * 1024)
-        AppLog.network.debug(
-            "image byte stream started imageKey=\(imageKey, privacy: .public) status=\(httpResponse.statusCode) expectedBytes=\(httpResponse.expectedContentLength) rangeTotal=\(rangeTotal.map(String.init) ?? "unknown") totalBytes=\(total.map(String.init) ?? "unknown") progressIntervalBytes=\(progressIntervalBytes)"
-        )
-        var data = Data()
-        let expectedContentLength = httpResponse.expectedContentLength
-        if expectedContentLength > 0, expectedContentLength < Int64(Int.max) {
-            data.reserveCapacity(Int(expectedContentLength))
-        }
-        var buffer = Data()
-        buffer.reserveCapacity(progressIntervalBytes)
-        var received: Int64 = 0
-        onProgress(0, total)
-
-        for try await byte in bytes {
-            buffer.append(byte)
-            if buffer.count >= progressIntervalBytes {
-                try Task.checkCancellation()
-                data.append(buffer)
-                received += Int64(buffer.count)
-                onProgress(received, total)
-                buffer.removeAll(keepingCapacity: true)
-            }
-        }
-        if !buffer.isEmpty {
-            data.append(buffer)
-            received += Int64(buffer.count)
-            onProgress(received, total)
-        }
-        AppLog.network.debug(
-            "image byte stream completed imageKey=\(imageKey, privacy: .public) receivedBytes=\(received) totalBytes=\(total.map(String.init) ?? "unknown")"
-        )
-        return (data, httpResponse)
     }
 
     /// 下载文件（字节级进度）
@@ -585,7 +540,7 @@ final class NetworkClient {
         let requestedRange = request.value(forHTTPHeaderField: "Range")
         let requestedIfRange = request.value(forHTTPHeaderField: "If-Range")
 
-        var downloadedBytes = try prepareDownloadResume(
+        let downloadedBytes = try prepareDownloadResume(
             for: &request,
             destinationURL: destinationURL,
             retryState: retryState
@@ -673,77 +628,55 @@ final class NetworkClient {
             request = makeDirectImageSessionRequest(request)
         }
 
-        let fileHandle = try FileHandle(forWritingTo: destinationURL)
+        let writer = PixivDownloadFileWriter(destinationURL: destinationURL, onProgress: onProgress)
         defer {
-            try? fileHandle.close()
+            try? writer.close()
         }
         let imageSession = usesDirectImageSession ? directImageSession : session
-        let (bytes, response) = try await imageSession.bytes(for: request)
-        if let httpResponse = response as? HTTPURLResponse,
-           !(200...299).contains(httpResponse.statusCode) {
-            throw URLSessionHTTPError(
-                statusCode: httpResponse.statusCode,
-                retryAfterMilliseconds: retryAfterMilliseconds(for: httpResponse)
-            )
-        }
+        let expectedRequestRange = parseRequestRange(request.value(forHTTPHeaderField: "Range"))
+        let resumeValidator = request.value(forHTTPHeaderField: "If-Range")
+        let (_, response) = try await sessionDelegate.stream(
+            session: imageSession,
+            request: request,
+            destination: .file(writer) { httpResponse in
+                guard (200...299).contains(httpResponse.statusCode) else {
+                    throw URLSessionHTTPError(
+                        statusCode: httpResponse.statusCode,
+                        retryAfterMilliseconds: pixivRetryAfterMilliseconds(httpResponse)
+                    )
+                }
 
-        let httpResponse = response as? HTTPURLResponse
-        if httpResponse?.statusCode == 206 {
-            guard let expectedRange = parseRequestRange(request.value(forHTTPHeaderField: "Range")),
-                  let contentRange = parseContentRange(httpResponse?.value(forHTTPHeaderField: "Content-Range")),
-                  contentRange.start == expectedRange.start,
-                  expectedRange.end.map({ contentRange.end == $0 }) ?? true else {
-                throw NetworkError.rangeNotSupported
+                if httpResponse.statusCode == 206 {
+                    guard let expectedRange = expectedRequestRange,
+                          let contentRange = pixivContentRange(httpResponse.value(forHTTPHeaderField: "Content-Range")),
+                          contentRange.start == expectedRange.start,
+                          expectedRange.end.map({ contentRange.end == $0 }) ?? true else {
+                        throw NetworkError.rangeNotSupported
+                    }
+                    if let ifRange = resumeValidator,
+                       pixivStrongEntityTag(httpResponse.value(forHTTPHeaderField: "ETag")) != pixivStrongEntityTag(ifRange) {
+                        throw NetworkError.rangeNotSupported
+                    }
+                }
+
+                let isPartial = httpResponse.statusCode == 206
+                let append = isPartial && downloadedBytes > 0
+                let totalBytes: Int64?
+                if let contentRange = pixivContentRange(httpResponse.value(forHTTPHeaderField: "Content-Range")) {
+                    totalBytes = contentRange.total
+                } else if httpResponse.expectedContentLength > 0 {
+                    totalBytes = httpResponse.expectedContentLength + (append ? downloadedBytes : 0)
+                } else {
+                    totalBytes = nil
+                }
+                try writer.begin(
+                    append: append,
+                    receivedBytes: append ? downloadedBytes : 0,
+                    totalBytes: totalBytes
+                )
+                retryState.update(from: httpResponse)
             }
-            if let ifRange = request.value(forHTTPHeaderField: "If-Range"),
-               strongEntityTag(httpResponse?.value(forHTTPHeaderField: "ETag")) != strongEntityTag(ifRange) {
-                throw NetworkError.rangeNotSupported
-            }
-        }
-        if let httpResponse {
-            retryState.update(from: httpResponse)
-        }
-        let isPartial = httpResponse?.statusCode == 206
-
-        if !isPartial {
-            downloadedBytes = 0
-            try fileHandle.truncate(atOffset: 0)
-        } else {
-            try fileHandle.seekToEnd()
-        }
-
-        let totalBytes: Int64? = if let httpResponse,
-                                   httpResponse.statusCode == 206,
-                                   let contentRange = parseContentRange(httpResponse.value(forHTTPHeaderField: "Content-Range")) {
-            contentRange.total
-        } else if response.expectedContentLength > 0 {
-            response.expectedContentLength + downloadedBytes
-        } else {
-            nil
-        }
-
-        var receivedBytes: Int64 = downloadedBytes
-        var buffer = Data()
-        buffer.reserveCapacity(64 * 1024)
-
-        for try await byte in bytes {
-            buffer.append(byte)
-            if buffer.count >= 64 * 1024 {
-                try Task.checkCancellation()
-                try fileHandle.write(contentsOf: buffer)
-                receivedBytes += Int64(buffer.count)
-                onProgress?(receivedBytes, totalBytes)
-                buffer.removeAll(keepingCapacity: true)
-            }
-        }
-
-        if !buffer.isEmpty {
-            try Task.checkCancellation()
-            try fileHandle.write(contentsOf: buffer)
-            receivedBytes += Int64(buffer.count)
-            onProgress?(receivedBytes, totalBytes)
-        }
-
+        )
         return (destinationURL, response)
     }
 

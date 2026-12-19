@@ -1,5 +1,5 @@
 import Foundation
-import os.log
+import os
 
 actor PixivDirectTCPFallbackPolicy {
     private struct State {
@@ -57,7 +57,55 @@ actor PixivDirectTCPFallbackPolicy {
     }
 }
 
-final class PixivURLSessionDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+nonisolated final class PixivURLSessionDelegate: NSObject, URLSessionDataDelegate {
+    private let streams = OSAllocatedUnfairLock(initialState: [ObjectIdentifier: PixivURLSessionDataStream]())
+
+    @MainActor
+    func stream(
+        session: URLSession,
+        request: URLRequest,
+        destination: PixivURLSessionDataStream.Destination
+    ) async throws -> (Data, HTTPURLResponse) {
+        try Task.checkCancellation()
+        let task = session.dataTask(with: request)
+        let key = ObjectIdentifier(task)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let stream = PixivURLSessionDataStream(destination: destination, continuation: continuation)
+                streams.withLock { $0[key] = stream }
+                if Task.isCancelled {
+                    task.cancel()
+                } else {
+                    task.resume()
+                }
+            }
+        } onCancel: {
+            if self.streams.withLock({ $0[key] != nil }) {
+                task.cancel()
+            }
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+    ) {
+        let stream = streams.withLock { $0[ObjectIdentifier(dataTask)] }
+        completionHandler(stream?.receive(response) ?? .allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        let stream = streams.withLock { $0[ObjectIdentifier(dataTask)] }
+        stream?.receive(data, for: dataTask)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let stream = streams.withLock { $0.removeValue(forKey: ObjectIdentifier(task)) }
+        stream?.complete(error: error)
+    }
+
     func urlSession(
         _ session: URLSession,
         task: URLSessionTask,

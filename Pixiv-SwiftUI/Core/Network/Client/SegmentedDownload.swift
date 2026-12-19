@@ -516,10 +516,8 @@ extension NetworkClient {
         let workerCount = context.workerCount
         let initialWorkerLimit = context.initialWorkerLimit
         let allowsUnvalidatedRanges = context.allowsUnvalidatedRanges
-        let promotionMonitor = Task { [priorityState] in
-            guard priority < ImageRequestPriority.visible else { return }
-            while !Task.isCancelled {
-                let effectivePriority = await priorityState.currentPriority()
+        if priority < ImageRequestPriority.visible {
+            await priorityState.observePromotions(after: priority) { effectivePriority in
                 let promotion = await PixivSegmentedDownloadLimiter.shared.promote(
                     requestID: requestID,
                     priority: effectivePriority
@@ -529,17 +527,8 @@ extension NetworkClient {
                     AppLog.network.info(
                         "image segmented promotion id=\(segmentedRequestID, privacy: .public) role=\(promotedRole, privacy: .public) activeWorkers=\(promotion.activeWorkers) workerLimit=\(promotion.workerLimit) requestedWorkers=\(workerCount)"
                     )
-                    return
-                }
-                do {
-                    try await Task.sleep(for: .milliseconds(50))
-                } catch {
-                    return
                 }
             }
-        }
-        defer {
-            promotionMonitor.cancel()
         }
 
         let requestRole = PixivImageRequestLogContext.role(for: priority)
@@ -556,20 +545,10 @@ extension NetworkClient {
             for rangeIndex in ranges.indices.dropFirst() {
                 let range = ranges[rangeIndex]
                 group.addTask {
-                    let effectivePriority = await priorityState.currentPriority()
-                    let promotion = await PixivSegmentedDownloadLimiter.shared.promote(
-                        requestID: requestID,
-                        priority: effectivePriority
-                    )
-                    if promotion.didPromote {
-                        let promotedRole = PixivImageRequestLogContext.role(for: effectivePriority)
-                        AppLog.network.info(
-                            "image segmented promotion id=\(segmentedRequestID, privacy: .public) role=\(promotedRole, privacy: .public) activeWorkers=\(promotion.activeWorkers) workerLimit=\(promotion.workerLimit) requestedWorkers=\(workerCount)"
-                        )
-                    }
                     guard await PixivSegmentedDownloadLimiter.shared.acquire(requestID: requestID) else {
                         throw CancellationError()
                     }
+                    let effectivePriority = await priorityState.currentPriority()
                     guard await PixivImageRequestLimiter.shared.acquire(priority: effectivePriority) else {
                         await PixivSegmentedDownloadLimiter.shared.release(requestID: requestID)
                         throw CancellationError()

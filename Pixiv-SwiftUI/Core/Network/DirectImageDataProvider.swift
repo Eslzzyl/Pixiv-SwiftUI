@@ -46,6 +46,7 @@ enum PixivImageRequestLogContext {
 
 actor PixivImageRequestPriorityState {
     private var priority: Float
+    private var onPromotion: (@Sendable (Float) async -> Void)?
 
     init(priority: Float) {
         self.priority = priority
@@ -56,6 +57,14 @@ actor PixivImageRequestPriorityState {
         self.priority = priority
         if priority >= ImageRequestPriority.visible {
             await PixivVisibleImageActivity.shared.resumeImage(self)
+        }
+        await onPromotion?(priority)
+    }
+
+    func observePromotions(after initial: Float, _ handler: @escaping @Sendable (Float) async -> Void) async {
+        onPromotion = handler
+        if priority > initial {
+            await handler(priority)
         }
     }
 
@@ -107,9 +116,56 @@ private final class PixivImageRequestWaiter: @unchecked Sendable {
     }
 }
 
+private nonisolated final class PixivImageProgressRelay: Sendable {
+    typealias Callback = @Sendable (Int64, Int64?) -> Void
+    private struct State {
+        var listeners: [UUID: Callback] = [:]
+        var latest: (received: Int64, total: Int64?)?
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    private let imageKey: String
+
+    init(imageKey: String) {
+        self.imageKey = imageKey
+    }
+
+    func subscribe(_ id: UUID, callback: Callback?) {
+        guard let callback else { return }
+        let latest = state.withLock { state in
+            state.listeners[id] = callback
+            return state.latest
+        }
+        if let latest {
+            callback(latest.received, latest.total)
+        }
+    }
+
+    func unsubscribe(_ id: UUID) {
+        state.withLock { $0.listeners[id] = nil }
+    }
+
+    func report(_ received: Int64, total: Int64?) {
+        let update = state.withLock { state in
+            let previous = state.latest
+            let knownTotal = total.flatMap { $0 > 0 ? $0 : nil } ?? previous?.total
+            let bytes = previous?.total == knownTotal ? max(received, previous?.received ?? 0) : received
+            state.latest = (bytes, knownTotal)
+            return (bytes: bytes, total: knownTotal, listeners: state.listeners, first: previous == nil)
+        }
+        if update.first {
+            AppLog.network.debug(
+                "image provider progress imageKey=\(imageKey, privacy: .public) receivedBytes=\(update.bytes) totalBytes=\(update.total.map(String.init) ?? "unknown") listeners=\(update.listeners.count)"
+            )
+        }
+        for callback in update.listeners.values {
+            callback(update.bytes, update.total)
+        }
+    }
+}
+
 private actor PixivImageRequestCoordinator {
     static let shared = PixivImageRequestCoordinator()
-    static let cancellationGraceMilliseconds: Int64 = 400
 
     private struct Entry {
         let id: UUID
@@ -117,11 +173,9 @@ private actor PixivImageRequestCoordinator {
         let priorityState: PixivImageRequestPriorityState
         var priority: Float
         var waiterCount: Int
-        let allowsCancellationGrace: Bool
+        let graceMilliseconds: Int64
         var cancellationGraceTask: Task<Void, Never>?
-        var progressCallbacks: [UUID: @Sendable (Int64, Int64?) -> Void]
-        var latestProgress: (received: Int64, total: Int64?)?
-        var hasLoggedProgress: Bool
+        let progress: PixivImageProgressRelay
     }
 
     private var entries: [String: Entry] = [:]
@@ -136,7 +190,7 @@ private actor PixivImageRequestCoordinator {
         for key: String,
         imageKey: String,
         priority: Float,
-        allowsCancellationGrace: Bool,
+        graceMilliseconds: Int64,
         onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil,
         operation: @escaping @Sendable (
             PixivImageRequestPriorityState,
@@ -151,9 +205,7 @@ private actor PixivImageRequestCoordinator {
             existing.cancellationGraceTask?.cancel()
             existing.cancellationGraceTask = nil
             existing.waiterCount += 1
-            if let onProgress {
-                existing.progressCallbacks[waiterID] = onProgress
-            }
+            existing.progress.subscribe(waiterID, callback: onProgress)
             existing.priority = max(priority, existing.priority)
             entries[key] = existing
             if priority > existingPriority {
@@ -162,33 +214,22 @@ private actor PixivImageRequestCoordinator {
                     "image request promoted imageKey=\(imageKey, privacy: .public) from=\(PixivImageRequestLogContext.role(for: existingPriority), privacy: .public) to=\(PixivImageRequestLogContext.role(for: priority), privacy: .public)"
                 )
             }
-            if let latestProgress = existing.latestProgress {
-                onProgress?(latestProgress.received, latestProgress.total)
-            }
             if reusedCancellationGrace {
                 AppLog.network.info(
-                    "image request cancellation grace reused imageKey=\(imageKey, privacy: .public) graceMs=\(Self.cancellationGraceMilliseconds)"
+                    "image request cancellation grace reused imageKey=\(imageKey, privacy: .public) graceMs=\(existing.graceMilliseconds)"
                 )
             }
             AppLog.network.debug(
-                "image request coalesced imageKey=\(imageKey, privacy: .public) existingRole=\(PixivImageRequestLogContext.role(for: existingPriority), privacy: .public) requestedRole=\(PixivImageRequestLogContext.role(for: priority), privacy: .public) progressListeners=\(existing.progressCallbacks.count)"
+                "image request coalesced imageKey=\(imageKey, privacy: .public) existingRole=\(PixivImageRequestLogContext.role(for: existingPriority), privacy: .public) requestedRole=\(PixivImageRequestLogContext.role(for: priority), privacy: .public) waiters=\(existing.waiterCount)"
             )
             entry = existing
         } else {
             let priorityState = PixivImageRequestPriorityState(priority: priority)
             let entryID = UUID()
+            let progress = PixivImageProgressRelay(imageKey: imageKey)
+            progress.subscribe(waiterID, callback: onProgress)
             let task = Task.detached(priority: Self.taskPriority(for: priority)) {
-                try await operation(priorityState) { received, total in
-                    Task {
-                        await self.reportProgress(
-                            key: key,
-                            imageKey: imageKey,
-                            entryID: entryID,
-                            received: received,
-                            total: total
-                        )
-                    }
-                }
+                try await operation(priorityState, progress.report)
             }
             let newEntry = Entry(
                 id: entryID,
@@ -196,11 +237,9 @@ private actor PixivImageRequestCoordinator {
                 priorityState: priorityState,
                 priority: priority,
                 waiterCount: 1,
-                allowsCancellationGrace: allowsCancellationGrace,
+                graceMilliseconds: graceMilliseconds,
                 cancellationGraceTask: nil,
-                progressCallbacks: onProgress.map { [waiterID: $0] } ?? [:],
-                latestProgress: nil,
-                hasLoggedProgress: false
+                progress: progress
             )
             entries[key] = newEntry
             entry = newEntry
@@ -222,38 +261,9 @@ private actor PixivImageRequestCoordinator {
                 imageKey: imageKey,
                 entryID: entry.id,
                 waiterID: waiterID,
-                cancelled: PixivImageRequestLogContext.isCancellation(error)
+                cancelled: Task.isCancelled
             )
             throw error
-        }
-    }
-
-    private func reportProgress(
-        key: String,
-        imageKey: String,
-        entryID: UUID,
-        received: Int64,
-        total: Int64?
-    ) {
-        guard var entry = entries[key], entry.id == entryID else { return }
-        let currentProgress: (received: Int64, total: Int64?)
-        if let previousProgress = entry.latestProgress, let previousTotal = previousProgress.total, previousTotal > 0,
-           total == previousTotal || (total ?? 0) <= 0 {
-            currentProgress = (max(previousProgress.received, received), previousTotal)
-        } else {
-            currentProgress = (received, total)
-        }
-        let shouldLog = !entry.hasLoggedProgress
-        entry.hasLoggedProgress = true
-        entry.latestProgress = currentProgress
-        entries[key] = entry
-        if shouldLog {
-            AppLog.network.debug(
-                "image provider progress imageKey=\(imageKey, privacy: .public) receivedBytes=\(currentProgress.received) totalBytes=\(currentProgress.total.map(String.init) ?? "unknown") waiters=\(entry.waiterCount) listeners=\(entry.progressCallbacks.count)"
-            )
-        }
-        for callback in entry.progressCallbacks.values {
-            callback(currentProgress.received, currentProgress.total)
         }
     }
 
@@ -284,7 +294,7 @@ private actor PixivImageRequestCoordinator {
     ) {
         guard var entry = entries[key], entry.id == entryID else { return }
         entry.waiterCount = max(0, entry.waiterCount - 1)
-        entry.progressCallbacks.removeValue(forKey: waiterID)
+        entry.progress.unsubscribe(waiterID)
 
         if cancelled, entry.waiterCount > 0 {
             AppLog.network.debug(
@@ -293,9 +303,9 @@ private actor PixivImageRequestCoordinator {
         }
 
         if cancelled, entry.waiterCount == 0 {
-            if entry.allowsCancellationGrace {
+            if entry.graceMilliseconds > 0 {
                 if entry.cancellationGraceTask == nil {
-                    let graceMilliseconds = Self.cancellationGraceMilliseconds
+                    let graceMilliseconds = entry.graceMilliseconds
                     entry.cancellationGraceTask = Task { [weak self] in
                         do {
                             try await Task.sleep(for: .milliseconds(graceMilliseconds))
@@ -328,7 +338,7 @@ private actor PixivImageRequestCoordinator {
     }
 
     private func cancelAfterGrace(key: String, imageKey: String, entryID: UUID) {
-        guard let entry = entries[key],
+        guard !Task.isCancelled, let entry = entries[key],
               entry.id == entryID,
               entry.waiterCount == 0 else {
             return
@@ -336,7 +346,7 @@ private actor PixivImageRequestCoordinator {
         entry.task.cancel()
         entries.removeValue(forKey: key)
         AppLog.network.info(
-            "image request cancellation grace expired imageKey=\(imageKey, privacy: .public) graceMs=\(Self.cancellationGraceMilliseconds)"
+            "image request cancellation grace expired imageKey=\(imageKey, privacy: .public) graceMs=\(entry.graceMilliseconds)"
         )
     }
 
@@ -389,13 +399,17 @@ final class DirectImageDataProvider: ImageDataProvider {
         let onProgress = self.onProgress
         let imageKey = PixivImageRequestLogContext.key(for: url)
         let requestRole = PixivImageRequestLogContext.role(for: priority)
-        let allowsCancellationGrace = usesSegmentedDownload && requestRole == "prefetch"
+        let graceMilliseconds: Int64 = switch (usesSegmentedDownload, requestRole) {
+        case (true, "prefetch"): 400
+        case (true, "visible"): 50
+        default: 0
+        }
 
         return try await PixivImageRequestCoordinator.shared.data(
             for: cacheKey,
             imageKey: imageKey,
             priority: priority,
-            allowsCancellationGrace: allowsCancellationGrace,
+            graceMilliseconds: graceMilliseconds,
             onProgress: onProgress
         ) { priorityState, reportProgress in
             try await Self.downloadImageData(
@@ -403,6 +417,7 @@ final class DirectImageDataProvider: ImageDataProvider {
                 headers: headers,
                 priorityState: priorityState,
                 usesSegmentedDownload: usesSegmentedDownload,
+                cancellationGraceMilliseconds: graceMilliseconds,
                 onProgress: reportProgress
             )
         }
@@ -418,6 +433,7 @@ final class DirectImageDataProvider: ImageDataProvider {
         headers: [String: String],
         priorityState: PixivImageRequestPriorityState,
         usesSegmentedDownload: Bool,
+        cancellationGraceMilliseconds: Int64,
         onProgress: @escaping @Sendable (Int64, Int64?) -> Void
     ) async throws -> Data {
         let requestID = String(UUID().uuidString.prefix(8))
@@ -445,9 +461,6 @@ final class DirectImageDataProvider: ImageDataProvider {
             configuredConcurrency = nil
         }
         let queuedAt = DispatchTime.now().uptimeNanoseconds
-        let cancellationGraceMilliseconds = usesSegmentedDownload && requestRole == "prefetch"
-            ? PixivImageRequestCoordinator.cancellationGraceMilliseconds
-            : 0
         AppLog.network.debug(
             "image request queued id=\(requestID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) role=\(requestRole, privacy: .public) domain=\(domain, privacy: .public) host=\(host, privacy: .public) routedHost=\(routedHost, privacy: .public) segmented=\(usesSegmentedDownload) configuredConcurrency=\(configuredConcurrency.map(String.init) ?? "1") priority=\(priority) cancellationGraceMs=\(cancellationGraceMilliseconds)"
         )

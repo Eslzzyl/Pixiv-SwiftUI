@@ -12,6 +12,158 @@ struct ImageRequestResult {
     let cacheType: String
 }
 
+nonisolated private final class ImageRequestProgressRelay: @unchecked Sendable {
+    private struct Callback {
+        let callback: @MainActor @Sendable (Double?) -> Void
+        var deliveredVersion: UInt64
+    }
+
+    struct Delivery {
+        let progress: Double?
+        let listenerCount: Int
+        let callbacks: [@MainActor @Sendable (Double?) -> Void]
+    }
+
+    private let lock = NSLock()
+    private let onDelivery: @MainActor @Sendable (Delivery) -> Void
+    private var callbacks: [UUID: Callback] = [:]
+    private var latestProgress: Double?
+    private var hasProgress = false
+    private var version: UInt64 = 0
+    private var scheduled = false
+    private var lastDeliveryUptime: UInt64 = 0
+    private var hasLoggedProgress = false
+
+    init(onDelivery: @escaping @MainActor @Sendable (Delivery) -> Void) {
+        self.onDelivery = onDelivery
+    }
+
+    @MainActor
+    func add(_ id: UUID, callback: @escaping @MainActor @Sendable (Double?) -> Void) {
+        lock.lock()
+        let currentVersion = version
+        let currentProgress = latestProgress
+        let shouldReportLatest = hasProgress
+        callbacks[id] = Callback(callback: callback, deliveredVersion: currentVersion)
+        lock.unlock()
+        callback(shouldReportLatest ? currentProgress : nil)
+    }
+
+    @MainActor
+    func remove(_ id: UUID) {
+        lock.lock()
+        callbacks.removeValue(forKey: id)
+        lock.unlock()
+    }
+
+    nonisolated
+    func report(_ progress: Double?) {
+        lock.lock()
+        if let previous = latestProgress {
+            guard let progress, progress > previous else {
+                lock.unlock()
+                return
+            }
+        } else if hasProgress, progress == nil {
+            lock.unlock()
+            return
+        }
+        latestProgress = progress
+        hasProgress = true
+        version &+= 1
+
+        guard !callbacks.isEmpty, !scheduled else {
+            lock.unlock()
+            return
+        }
+
+        let now = DispatchTime.now().uptimeNanoseconds
+        let interval: UInt64 = 100_000_000
+        let dueAt = lastDeliveryUptime > 0 ? lastDeliveryUptime &+ interval : now
+        let delay = dueAt > now ? dueAt - now : 0
+        scheduled = true
+        lock.unlock()
+
+        Task { [weak self] in
+            if delay > 0 {
+                try? await Task.sleep(nanoseconds: delay)
+            }
+            guard !Task.isCancelled, let self, self.hasListeners() else { return }
+            await MainActor.run {
+                self.deliverScheduled()
+            }
+        }
+    }
+
+    @MainActor
+    func reportFinal() {
+        lock.lock()
+        if latestProgress != 1 {
+            latestProgress = 1
+            hasProgress = true
+            version &+= 1
+        }
+        scheduled = false
+        let delivery = makeDeliveryLocked()
+        lock.unlock()
+        deliver(delivery)
+    }
+
+    nonisolated
+    private func hasListeners() -> Bool {
+        lock.lock()
+        let hasListeners = !callbacks.isEmpty
+        lock.unlock()
+        return hasListeners
+    }
+
+    @MainActor
+    private func deliverScheduled() {
+        lock.lock()
+        scheduled = false
+        let delivery = makeDeliveryLocked()
+        lock.unlock()
+        deliver(delivery)
+    }
+
+    private func makeDeliveryLocked() -> Delivery? {
+        guard hasProgress, !callbacks.isEmpty else { return nil }
+        let currentVersion = version
+        let currentProgress = latestProgress
+        let listenerCount = callbacks.count
+        var callbacksToDeliver: [@MainActor @Sendable (Double?) -> Void] = []
+        callbacksToDeliver.reserveCapacity(listenerCount)
+        for (id, var callback) in callbacks {
+            guard callback.deliveredVersion < currentVersion else { continue }
+            callback.deliveredVersion = currentVersion
+            callbacks[id] = callback
+            callbacksToDeliver.append(callback.callback)
+        }
+        guard !callbacksToDeliver.isEmpty else { return nil }
+        lastDeliveryUptime = DispatchTime.now().uptimeNanoseconds
+        return Delivery(
+            progress: currentProgress,
+            listenerCount: listenerCount,
+            callbacks: callbacksToDeliver
+        )
+    }
+
+    @MainActor
+    private func deliver(_ delivery: Delivery?) {
+        guard let delivery else { return }
+        for callback in delivery.callbacks {
+            callback(delivery.progress)
+        }
+        lock.lock()
+        let shouldLog = !hasLoggedProgress
+        hasLoggedProgress = true
+        lock.unlock()
+        if shouldLog {
+            onDelivery(delivery)
+        }
+    }
+}
+
 @MainActor
 final class ImageRequestCoordinator {
     static let shared = ImageRequestCoordinator()
@@ -20,10 +172,7 @@ final class ImageRequestCoordinator {
         let id: UUID
         let task: Task<ImageRequestResult, Error>
         var waiterIDs: Set<UUID>
-        var progressCallbacks: [UUID: @MainActor @Sendable (Double?) -> Void]
-        var latestProgress: Double?
-        var hasReportedProgress: Bool
-        var hasLoggedProgress: Bool
+        let progressRelay: ImageRequestProgressRelay
     }
 
     private var entries: [String: Entry] = [:]
@@ -40,39 +189,40 @@ final class ImageRequestCoordinator {
 
         if var existingEntry = entries[key] {
             existingEntry.waiterIDs.insert(waiterID)
-            if let onProgress {
-                existingEntry.progressCallbacks[waiterID] = onProgress
-            }
             entries[key] = existingEntry
+            if let onProgress {
+                existingEntry.progressRelay.add(waiterID, callback: onProgress)
+            }
             AppLog.network.debug(
-                "image progress waiter joined request=\(String(existingEntry.id.uuidString.prefix(8)), privacy: .public) waiters=\(existingEntry.waiterIDs.count) listeners=\(existingEntry.progressCallbacks.count) latest=\(existingEntry.hasReportedProgress)"
+                "image progress waiter joined request=\(String(existingEntry.id.uuidString.prefix(8)), privacy: .public) waiters=\(existingEntry.waiterIDs.count)"
             )
             entry = existingEntry
-            if existingEntry.hasReportedProgress {
-                onProgress?(existingEntry.latestProgress)
-            }
         } else {
             let requestID = UUID()
-            let task = Task { [weak self] in
+            let progressRelay = ImageRequestProgressRelay { [weak self] delivery in
+                guard let self, let entry = self.entries[key], entry.id == requestID else { return }
+                let fraction = delivery.progress.map { String(format: "%.3f", $0) } ?? "unknown"
+                AppLog.network.debug(
+                    "image progress delivered request=\(String(requestID.uuidString.prefix(8)), privacy: .public) fraction=\(fraction, privacy: .public) listeners=\(delivery.listenerCount) waiters=\(entry.waiterIDs.count)"
+                )
+            }
+            let task = Task {
                 try await operation { progress in
-                    Task { @MainActor in
-                        self?.reportProgress(key: key, requestID: requestID, progress: progress)
-                    }
+                    progressRelay.report(progress)
                 }
             }
-            let callbacks = onProgress.map { [waiterID: $0] } ?? [:]
             let newEntry = Entry(
                 id: requestID,
                 task: task,
                 waiterIDs: [waiterID],
-                progressCallbacks: callbacks,
-                latestProgress: nil,
-                hasReportedProgress: false,
-                hasLoggedProgress: false
+                progressRelay: progressRelay
             )
             entries[key] = newEntry
+            if let onProgress {
+                progressRelay.add(waiterID, callback: onProgress)
+            }
             AppLog.network.debug(
-                "image progress request started request=\(String(requestID.uuidString.prefix(8)), privacy: .public) listeners=\(callbacks.count)"
+                "image progress request started request=\(String(requestID.uuidString.prefix(8)), privacy: .public) listeners=\(onProgress == nil ? 0 : 1)"
             )
             entry = newEntry
         }
@@ -81,33 +231,14 @@ final class ImageRequestCoordinator {
             defer {
                 release(key: key, requestID: entry.id, waiterID: waiterID)
             }
-            return try await entry.task.value
+            let result = try await entry.task.value
+            entry.progressRelay.reportFinal()
+            return result
         }, onCancel: {
             Task { @MainActor [weak self] in
                 self?.release(key: key, requestID: entry.id, waiterID: waiterID)
             }
         })
-    }
-
-    private func reportProgress(key: String, requestID: UUID, progress: Double?) {
-        guard var entry = entries[key], entry.id == requestID else { return }
-        if let previous = entry.latestProgress {
-            guard let progress, progress > previous else { return }
-        }
-        entry.latestProgress = progress
-        entry.hasReportedProgress = true
-        let shouldLog = !entry.hasLoggedProgress
-        entry.hasLoggedProgress = true
-        entries[key] = entry
-        if shouldLog {
-            let fraction = progress.map { String(format: "%.3f", $0) } ?? "unknown"
-            AppLog.network.debug(
-                "image progress delivered request=\(String(requestID.uuidString.prefix(8)), privacy: .public) fraction=\(fraction, privacy: .public) listeners=\(entry.progressCallbacks.count) waiters=\(entry.waiterIDs.count)"
-            )
-        }
-        for callback in entry.progressCallbacks.values {
-            callback(progress)
-        }
     }
 
     private func release(key: String, requestID: UUID, waiterID: UUID) {
@@ -118,7 +249,7 @@ final class ImageRequestCoordinator {
             return
         }
 
-        entry.progressCallbacks.removeValue(forKey: waiterID)
+        entry.progressRelay.remove(waiterID)
         if entry.waiterIDs.isEmpty {
             entries.removeValue(forKey: key)
             entry.task.cancel()
@@ -184,10 +315,12 @@ actor PixivVisibleImageActivity {
 
     func end() {
         activeCount = max(0, activeCount - 1)
-        guard activeCount == 0, !idleWaiters.isEmpty else { return }
+        guard activeCount == 0 else { return }
+
         let waiters = idleWaiters
         idleWaiters.removeAll()
         waiters.forEach { $0.resume() }
+
         let images = queuedImages.values
         queuedImages.removeAll()
         images.forEach { $0.resume() }
@@ -195,12 +328,25 @@ actor PixivVisibleImageActivity {
 
     func waitUntilIdle(unlessVisible state: PixivImageRequestPriorityState) async {
         guard activeCount > 0 else { return }
-        await withCheckedContinuation { continuation in
-            queuedImages[ObjectIdentifier(state)] = continuation
-            Task {
-                if await state.currentPriority() >= ImageRequestPriority.visible { resumeImage(state) }
+        let key = ObjectIdentifier(state)
+        await withTaskCancellationHandler(operation: {
+            await withCheckedContinuation { continuation in
+                queuedImages[key] = continuation
+                Task {
+                    if await state.currentPriority() >= ImageRequestPriority.visible {
+                        resumeImage(state)
+                    }
+                }
             }
-        }
+        }, onCancel: {
+            Task {
+                await self.cancelQueuedImage(for: key)
+            }
+        })
+    }
+
+    private func cancelQueuedImage(for key: ObjectIdentifier) {
+        queuedImages.removeValue(forKey: key)?.resume()
     }
 
     func resumeImage(_ state: PixivImageRequestPriorityState) {
