@@ -135,7 +135,11 @@ struct MainSplitView: View {
                                         Button {
                                             if acc.userId != account.userId {
                                                 Task {
-                                                    await accountStore.switchAccount(acc)
+                                                    do throws(AppError) {
+                                                        try await accountStore.switchAccount(acc)
+                                                    } catch {
+                                                        accountStore.error = error
+                                                    }
                                                 }
                                             }
                                         } label: {
@@ -226,7 +230,11 @@ struct MainSplitView: View {
                                     ForEach(accountStore.accounts) { acc in
                                         Button {
                                             Task {
-                                                await accountStore.switchAccount(acc)
+                                                do throws(AppError) {
+                                                    try await accountStore.switchAccount(acc)
+                                                } catch {
+                                                    accountStore.error = error
+                                                }
                                             }
                                         } label: {
                                             HStack {

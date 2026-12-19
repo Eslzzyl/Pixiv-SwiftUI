@@ -436,10 +436,18 @@ final class AccountStore: AuthSessionProtocol {
     }
 
     /// 切换当前账户
-    func switchAccount(_ account: AccountPersist) async {
-        loadTokensFromKeychain(for: account)
+    func switchAccount(_ account: AccountPersist) async throws(AppError) {
+        let previousTokenExpiry = cachedTokenExpiry
+        let credentials = loadTokensFromKeychain(for: account)
+        guard let snapshot = credentials.snapshot, !snapshot.refreshToken.isEmpty else {
+            cachedTokenExpiry = previousTokenExpiry
+            if credentials.isProtectedDataUnavailable {
+                throw .authenticationError(String(localized: "请解锁设备后再切换账号"))
+            }
+            throw .authenticationError(String(localized: "目标账号缺少登录凭证，请重新登录"))
+        }
         self.currentAccount = account
-        self.isLoggedIn = !account.refreshToken.isEmpty
+        self.isLoggedIn = true
         self.needsCredentialReloadOnActive = false
         PixivAPI.shared.setAccessToken(account.accessToken)
         PixivAPI.shared.setAjaxSessionCookies(
@@ -452,8 +460,13 @@ final class AccountStore: AuthSessionProtocol {
         UserDefaults.standard.set(account.userId, forKey: lastUserIdKey)
 
         await onAccountChanged()
-        if isLoggedIn {
-            await refreshTokenIfExpired()
+        guard isTokenExpired() else { return }
+        do {
+            try await SessionManager.shared.refreshTokenIfNeeded()
+        } catch NetworkError.httpError(let statusCode) where statusCode == 400 || statusCode == 401 {
+            throw .authenticationError(String(localized: "目标账号的登录凭证已失效，请重新登录"))
+        } catch {
+            throw .networkError(String(localized: "目标账号的会话刷新失败，请稍后重试"))
         }
     }
 

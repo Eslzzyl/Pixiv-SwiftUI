@@ -13,7 +13,11 @@ struct AccountCommands: Commands {
                     ForEach(accountStore.accounts, id: \.userId) { account in
                         Button {
                             Task {
-                                await accountStore.switchAccount(account)
+                                do throws(AppError) {
+                                    try await accountStore.switchAccount(account)
+                                } catch {
+                                    accountStore.error = error
+                                }
                             }
                         } label: {
                             if account.userId == accountStore.currentUserId {

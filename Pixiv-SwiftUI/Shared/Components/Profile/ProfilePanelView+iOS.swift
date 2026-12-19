@@ -12,6 +12,8 @@ struct ProfilePanelView: View {
     @State private var showingExportSheet = false
     @State private var showingLogoutAlert = false
     @State private var showingClearCacheAlert = false
+    @State private var switchingAccountId: String?
+    @State private var accountSwitchError: AppError?
     @State private var refreshTokenToExport: String = ""
     @State private var cacheSize: String = "计算中..."
     @State private var navigationRouter = PixivNavigationRouter()
@@ -160,11 +162,7 @@ struct ProfilePanelView: View {
                     Section("切换账号") {
                         ForEach(accountStore.accounts) { acc in
                             Button(action: {
-                                if acc.userId != account.userId {
-                                    Task {
-                                        await accountStore.switchAccount(acc)
-                                    }
-                                }
+                                switchAccount(acc)
                             }) {
                                 HStack {
                                     AnimatedAvatarImage(urlString: acc.userImage, size: 32)
@@ -179,14 +177,20 @@ struct ProfilePanelView: View {
 
                                     Spacer()
 
-                                    if acc.userId == account.userId {
+                                    if switchingAccountId == acc.userId {
+                                        ProgressView()
+                                            .tint(themeManager.currentColor)
+                                            .accessibilityLabel("正在切换")
+                                    } else if acc.userId == account.userId {
                                         Image(systemName: "checkmark")
                                             .foregroundColor(themeManager.currentColor)
                                     }
                                 }
                             }
                             .buttonStyle(.plain)
+                            .disabled(switchingAccountId != nil)
                         }
+                        .disabled(switchingAccountId != nil)
 
                         Button(action: { showingAuthView = true }) {
                             Label("登录另一个账号...", systemImage: "person.badge.plus")
@@ -334,6 +338,14 @@ struct ProfilePanelView: View {
         }
         .tint(themeManager.currentColor)
         .presentationDetents([.large])
+        .alert("切换账号失败", isPresented: Binding(
+            get: { accountSwitchError != nil },
+            set: { if !$0 { accountSwitchError = nil } }
+        )) {
+            Button("好", role: .cancel) { accountSwitchError = nil }
+        } message: {
+            Text(accountSwitchError?.localizedDescription ?? "请稍后重试")
+        }
     }
 
     @ViewBuilder
@@ -366,9 +378,7 @@ struct ProfilePanelView: View {
             Section("切换账号") {
                 ForEach(accountStore.accounts) { acc in
                     Button(action: {
-                        Task {
-                            await accountStore.switchAccount(acc)
-                        }
+                        switchAccount(acc)
                     }) {
                         HStack {
                             AnimatedAvatarImage(urlString: acc.userImage, size: 32)
@@ -380,9 +390,15 @@ struct ProfilePanelView: View {
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
+                            Spacer()
+                            if switchingAccountId == acc.userId {
+                                ProgressView()
+                                    .accessibilityLabel("正在切换")
+                            }
                         }
                     }
                     .buttonStyle(.plain)
+                    .disabled(switchingAccountId != nil)
                 }
             }
         }
@@ -401,6 +417,21 @@ struct ProfilePanelView: View {
                     Image(systemName: "trash")
                 }
                 .buttonStyle(.borderless)
+            }
+        }
+    }
+
+    private func switchAccount(_ account: AccountPersist) {
+        guard switchingAccountId == nil else { return }
+        let current = accountStore.isLoggedIn ? accountStore.currentAccount : nil
+        guard current?.userId != account.userId else { return }
+        switchingAccountId = account.userId
+        Task { @MainActor in
+            defer { switchingAccountId = nil }
+            do throws(AppError) {
+                try await accountStore.switchAccount(account)
+            } catch {
+                accountSwitchError = error
             }
         }
     }

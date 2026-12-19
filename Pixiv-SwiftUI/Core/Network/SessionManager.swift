@@ -63,7 +63,7 @@ final class SessionManager {
 
     // MARK: - Token 刷新
 
-    private var refreshTask: Task<Void, Error>?
+    private var refreshTasks: [UInt: Task<Void, Error>] = [:]
 
     /// 刷新 token（如果需要）。
     /// 支持单飞防重入：多个并发请求同时发现 token 过期时，只有第一个会触发刷新，其余等待结果。
@@ -80,7 +80,8 @@ final class SessionManager {
             return
         }
 
-        if let existingTask = refreshTask {
+        let generation = AccountStore.shared.accountGeneration
+        if let existingTask = refreshTasks[generation] {
             try await existingTask.value
             return
         }
@@ -100,8 +101,8 @@ final class SessionManager {
             do {
                 let (newAccessToken, newRefreshToken, user, expiresIn) = try await authAPI.refreshAccessToken(refreshToken)
 
-                guard let currentAccount = AccountStore.shared.currentAccount,
-                      currentAccount.userId == targetUserId else {
+                guard AccountStore.shared.isCurrentAccount(generation: generation, userId: targetUserId),
+                      let currentAccount = AccountStore.shared.currentAccount else {
                     return
                 }
 
@@ -124,15 +125,16 @@ final class SessionManager {
                 AppLog.token.info("Token 刷新成功，已更新本地存储")
             } catch {
                 AppLog.token.error("Token 刷新失败: \(error.localizedDescription, privacy: .public)")
-                if Self.isCredentialRejectionError(error) {
+                if AccountStore.shared.isCurrentAccount(generation: generation, userId: targetUserId),
+                   Self.isCredentialRejectionError(error) {
                     notifyTokenRefreshFailed(message: error.localizedDescription)
                 }
                 throw error
             }
         }
 
-        refreshTask = task
-        defer { refreshTask = nil }
+        refreshTasks[generation] = task
+        defer { refreshTasks[generation] = nil }
         try await task.value
     }
 
