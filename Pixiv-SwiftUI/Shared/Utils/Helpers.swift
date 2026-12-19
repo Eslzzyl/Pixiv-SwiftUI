@@ -37,8 +37,7 @@ public struct CachedAsyncImage: View {
     /// 图片加载完成回调
     public var onImageLoaded: ((CGSize) -> Void)?
 
-    @State private var loadedImage: KFCrossPlatformImage?
-    @State private var loadedImageURL: String?
+    @State private var loaded: (url: String, image: KFCrossPlatformImage)?
     @Environment(\.displayScale) private var displayScale
 
     public init(
@@ -67,18 +66,14 @@ public struct CachedAsyncImage: View {
         ZStack {
             placeholderView
 
-            if let urlString,
-               URL(string: urlString) != nil,
-               !urlString.isEmpty,
-               let image = loadedImage,
-               loadedImageURL == urlString {
+            if let loaded, loaded.url == urlString {
                 #if canImport(UIKit)
-                Image(uiImage: image)
+                Image(uiImage: loaded.image)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
                     .transition(shouldAnimateLoad ? .opacity : .identity)
                 #elseif canImport(AppKit)
-                Image(nsImage: image)
+                Image(nsImage: loaded.image)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
                     .transition(shouldAnimateLoad ? .opacity : .identity)
@@ -88,30 +83,14 @@ public struct CachedAsyncImage: View {
         .aspectRatio(aspectRatio, contentMode: contentMode)
         .clipped()
         .task(id: urlString, priority: .userInitiated) {
-            // Navigation transitions can temporarily detach and reattach a card.
-            // Keep the already rendered image in that case; clearing it would
-            // expose the placeholder and replay the fade during the zoom.
-            guard let urlString, !urlString.isEmpty, URL(string: urlString) != nil else {
-                loadedImage = nil
-                loadedImageURL = nil
-                return
-            }
-
-            if loadedImageURL == urlString, loadedImage != nil {
-                return
-            }
-
-            // Only reset when the requested URL really changed (or the previous
-            // load never produced an image).
-            loadedImage = nil
-            loadedImageURL = nil
-            await loadImage(for: urlString)
+            guard loaded?.url != urlString else { return }
+            if loaded != nil { loaded = nil }
+            guard let urlString, !urlString.isEmpty, let url = URL(string: urlString) else { return }
+            await loadImage(url, urlString: urlString)
         }
     }
 
-    private func loadImage(for urlString: String?) async {
-        guard let urlString, let url = URL(string: urlString), !urlString.isEmpty else { return }
-
+    private func loadImage(_ url: URL, urlString: String) async {
         let loadID = String(UUID().uuidString.prefix(8))
         let imageKey = PixivImageRequestLogContext.key(for: url)
         let requestKind = PixivImageRequestLogContext.kind(for: url)
@@ -122,62 +101,13 @@ public struct CachedAsyncImage: View {
             "image view load started id=\(loadID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) role=\(requestRole, privacy: .public) cacheTarget=\(cacheTarget, privacy: .public)"
         )
 
-        var options: KingfisherOptionsInfo = [
-            .requestModifier(PixivImageLoader.shared),
-            .cacheOriginalImage,
-            .diskCacheExpiration(expiration.kingfisherExpiration),
-            .memoryCacheExpiration(expiration.kingfisherExpiration),
-            .asyncCacheTypeCheck,
-            .downloadPriority(ImageRequestPriority.visible)
-        ]
-
-        let processor = downsamplingProcessor
-        if let processor {
-            options.append(.processor(processor))
-        }
-        if let targetCache = targetCache {
-            options.append(.targetCache(targetCache))
-        }
-
-        let source = Source.pixivNetwork(url, priority: ImageRequestPriority.visible)
-        let requestOptions = options
-
-        let requestKey = ImageRequestKey.make(
-            source: source,
-            processorIdentifier: processor?.identifier,
-            targetCache: targetCache,
-            expiration: expiration.timeInterval
-        )
-        let cacheKey = source.cacheKey
-        await MainActor.run {
-            ImagePrefetchCoordinator.shared.removePending(cacheKey: cacheKey)
-        }
-
         do {
             let requestResult = try await ImageRequestCoordinator.shared.retrieve(
-                key: requestKey,
-                operation: { reportProgress in
-                    let progressReporter: @Sendable (Int64, Int64?) -> Void = { received, total in
-                        reportProgress(total.flatMap { $0 > 0 ? Double(received) / Double($0) : nil })
-                    }
-                    let progressBlock: @Sendable (Int64, Int64) -> Void = { received, total in
-                        progressReporter(received, total)
-                    }
-                    let requestSource = Source.pixivNetwork(
-                        url,
-                        priority: ImageRequestPriority.visible,
-                        onProgress: progressReporter
-                    )
-                    let result = try await KingfisherManager.shared.retrieveImage(
-                        with: requestSource,
-                        options: requestOptions,
-                        progressBlock: progressBlock
-                    )
-                    return ImageRequestResult(
-                        image: result.image,
-                        cacheType: String(describing: result.cacheType)
-                    )
-                }
+                url: url,
+                processor: downsamplingProcessor,
+                expiration: expiration,
+                priority: ImageRequestPriority.visible,
+                targetCache: targetCache
             )
             let retrieveDurationMs = (DispatchTime.now().uptimeNanoseconds - startedAt) / 1_000_000
 
@@ -190,26 +120,19 @@ public struct CachedAsyncImage: View {
                 return
             }
 
-            await MainActor.run {
-                let stateUpdateStartedAt = DispatchTime.now().uptimeNanoseconds
-                let shouldApplyImage = loadedImage == nil || loadedImageURL != urlString
-                if shouldApplyImage {
-                    if shouldAnimateLoad {
-                        withAnimation(.easeInOut(duration: 0.3)) {
-                            loadedImage = requestResult.image
-                            loadedImageURL = urlString
-                        }
-                    } else {
-                        loadedImage = requestResult.image
-                        loadedImageURL = urlString
-                    }
+            let stateUpdateStartedAt = DispatchTime.now().uptimeNanoseconds
+            let image = requestResult.image
+            if loaded?.url != urlString {
+                let animation = shouldAnimateLoad && !cacheType.cached ? Animation.easeInOut(duration: 0.3) : nil
+                withAnimation(animation) {
+                    loaded = (urlString, image)
                 }
-                onImageLoaded?(CGSize(width: requestResult.image.size.width, height: requestResult.image.size.height))
-                let stateUpdateDurationMs = (DispatchTime.now().uptimeNanoseconds - stateUpdateStartedAt) / 1_000_000
-                AppLog.network.info(
-                    "image view ready id=\(loadID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) role=\(requestRole, privacy: .public) cache=\(cacheType, privacy: .public) retrieveDurationMs=\(retrieveDurationMs) stateUpdateDurationMs=\(stateUpdateDurationMs) imageWidth=\(Int(requestResult.image.size.width)) imageHeight=\(Int(requestResult.image.size.height))"
-                )
             }
+            onImageLoaded?(image.size)
+            let stateUpdateDurationMs = (DispatchTime.now().uptimeNanoseconds - stateUpdateStartedAt) / 1_000_000
+            AppLog.network.info(
+                "image view ready id=\(loadID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) role=\(requestRole, privacy: .public) cache=\(cacheType, privacy: .public) retrieveDurationMs=\(retrieveDurationMs) stateUpdateDurationMs=\(stateUpdateDurationMs) imageWidth=\(Int(image.size.width)) imageHeight=\(Int(image.size.height))"
+            )
         } catch {
             let outcome = PixivImageRequestLogContext.isCancellation(error) ? "cancelled" : "failed"
             let durationMs = (DispatchTime.now().uptimeNanoseconds - startedAt) / 1_000_000
@@ -501,7 +424,9 @@ func prefetchIllustsIfNeeded(
         pageCount: multiPagePrefetchCount
     )
 
-    guard let index = illusts.firstIndex(where: { $0.id == currentIllust.id }) else { return }
+    guard tracker.nextPrefetchIndex < illusts.count else { return }
+    let currentID = currentIllust.id
+    guard let index = illusts.firstIndex(where: { $0.id == currentID }) else { return }
     let desiredStartIndex = index + ahead
     let startIndex = max(tracker.nextPrefetchIndex, desiredStartIndex)
     guard startIndex < illusts.count else { return }

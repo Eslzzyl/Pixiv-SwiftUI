@@ -68,6 +68,20 @@ struct RelatedIllustCard: View, Equatable {
         return illust.type == "manga"
     }
 
+    @ViewBuilder
+    private var thumbnail: some View {
+        let image = CachedAsyncImage(
+            urlString: ImageURLHelper.getImageURL(from: illust, quality: feedPreviewQuality),
+            aspectRatio: illust.safeAspectRatio,
+            idealWidth: columnWidth
+        )
+        if shouldBlur {
+            image.blur(radius: 20)
+        } else {
+            image
+        }
+    }
+
     var body: some View {
         if shouldHide {
             Color.clear.frame(height: 0)
@@ -76,24 +90,12 @@ struct RelatedIllustCard: View, Equatable {
                 ZStack(alignment: .topTrailing) {
                     if let onTap {
                         Button(action: onTap) {
-                            CachedAsyncImage(
-                                urlString: ImageURLHelper.getImageURL(from: illust, quality: feedPreviewQuality),
-                                aspectRatio: illust.safeAspectRatio,
-                                idealWidth: columnWidth
-                            )
-                            .clipped()
-                            .blur(radius: shouldBlur ? 20 : 0)
+                            thumbnail
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(illust.title)
                     } else {
-                        CachedAsyncImage(
-                            urlString: ImageURLHelper.getImageURL(from: illust, quality: feedPreviewQuality),
-                            aspectRatio: illust.safeAspectRatio,
-                            idealWidth: columnWidth
-                        )
-                        .clipped()
-                        .blur(radius: shouldBlur ? 20 : 0)
+                        thumbnail
                     }
 
                     HStack(spacing: 4) {

@@ -14,10 +14,13 @@ typealias IllustDetailNavigationLoadingState = @MainActor () -> Bool
 @MainActor
 final class IllustDetailNavigationSession: Hashable {
     let id = UUID()
-    let initialContext: [Illusts]
+    private let selectedIllust: Illusts
+    private let contextSnapshot: [Illusts]
     let contextProvider: IllustDetailNavigationContextProvider?
     let hasMore: IllustDetailNavigationLoadingState?
     let loadMore: IllustDetailNavigationLoadMore?
+
+    private(set) lazy var initialContext = IllustDetailNavigationContext(contextSnapshot, selected: selectedIllust)
 
     init(
         selectedIllust: Illusts,
@@ -26,16 +29,8 @@ final class IllustDetailNavigationSession: Hashable {
         hasMore: IllustDetailNavigationLoadingState? = nil,
         loadMore: IllustDetailNavigationLoadMore? = nil
     ) {
-        var seen = Set<Int>()
-        var normalizedContext: [Illusts] = []
-        normalizedContext.reserveCapacity(context.count + 1)
-        for item in context where seen.insert(item.id).inserted {
-            normalizedContext.append(item)
-        }
-        if seen.insert(selectedIllust.id).inserted {
-            normalizedContext.insert(selectedIllust, at: 0)
-        }
-        self.initialContext = normalizedContext
+        self.selectedIllust = selectedIllust
+        self.contextSnapshot = context
         self.contextProvider = contextProvider
         self.hasMore = hasMore
         self.loadMore = loadMore
@@ -152,6 +147,28 @@ private final class IllustDetailNavigationTargetHolder: ObservableObject {
     }
 }
 
+struct IllustDetailNavigationContext {
+    let items: [Illusts]
+    let selectedIndex: Int
+
+    init(_ source: [Illusts], selected: Illusts) {
+        let selectedID = selected.id
+        var seen = Set<Int>(minimumCapacity: source.count)
+        var index: Int?
+        var items: [Illusts] = []
+        items.reserveCapacity(source.count + 1)
+        for item in source {
+            let id = item.id
+            guard seen.insert(id).inserted else { continue }
+            if id == selectedID { index = items.count }
+            items.append(item)
+        }
+        if index == nil { items.insert(selected, at: 0) }
+        self.items = items
+        selectedIndex = index ?? 0
+    }
+}
+
 struct IllustDetailNavigationLink<Label: View>: View {
     @StateObject private var targetHolder: IllustDetailNavigationTargetHolder
     private let label: () -> Label
@@ -233,6 +250,7 @@ struct IllustDetailNavigationLink<Label: View>: View {
 
 struct IllustDetailBrowserView: View {
     @State private var context: [Illusts]
+    @State private var currentContextIndex: Int
     private let contextProvider: IllustDetailNavigationContextProvider?
     private let hasMore: IllustDetailNavigationLoadingState?
     private let loadMore: IllustDetailNavigationLoadMore?
@@ -267,16 +285,6 @@ struct IllustDetailBrowserView: View {
         self.init(target: target)
     }
 
-    init(illust: Illusts, session: IllustDetailNavigationSession) {
-        _context = State(initialValue: session.initialContext)
-        self.contextProvider = session.contextProvider
-        self.hasMore = session.hasMore
-        self.loadMore = session.loadMore
-        _currentIllustID = State(initialValue: illust.id)
-        _currentDetailViewModel = State(initialValue: IllustDetailViewModel(illust: illust))
-        self.transitionSource = nil
-    }
-
     init(
         target: IllustDetailNavigationTarget,
         contextProvider: IllustDetailNavigationContextProvider? = nil,
@@ -286,7 +294,8 @@ struct IllustDetailBrowserView: View {
     ) {
         let session = target.session
         let initialContext = session.initialContext
-        _context = State(initialValue: initialContext)
+        _context = State(initialValue: initialContext.items)
+        _currentContextIndex = State(initialValue: initialContext.selectedIndex)
         self.contextProvider = contextProvider ?? session.contextProvider
         self.hasMore = hasMore ?? session.hasMore
         self.loadMore = loadMore ?? session.loadMore
@@ -296,7 +305,9 @@ struct IllustDetailBrowserView: View {
     }
 
     private var currentIndex: Int? {
-        context.firstIndex { $0.id == currentIllustID }
+        guard context.indices.contains(currentContextIndex),
+              context[currentContextIndex].id == currentIllustID else { return nil }
+        return currentContextIndex
     }
 
     private var currentIllust: Illusts? {
@@ -362,21 +373,22 @@ struct IllustDetailBrowserView: View {
     }
 
     var body: some View {
-        let providedContextIDs = contextProvider?().map(\.id) ?? []
-
-        #if os(iOS)
-        GeometryReader { proxy in
-            browserBody(
-                width: max(proxy.size.width, 1),
-                providedContextIDs: providedContextIDs
-            )
+        Group {
+            #if os(iOS)
+            GeometryReader { proxy in
+                browserBody(width: max(proxy.size.width, 1))
+            }
+            #else
+            browserBody(width: 1)
+            #endif
         }
-        #else
-        browserBody(width: 1, providedContextIDs: providedContextIDs)
-        #endif
+        .onChange(of: contextProvider?(), initial: true) { _, latest in
+            synchronizeContext(with: latest)
+            requestMoreIfNeeded()
+        }
     }
 
-    private func browserBody(width: CGFloat, providedContextIDs: [Int]) -> some View {
+    private func browserBody(width: CGFloat) -> some View {
         browserContent(width: width)
             #if os(macOS)
             .background {
@@ -416,13 +428,10 @@ struct IllustDetailBrowserView: View {
                     currentImageFrame = frame
                 }
             }
-            #endif
             .onAppear {
-                requestMoreIfNeeded()
-                #if os(iOS)
                 prefetchAdjacentDetailPreviews()
-                #endif
             }
+            #endif
             .onChange(of: currentIllustID) { _, currentIllustID in
                 horizontalTransitionToken += 1
                 horizontalTransitionSourceID = nil
@@ -438,9 +447,6 @@ struct IllustDetailBrowserView: View {
                 currentImageFrame = .zero
                 #endif
                 currentDetailSubpage = 0
-            }
-            .onChange(of: providedContextIDs, initial: true) { _, _ in
-                synchronizeContext()
             }
             .task(id: loadMoreRequestID) {
                 guard loadMoreRequestID > 0 else { return }
@@ -857,16 +863,10 @@ struct IllustDetailBrowserView: View {
         destinationID: Int,
         sourceID: Int
     ) {
+        let destinationIndex = direction == .next ? currentContextIndex + 1 : currentContextIndex - 1
         guard currentIllustID == sourceID,
-              let currentIndex,
-              let destinationIndex = context.firstIndex(where: { $0.id == destinationID })
-        else {
-            resetHorizontalDrag()
-            return
-        }
-
-        let expectedIndex = direction == .next ? currentIndex + 1 : currentIndex - 1
-        guard context.indices.contains(expectedIndex), destinationIndex == expectedIndex else {
+              context.indices.contains(destinationIndex),
+              context[destinationIndex].id == destinationID else {
             resetHorizontalDrag()
             return
         }
@@ -875,7 +875,7 @@ struct IllustDetailBrowserView: View {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            selectCurrentIllust(destination)
+            selectCurrentIllust(destination, at: destinationIndex)
             horizontalDragOffset = 0
             horizontalTransitionSourceID = nil
             horizontalTransitionDestinationID = nil
@@ -911,12 +911,13 @@ struct IllustDetailBrowserView: View {
         horizontalTransitionToken += 1
         prepareReturnSource(for: context[index].id)
         withAnimation(.easeInOut(duration: 0.25)) {
-            selectCurrentIllust(context[index])
+            selectCurrentIllust(context[index], at: index)
             horizontalDragOffset = 0
         }
     }
 
-    private func selectCurrentIllust(_ illust: Illusts) {
+    private func selectCurrentIllust(_ illust: Illusts, at index: Int) {
+        currentContextIndex = index
         currentDetailViewModel = IllustDetailViewModel(illust: illust)
         currentIllustID = illust.id
     }
@@ -1000,25 +1001,16 @@ struct IllustDetailBrowserView: View {
         defer { isLoadingMore = false }
         await loadMore?()
         guard !Task.isCancelled else { return }
-        synchronizeContext()
-
-        consumePendingNavigationIfPossible()
+        synchronizeContext(with: contextProvider?())
     }
 
-    private func synchronizeContext() {
-        guard let contextProvider else { return }
-        let latestContext = contextProvider()
-        guard let currentIllust else {
-            context = latestContext
-            return
-        }
-
-        let normalizedContext = normalizedContext(for: currentIllust, in: latestContext)
-        if normalizedContext.map(\.id) != context.map(\.id) {
-            context = normalizedContext
+    private func synchronizeContext(with latest: [Illusts]?) {
+        if let latest, latest != context {
+            let updated = IllustDetailNavigationContext(latest, selected: currentDetailViewModel.illust)
+            if updated.items != context { context = updated.items }
+            if currentContextIndex != updated.selectedIndex { currentContextIndex = updated.selectedIndex }
         }
         consumePendingNavigationIfPossible()
-        requestMoreIfNeeded()
     }
 
     private func consumePendingNavigationIfPossible() {
@@ -1035,15 +1027,6 @@ struct IllustDetailBrowserView: View {
         } else if hasMore?() != true {
             pendingNavigationDirection = nil
         }
-    }
-
-    private func normalizedContext(for illust: Illusts, in context: [Illusts]) -> [Illusts] {
-        var seen = Set<Int>()
-        var normalizedContext = context.filter { seen.insert($0.id).inserted }
-        if !seen.contains(illust.id) {
-            normalizedContext.insert(illust, at: 0)
-        }
-        return normalizedContext
     }
 }
 

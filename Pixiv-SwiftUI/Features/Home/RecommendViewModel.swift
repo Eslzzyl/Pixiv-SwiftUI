@@ -4,9 +4,10 @@ import os.log
 @MainActor
 @Observable
 final class RecommendViewModel {
-    var illusts: [Illusts] = []
-    var filteredIllusts: [Illusts] = []
-    var shouldBlurMap: [Int: Bool] = [:]
+    private(set) var illusts: [Illusts] = []
+    private(set) var filteredIllusts: [Illusts] = []
+    private var blurredIDs = Set<Int>()
+    @ObservationIgnored private var knownIDs = Set<Int>()
     var isLoading = true
     var nextUrl: String?
     var hasMoreData = true
@@ -48,22 +49,17 @@ final class RecommendViewModel {
     // MARK: - Filtered Results
 
     func recalculateFilteredIllusts() {
-        let base = settingStore.filterIllusts(illusts)
-        switch contentType {
-        case .all, .manga:
-            filteredIllusts = base
-        case .illust:
-            filteredIllusts = base.filter { $0.type != "manga" }
+        let nextFilteredIllusts = filteredProjection(from: illusts)
+        if filteredIllusts != nextFilteredIllusts {
+            filteredIllusts = nextFilteredIllusts
         }
-        shouldBlurMap = Dictionary(
-            uniqueKeysWithValues: filteredIllusts.map {
-                ($0.id, settingStore.userSetting.shouldBlurIllust($0))
-            }
-        )
+
+        let nextBlurredIDs = blurredIllustIDs(in: nextFilteredIllusts)
+        if blurredIDs != nextBlurredIDs { blurredIDs = nextBlurredIDs }
     }
 
     func shouldBlur(for illust: Illusts) -> Bool {
-        shouldBlurMap[illust.id] ?? false
+        blurredIDs.contains(illust.id)
     }
 
     // MARK: - Cache
@@ -71,8 +67,7 @@ final class RecommendViewModel {
     func loadCachedData() {
         error = nil
         if let cached: ([Illusts], String?) = cache.get(forKey: cacheKey) {
-            illusts = cached.0
-            recalculateFilteredIllusts()
+            replaceIllusts(with: cached.0)
             nextUrl = cached.1
             hasMoreData = cached.1 != nil
             isLoading = false
@@ -136,8 +131,7 @@ final class RecommendViewModel {
                     contentType: requestContentType
                 ) else { return }
 
-                illusts = result.illusts
-                recalculateFilteredIllusts()
+                replaceIllusts(with: result.illusts)
                 nextUrl = result.nextUrl
                 hasMoreData = result.nextUrl != nil
                 isLoading = false
@@ -202,11 +196,7 @@ final class RecommendViewModel {
                 contentType: requestContentType
             ) else { return }
 
-            let newIllusts = result.illusts.filter { new in
-                !illusts.contains(where: { $0.id == new.id })
-            }
-            illusts.append(contentsOf: newIllusts)
-            recalculateFilteredIllusts()
+            appendIllusts(result.illusts)
             nextUrl = result.nextUrl
             hasMoreData = result.nextUrl != nil
             isLoading = false
@@ -227,20 +217,62 @@ final class RecommendViewModel {
         }
     }
 
-    func resetForAccountChange() {
-        requestGeneration = accountStore.accountGeneration
+    func resetIllusts() {
+        knownIDs.removeAll()
         illusts = []
         filteredIllusts = []
-        shouldBlurMap = [:]
+        blurredIDs = []
         nextUrl = nil
         hasMoreData = true
         isLoading = true
+    }
+
+    func resetForAccountChange() {
+        requestGeneration = accountStore.accountGeneration
+        resetIllusts()
         error = nil
         recommendedUsersStore.users = []
         recommendedUsersStore.nextUrl = nil
         recommendedUsersStore.error = nil
         recommendedUsersStore.isLoading = true
         searchStore.clearMemoryCache()
+    }
+
+    private func filteredProjection(from source: [Illusts]) -> [Illusts] {
+        let base = settingStore.filterIllusts(source)
+        switch contentType {
+        case .all, .manga:
+            return base
+        case .illust:
+            return base.filter { $0.type != "manga" }
+        }
+    }
+
+    private func blurredIllustIDs(in items: [Illusts]) -> Set<Int> {
+        let settings = settingStore.userSetting
+        var ids = Set<Int>()
+        for item in items where settings.shouldBlurIllust(item) {
+            ids.insert(item.id)
+        }
+        return ids
+    }
+
+    private func replaceIllusts(with items: [Illusts]) {
+        knownIDs.removeAll(keepingCapacity: true)
+        knownIDs.reserveCapacity(items.count)
+        illusts = items.filter { knownIDs.insert($0.id).inserted }
+        recalculateFilteredIllusts()
+    }
+
+    private func appendIllusts(_ items: [Illusts]) {
+        let additions = items.filter { knownIDs.insert($0.id).inserted }
+        guard !additions.isEmpty else { return }
+        illusts.append(contentsOf: additions)
+        let visible = filteredProjection(from: additions)
+        guard !visible.isEmpty else { return }
+        filteredIllusts.append(contentsOf: visible)
+        let blurred = blurredIllustIDs(in: visible)
+        if !blurred.isEmpty { blurredIDs.formUnion(blurred) }
     }
 
     private func isCurrentRequest(

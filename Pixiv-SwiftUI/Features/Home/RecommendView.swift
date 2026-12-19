@@ -159,10 +159,7 @@ struct RecommendView: View {
             }
             .onChange(of: vm.contentType) { _, _ in
                 Task {
-                    vm.illusts = []
-                    vm.recalculateFilteredIllusts()
-                    vm.nextUrl = nil
-                    vm.hasMoreData = true
+                    vm.resetIllusts()
                     await vm.refreshIllusts(forceRefresh: false)
                 }
             }
@@ -285,59 +282,61 @@ private struct RecommendIllustSection: View {
     let retryLoading: () -> Void
 
     var body: some View {
-        if vm.filteredIllusts.isEmpty {
-            RecommendEmptyState(
-                error: vm.error,
-                isLoading: vm.isLoading,
-                dynamicColumnCount: dynamicColumnCount,
-                waterfallWidth: waterfallWidth,
-                skeletonItemCount: skeletonItemCount,
-                retryLoading: retryLoading
-            )
-        } else {
-            WaterfallGrid(
-                data: vm.filteredIllusts,
-                columnCount: dynamicColumnCount,
-                width: waterfallWidth,
-                aspectRatio: { $0.safeAspectRatio }
-            ) { illust, columnWidth in
-                IllustDetailNavigationLink(
-                    illust: illust,
-                    context: vm.filteredIllusts,
-                    contextProvider: { vm.filteredIllusts },
-                    hasMore: { vm.hasMoreData },
-                    loadMore: { await vm.loadMoreData() }
-                ) {
-                    IllustCard(
+        Group {
+            if vm.filteredIllusts.isEmpty {
+                RecommendEmptyState(
+                    error: vm.error,
+                    isLoading: vm.isLoading,
+                    dynamicColumnCount: dynamicColumnCount,
+                    waterfallWidth: waterfallWidth,
+                    skeletonItemCount: skeletonItemCount,
+                    retryLoading: retryLoading
+                )
+            } else {
+                WaterfallGrid(
+                    data: vm.filteredIllusts,
+                    columnCount: dynamicColumnCount,
+                    width: waterfallWidth,
+                    aspectRatio: { $0.safeAspectRatio }
+                ) { illust, columnWidth in
+                    IllustDetailNavigationLink(
                         illust: illust,
-                        columnCount: dynamicColumnCount,
-                        columnWidth: columnWidth,
-                        expiration: DefaultCacheExpiration.recommend,
-                        feedPreviewQuality: settingStore.userSetting.feedPreviewQuality,
-                        shouldBlur: vm.shouldBlur(for: illust),
-                        accentColor: themeManager.currentColor
-                    )
+                        context: vm.filteredIllusts,
+                        contextProvider: { vm.filteredIllusts },
+                        hasMore: { vm.hasMoreData },
+                        loadMore: { await vm.loadMoreData() }
+                    ) {
+                        IllustCard(
+                            illust: illust,
+                            columnCount: dynamicColumnCount,
+                            columnWidth: columnWidth,
+                            expiration: DefaultCacheExpiration.recommend,
+                            feedPreviewQuality: settingStore.userSetting.feedPreviewQuality,
+                            shouldBlur: vm.shouldBlur(for: illust),
+                            accentColor: themeManager.currentColor
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .onAppear {
+                        prefetchIllustsIfNeeded(
+                            from: illust,
+                            in: vm.filteredIllusts,
+                            quality: settingStore.userSetting.feedPreviewQuality,
+                            multiPagePrefetchCount: settingStore.userSetting.listMultiPagePrefetchCount,
+                            tracker: prefetchTracker
+                        )
+                    }
                 }
-                .buttonStyle(.plain)
-                .onAppear {
-                    prefetchIllustsIfNeeded(
-                        from: illust,
-                        in: vm.filteredIllusts,
-                        quality: settingStore.userSetting.feedPreviewQuality,
-                        multiPagePrefetchCount: settingStore.userSetting.listMultiPagePrefetchCount,
-                        tracker: prefetchTracker
-                    )
-                }
-            }
-            .padding(.horizontal, 12)
-            .transition(.opacity.animation(.easeInOut(duration: 0.25)))
+                .padding(.horizontal, 12)
+                .transition(.opacity.animation(.easeInOut(duration: 0.25)))
 
-            RecommendPaginationFooter(
-                vm: vm,
-                retryLoading: retryLoading,
-                settingStore: settingStore
-            )
+                RecommendPaginationFooter(
+                    vm: vm,
+                    retryLoading: retryLoading
+                )
+            }
         }
+        .onFilterSettingsChange(from: settingStore, perform: vm.recalculateFilteredIllusts)
     }
 }
 
@@ -383,7 +382,6 @@ private struct RecommendEmptyState: View {
 private struct RecommendPaginationFooter: View {
     let vm: RecommendViewModel
     let retryLoading: () -> Void
-    let settingStore: UserSettingStore
 
     var body: some View {
         if let error = vm.error {
@@ -403,7 +401,6 @@ private struct RecommendPaginationFooter: View {
                         Task { await vm.loadMoreData() }
                     }
             }
-            .onFilterSettingsChange(from: settingStore, perform: vm.recalculateFilteredIllusts)
         } else if !vm.filteredIllusts.isEmpty {
             Text(String(localized: "已经到底了"))
                 .font(.caption)
@@ -468,8 +465,7 @@ struct LoginBannerView: View {
     vm.hasMoreData = false
     return RecommendPaginationFooter(
         vm: vm,
-        retryLoading: {},
-        settingStore: UserSettingStore.shared
+        retryLoading: {}
     )
 }
 

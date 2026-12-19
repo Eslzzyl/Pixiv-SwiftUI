@@ -183,44 +183,13 @@ struct ProgressiveImageRequest {
     let priority: Float
 
     func load(_ url: URL, onProgress: (@MainActor @Sendable (Double?) -> Void)? = nil) async -> KFCrossPlatformImage? {
-        let source = Self.imageSource(for: url, priority: priority)
-        ImagePrefetchCoordinator.shared.removePending(cacheKey: source.cacheKey)
-        let processor = downsamplingProcessor
-        let requestKey = ImageRequestKey.make(
-            source: source,
-            processorIdentifier: processor?.identifier,
-            targetCache: nil,
-            expiration: expiration.timeInterval
-        )
-        let options = imageLoadingOptions(processor: processor)
-        let priority = self.priority
-        do {
-            let requestResult: ImageRequestResult = try await ImageRequestCoordinator.shared.retrieve(
-                key: requestKey,
-                operation: { reportProgress in
-                    let progressReporter: @Sendable (Int64, Int64?) -> Void = { received, total in
-                        reportProgress(total.flatMap { $0 > 0 ? Double(received) / Double($0) : nil })
-                    }
-                    let progressBlock: @Sendable (Int64, Int64) -> Void = { received, total in
-                        progressReporter(received, total)
-                    }
-                    let requestSource = Self.imageSource(for: url, onProgress: progressReporter, priority: priority)
-                    let result = try await KingfisherManager.shared.retrieveImage(
-                        with: requestSource,
-                        options: options,
-                        progressBlock: progressBlock
-                    )
-                    return ImageRequestResult(
-                        image: result.image,
-                        cacheType: String(describing: result.cacheType)
-                    )
-                },
-                onProgress: onProgress
-            )
-            return requestResult.image
-        } catch {
-            return nil
-        }
+        try? await ImageRequestCoordinator.shared.retrieve(
+            url: url,
+            processor: downsamplingProcessor,
+            expiration: expiration,
+            priority: priority,
+            onProgress: onProgress
+        ).image
     }
 
     private var downsamplingProcessor: PixivDownsamplingImageProcessor? {
@@ -332,35 +301,6 @@ extension ProgressiveCachedAsyncImage {
         }
     }
 
-}
-
-extension ProgressiveImageRequest {
-    private func imageLoadingOptions(processor: PixivDownsamplingImageProcessor?) -> KingfisherOptionsInfo {
-        var options: KingfisherOptionsInfo = [
-            .cacheOriginalImage,
-            .diskCacheExpiration(expiration.kingfisherExpiration),
-            .memoryCacheExpiration(expiration.kingfisherExpiration),
-            .requestModifier(PixivImageLoader.shared),
-            .asyncCacheTypeCheck,
-            .downloadPriority(priority)
-        ]
-        if let processor {
-            options.append(.processor(processor))
-        }
-        return options
-    }
-
-    private nonisolated static func imageSource(
-        for url: URL,
-        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil,
-        priority: Float = ImageRequestPriority.visible
-    ) -> Kingfisher.Source {
-        .pixivNetwork(
-            url,
-            priority: priority,
-            onProgress: onProgress
-        )
-    }
 }
 
 struct ProgressiveMultiPageAsyncImage: View {

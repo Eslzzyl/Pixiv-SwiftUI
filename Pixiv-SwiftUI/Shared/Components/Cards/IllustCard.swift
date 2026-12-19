@@ -82,10 +82,11 @@ struct IllustCard: View {
     private var thumbnailImage: some View {
         // 给予显式 frame，确保 KFImage 在占位态和图片加载完成态之间
         // 容器尺寸完全一致，避免 LazyVStack 因内容尺寸变化而抖动
-        let imageHeight = columnWidth.map { $0 / illust.safeAspectRatio }
+        let aspectRatio = illust.safeAspectRatio
+        let imageHeight = columnWidth.map { $0 / aspectRatio }
         let image = CachedAsyncImage(
             urlString: ImageURLHelper.getImageURL(from: illust, quality: feedPreviewQuality),
-            aspectRatio: illust.safeAspectRatio,
+            aspectRatio: aspectRatio,
             idealWidth: columnWidth,
             expiration: expiration
         )
@@ -93,7 +94,7 @@ struct IllustCard: View {
         .clipped()
 
         if shouldBlur {
-            image.blur(radius: 20)
+            image.blur(radius: 20).clipped()
         } else {
             image
         }
@@ -103,7 +104,6 @@ struct IllustCard: View {
         VStack(spacing: 0) {
             ZStack(alignment: .topTrailing) {
                 thumbnailImage
-                    .clipped()
 
                 VStack(spacing: 0) {
                     HStack(spacing: 4) {

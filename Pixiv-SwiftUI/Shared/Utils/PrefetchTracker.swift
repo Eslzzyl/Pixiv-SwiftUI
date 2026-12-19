@@ -9,7 +9,7 @@ enum ImagePrefetchScope: Hashable, Sendable {
 
 struct ImageRequestResult {
     let image: KFCrossPlatformImage
-    let cacheType: String
+    let cacheType: Kingfisher.CacheType
 }
 
 nonisolated private final class ImageRequestProgressRelay: @unchecked Sendable {
@@ -175,15 +175,41 @@ final class ImageRequestCoordinator {
         let progressRelay: ImageRequestProgressRelay
     }
 
-    private var entries: [String: Entry] = [:]
+    private struct Key: Hashable {
+        let cacheKey: String
+        let processor: String?
+        let cache: ObjectIdentifier?
+        let expiration: TimeInterval
+    }
+
+    private var entries: [Key: Entry] = [:]
 
     private init() {}
 
     func retrieve(
-        key: String,
-        operation: @escaping @Sendable (@escaping @Sendable (Double?) -> Void) async throws -> ImageRequestResult,
+        url: URL,
+        processor: PixivDownsamplingImageProcessor?,
+        expiration: CacheExpiration,
+        priority: Float,
+        targetCache: ImageCache? = nil,
         onProgress: (@MainActor @Sendable (Double?) -> Void)? = nil
     ) async throws -> ImageRequestResult {
+        try Task.checkCancellation()
+        let cacheKey = url.cacheKey
+        let cache = targetCache ?? KingfisherManager.shared.cache
+        ImagePrefetchCoordinator.shared.removePending(cacheKey: cacheKey)
+        let memoryOptions: KingfisherOptionsInfo? = processor.map { [.processor($0)] }
+        if let image = cache.retrieveImageInMemoryCache(forKey: cacheKey, options: memoryOptions) {
+            onProgress?(1)
+            return ImageRequestResult(image: image, cacheType: .memory)
+        }
+
+        let key = Key(
+            cacheKey: cacheKey,
+            processor: processor?.identifier,
+            cache: targetCache.map(ObjectIdentifier.init),
+            expiration: expiration.timeInterval
+        )
         let waiterID = UUID()
         let entry: Entry
 
@@ -206,10 +232,19 @@ final class ImageRequestCoordinator {
                     "image progress delivered request=\(String(requestID.uuidString.prefix(8)), privacy: .public) fraction=\(fraction, privacy: .public) listeners=\(delivery.listenerCount) waiters=\(entry.waiterIDs.count)"
                 )
             }
+            let options = Self.loadingOptions(processor: processor, expiration: expiration, priority: priority, targetCache: targetCache)
             let task = Task {
-                try await operation { progress in
-                    progressRelay.report(progress)
+                let report: @Sendable (Int64, Int64?) -> Void = { received, total in
+                    progressRelay.report(total.flatMap { $0 > 0 ? Double(received) / Double($0) : nil })
                 }
+                let progressBlock: @Sendable (Int64, Int64) -> Void = { received, total in report(received, total) }
+                let source = Kingfisher.Source.pixivNetwork(url, priority: priority, onProgress: report)
+                let result = try await KingfisherManager.shared.retrieveImage(
+                    with: source,
+                    options: options,
+                    progressBlock: progressBlock
+                )
+                return ImageRequestResult(image: result.image, cacheType: result.cacheType)
             }
             let newEntry = Entry(
                 id: requestID,
@@ -241,7 +276,33 @@ final class ImageRequestCoordinator {
         })
     }
 
-    private func release(key: String, requestID: UUID, waiterID: UUID) {
+    static func loadingOptions(
+        processor: PixivDownsamplingImageProcessor?,
+        expiration: CacheExpiration,
+        priority: Float,
+        targetCache: ImageCache?
+    ) -> KingfisherOptionsInfo {
+        var options: KingfisherOptionsInfo = [
+            .requestModifier(PixivImageLoader.shared),
+            .cacheOriginalImage,
+            .diskCacheExpiration(expiration.kingfisherExpiration),
+            .memoryCacheExpiration(expiration.kingfisherExpiration),
+            .asyncCacheTypeCheck,
+            .downloadPriority(priority)
+        ]
+        if let processor {
+            options.append(.processor(processor))
+            if targetCache == nil {
+                options.append(.cacheMemoryOnly)
+            }
+        }
+        if let targetCache {
+            options.append(.targetCache(targetCache))
+        }
+        return options
+    }
+
+    private func release(key: Key, requestID: UUID, waiterID: UUID) {
         guard var entry = entries[key],
               entry.id == requestID,
               entry.waiterIDs.remove(waiterID) != nil
@@ -276,23 +337,6 @@ actor ImageCacheLookup {
         }
 
         return nil
-    }
-}
-
-enum ImageRequestKey {
-    static func make(
-        source: Kingfisher.Source,
-        processorIdentifier: String?,
-        targetCache: ImageCache?,
-        expiration: TimeInterval
-    ) -> String {
-        let cacheIdentifier = targetCache.map { String(describing: ObjectIdentifier($0)) } ?? "default"
-        return [
-            source.cacheKey,
-            processorIdentifier ?? "original",
-            cacheIdentifier,
-            String(expiration)
-        ].joined(separator: "\u{1F}")
     }
 }
 
