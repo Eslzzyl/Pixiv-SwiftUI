@@ -4,6 +4,7 @@ import UIKit
 
 final class ImageViewerController: UIViewController {
     var onPageChange: ((Int) -> Void)?
+    var onReady: (() -> Void)?
     var onFinish: (() -> Void)?
 
     private let pages: [ViewerPage]
@@ -122,6 +123,11 @@ final class ImageViewerController: UIViewController {
                 counter.view.alpha = 1
             }
         }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        onReady?()
     }
 
     override func viewWillDisappear(_ animated: Bool) {

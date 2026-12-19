@@ -6,6 +6,7 @@ import UIKit
 final class ViewerSources {
     private final class Entry {
         weak var anchor: UIImageView?
+        var isCard = false
         weak var image: UIImage?
         weak var fullscreenImage: UIImage?
         var aspectRatio: CGFloat?
@@ -14,6 +15,8 @@ final class ViewerSources {
     }
 
     @ObservationIgnored private var entries: [Int: Entry] = [:]
+    @ObservationIgnored var prepareSource: ((Int) -> Void)?
+    @ObservationIgnored var onCoverChange: ((Int?) -> Void)?
     @ObservationIgnored private(set) var playbackIndex = 0
     fileprivate(set) var coveredIndex: Int?
 
@@ -25,6 +28,11 @@ final class ViewerSources {
     }
 
     func source(for index: Int) -> UIView? {
+        prepareSource?(index)
+        return visibleSource(for: index)
+    }
+
+    func visibleSource(for index: Int) -> UIImageView? {
         guard let anchor = entries[index]?.anchor,
               let window = anchor.window, !anchor.bounds.isEmpty else { return nil }
         let frame = anchor.convert(anchor.bounds, to: window)
@@ -38,7 +46,8 @@ final class ViewerSources {
     }
 
     func image(for index: Int) -> UIImage? {
-        entries[index]?.image
+        guard let entry = entries[index] else { return nil }
+        return entry.isCard ? entry.anchor?.image ?? entry.image : entry.image
     }
 
     func aspectRatio(for index: Int) -> CGFloat? {
@@ -62,6 +71,17 @@ final class ViewerSources {
         }
     }
 
+    func registerCard(_ anchor: UIImageView, for index: Int) {
+        let entry = entry(for: index)
+        entry.isCard = true
+        entry.anchor = anchor
+    }
+
+    func unregisterCard(_ anchor: UIImageView, for index: Int) {
+        guard let entry = entries[index], entry.anchor === anchor else { return }
+        entry.anchor = nil
+    }
+
     fileprivate func register(_ view: UIImageView, for index: Int, covered: Bool) {
         let entry = entry(for: index)
         entry.anchor = view
@@ -71,13 +91,16 @@ final class ViewerSources {
     func cover(_ index: Int?) {
         guard index != coveredIndex else { return }
         if index == nil, let coveredIndex, let previous = entries[coveredIndex] {
-            previous.anchor?.image = previous.transitionImage
+            if !previous.isCard || previous.anchor?.image == nil {
+                previous.anchor?.image = previous.transitionImage
+            }
             previous.fullscreenImage = nil
         }
-        if let index { entries[index]?.anchor?.image = nil }
+        if let index, let entry = entries[index], !entry.isCard { entry.anchor?.image = nil }
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { coveredIndex = index }
+        onCoverChange?(index)
     }
 }
 

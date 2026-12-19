@@ -137,6 +137,7 @@ struct ProgressiveCachedAsyncImage: View {
             await loadBestAvailableImage(cachedURL: cachedURL)
         }
     }
+
     private func loadImage(urlString: String) async -> KFCrossPlatformImage? {
         guard !Task.isCancelled, let url = URL(string: urlString), !urlString.isEmpty else { return nil }
 
@@ -152,28 +153,46 @@ struct ProgressiveCachedAsyncImage: View {
             }
         }
 
+        let onProgress: (@MainActor @Sendable (Double?) -> Void)?
+        if let requestID {
+            onProgress = { @MainActor progress in
+                guard targetRequestID == requestID else { return }
+                targetProgress = progress
+            }
+        } else {
+            onProgress = nil
+        }
+        return await ProgressiveImageRequest(
+            idealWidth: idealWidth,
+            aspectRatio: aspectRatio,
+            displayScale: displayScale,
+            expiration: expiration,
+            priority: priority
+        ).load(url, onProgress: onProgress)
+    }
+}
+
+@MainActor
+struct ProgressiveImageRequest {
+    let idealWidth: CGFloat?
+    let aspectRatio: CGFloat?
+    let displayScale: CGFloat
+    let expiration: CacheExpiration
+    let priority: Float
+
+    func load(_ url: URL, onProgress: (@MainActor @Sendable (Double?) -> Void)? = nil) async -> KFCrossPlatformImage? {
+        let source = Self.imageSource(for: url, priority: priority)
+        ImagePrefetchCoordinator.shared.removePending(cacheKey: source.cacheKey)
+        let processor = downsamplingProcessor
+        let requestKey = ImageRequestKey.make(
+            source: source,
+            processorIdentifier: processor?.identifier,
+            targetCache: nil,
+            expiration: expiration.timeInterval
+        )
+        let options = imageLoadingOptions(processor: processor)
+        let priority = self.priority
         do {
-            let source = Self.imageSource(for: url, priority: priority)
-            let cacheKey = source.cacheKey
-            await MainActor.run {
-                ImagePrefetchCoordinator.shared.removePending(cacheKey: cacheKey)
-            }
-            let requestKey = ImageRequestKey.make(
-                source: source,
-                processorIdentifier: downsamplingProcessor?.identifier,
-                targetCache: nil,
-                expiration: expiration.timeInterval
-            )
-            let options = imageLoadingOptions
-            let onProgress: (@MainActor @Sendable (Double?) -> Void)?
-            if let requestID {
-                onProgress = { @MainActor progress in
-                    guard targetRequestID == requestID else { return }
-                    targetProgress = progress
-                }
-            } else {
-                onProgress = nil
-            }
             let requestResult: ImageRequestResult = try await ImageRequestCoordinator.shared.retrieve(
                 key: requestKey,
                 operation: { reportProgress in
@@ -215,6 +234,9 @@ struct ProgressiveCachedAsyncImage: View {
         return PixivDownsamplingImageProcessor(size: targetSize)
     }
 
+}
+
+extension ProgressiveCachedAsyncImage {
     private var imageCandidates: [String] {
         var seenURLs = Set<String>()
         return ([targetURL] + effectiveFallbackURLs).filter { url in
@@ -308,7 +330,10 @@ struct ProgressiveCachedAsyncImage: View {
         }
     }
 
-    private var imageLoadingOptions: KingfisherOptionsInfo {
+}
+
+extension ProgressiveImageRequest {
+    private func imageLoadingOptions(processor: PixivDownsamplingImageProcessor?) -> KingfisherOptionsInfo {
         var options: KingfisherOptionsInfo = [
             .cacheOriginalImage,
             .diskCacheExpiration(expiration.kingfisherExpiration),
@@ -317,7 +342,7 @@ struct ProgressiveCachedAsyncImage: View {
             .asyncCacheTypeCheck,
             .downloadPriority(priority)
         ]
-        if let processor = downsamplingProcessor {
+        if let processor {
             options.append(.processor(processor))
         }
         return options

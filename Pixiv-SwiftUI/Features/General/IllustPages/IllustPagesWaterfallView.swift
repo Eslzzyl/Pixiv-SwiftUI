@@ -4,42 +4,16 @@ import SwiftUI
 import AppKit
 #endif
 
-private struct IllustPageDescriptor: Identifiable, Equatable {
+struct IllustPageDescriptor: Identifiable, Equatable {
     let id: String
     let index: Int
     let previewURL: String
+    let previewFallbackURLs: [String]
     let fullURL: String
     let fallbackURLs: [String]
     let estimatedAspectRatio: CGFloat
-}
 
-struct IllustPagesWaterfallView: View {
-    @Environment(UserSettingStore.self) private var userSettingStore
-
-    let illust: Illusts
-    @Binding var currentPage: Int
-
-    @State private var pageSizes: [Int: CGSize] = [:]
-    @State private var focusedPageID: String?
-    @State private var scrollRequestID: String?
-    @State private var prefetchTracker = PrefetchTracker()
-
-    #if os(iOS)
-    @State private var showFullscreen = false
-    @State private var sources = ViewerSources()
-    #endif
-
-    private var previewQuality: Int {
-        userSettingStore.userSetting.feedPreviewQuality
-    }
-
-    private var fullscreenQuality: Int {
-        illust.type == "manga"
-            ? userSettingStore.userSetting.mangaQuality
-            : userSettingStore.userSetting.zoomQuality
-    }
-
-    private var pageDescriptors: [IllustPageDescriptor] {
+    static func pages(for illust: Illusts, previewQuality: Int, fullscreenQuality: Int, knownRatio: (Int) -> CGFloat? = { _ in nil }) -> [Self] {
         guard illust.type != "ugoira" else { return [] }
 
         return illust.metaPages.enumerated().compactMap { index, page in
@@ -60,17 +34,53 @@ struct IllustPagesWaterfallView: View {
                 return nil
             }
 
+            #if os(iOS)
+            let previewFallbackURLs = ImageQualityHelper.getLowerQualityPageURLs(
+                from: illust,
+                targetQuality: previewQuality,
+                page: index
+            )
+            #else
+            let previewFallbackURLs: [String] = []
+            #endif
             let fallbackURLs = previewURL == fullURL ? [] : [previewURL]
 
             return IllustPageDescriptor(
                 id: "\(illust.id)-page-\(index)",
                 index: index,
                 previewURL: previewURL,
+                previewFallbackURLs: previewFallbackURLs,
                 fullURL: fullURL,
                 fallbackURLs: fallbackURLs,
-                estimatedAspectRatio: illust.safeAspectRatio
+                estimatedAspectRatio: knownRatio(index) ?? illust.safeAspectRatio
             )
         }
+    }
+}
+
+#if os(macOS)
+struct IllustPagesWaterfallView: View {
+    @Environment(UserSettingStore.self) private var userSettingStore
+
+    let illust: Illusts
+    @Binding var currentPage: Int
+
+    @State private var pageSizes: [Int: CGSize] = [:]
+    @State private var focusedPageID: String?
+    @State private var scrollRequestID: String?
+    @State private var prefetchTracker = PrefetchTracker()
+
+    private var previewQuality: Int {
+        userSettingStore.userSetting.feedPreviewQuality
+    }
+
+    private var pageDescriptors: [IllustPageDescriptor] {
+        let settings = userSettingStore.userSetting
+        return IllustPageDescriptor.pages(
+            for: illust,
+            previewQuality: previewQuality,
+            fullscreenQuality: illust.type == "manga" ? settings.mangaQuality : settings.zoomQuality
+        )
     }
 
     private var initialPageID: String? {
@@ -134,19 +144,6 @@ struct IllustPagesWaterfallView: View {
                     }
                     scrollRequestID = nil
                 }
-                #if os(iOS)
-                .onChange(of: currentPage) { _, newPage in
-                    guard showFullscreen,
-                          let pageID = pageDescriptors.first(where: { $0.index == newPage })?.id,
-                          pageID != focusedPageID else {
-                        return
-                    }
-                    focusedPageID = pageID
-                    if sources.source(for: newPage) == nil {
-                        scrollProxy.scrollTo(pageID, anchor: .top)
-                    }
-                }
-                #endif
             }
         }
         .navigationTitle(String(localized: "多页浏览"))
@@ -164,19 +161,6 @@ struct IllustPagesWaterfallView: View {
         .task {
             prefetchPages(startingAt: currentPage)
         }
-        #if os(iOS)
-        .background {
-            FullscreenImageView(
-                pages: makeFullscreenPages,
-                currentPage: $currentPage,
-                isPresented: $showFullscreen,
-                sources: sources
-            )
-            .transaction { transaction in
-                transaction.disablesAnimations = true
-            }
-        }
-        #endif
     }
 
     private func pageCard(
@@ -200,9 +184,6 @@ struct IllustPagesWaterfallView: View {
                     }
                 )
                 .frame(width: columnWidth)
-                #if os(iOS)
-                .viewerSource(sources, index: page.index)
-                #endif
 
                 Text("\(page.index + 1) / \(totalPages)")
                     .font(.caption2.weight(.medium))
@@ -231,11 +212,6 @@ struct IllustPagesWaterfallView: View {
     }
 
     private func aspectRatio(for page: IllustPageDescriptor) -> CGFloat {
-        #if os(iOS)
-        if let ratio = sources.aspectRatio(for: page.index), ratio > 0, ratio.isFinite {
-            return ratio
-        }
-        #endif
         guard let size = pageSizes[page.index], size.width > 0, size.height > 0 else {
             return page.estimatedAspectRatio
         }
@@ -282,9 +258,6 @@ struct IllustPagesWaterfallView: View {
         currentPage = page.index
         focusedPageID = page.id
 
-        #if os(iOS)
-        showFullscreen = true
-        #elseif os(macOS)
         let pages = pageDescriptors
         guard let pagePosition = pages.firstIndex(where: { $0.id == page.id }) else { return }
         ImageViewerWindowManager.shared.showMultiImages(
@@ -295,25 +268,13 @@ struct IllustPagesWaterfallView: View {
             aspectRatios: pages.map { aspectRatio(for: $0) },
             fallbackURLs: pages.map(\.fallbackURLs)
         )
-        #endif
     }
-
-    #if os(iOS)
-    private func makeFullscreenPages() -> [ViewerPage] {
-        pageDescriptors.map { page in
-            ViewerPage(
-                index: page.index,
-                imageURL: page.fullURL,
-                fallbackURLs: page.fallbackURLs,
-                aspectRatio: sources.aspectRatio(for: page.index) ?? aspectRatio(for: page)
-            )
-        }
-    }
-    #endif
 }
 
-#Preview("多页插画瀑布流") {
-    let illust = Illusts(
+#endif
+
+@MainActor private var previewIllust: Illusts {
+    Illusts(
         id: 124,
         title: "多页示例插画",
         type: "illust",
@@ -366,9 +327,26 @@ struct IllustPagesWaterfallView: View {
         isMuted: false,
         illustAIType: 0
     )
+}
 
+#if os(iOS)
+#Preview("多页插画瀑布流") {
+    @Previewable @State var showing = false
+    @Previewable @State var page = 0
+    @Previewable @State var sources = ViewerSources()
+    Button("多页浏览") { showing = true }
+        .background {
+            if showing {
+                IllustPagesPresenter(illust: previewIllust, currentPage: $page, isPresented: $showing, detailSources: sources)
+            }
+        }
+        .environment(UserSettingStore())
+}
+#else
+#Preview("多页插画瀑布流") {
     NavigationStack {
-        IllustPagesWaterfallView(illust: illust, currentPage: .constant(0))
+        IllustPagesWaterfallView(illust: previewIllust, currentPage: .constant(0))
     }
     .environment(UserSettingStore())
 }
+#endif

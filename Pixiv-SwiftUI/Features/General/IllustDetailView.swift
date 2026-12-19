@@ -175,7 +175,7 @@ struct IllustDetailView: View {
                                 currentPage: currentPageBinding,
                                 isCurrent: isCurrent,
                                 containerWidth: containerWidth,
-                                disableAspectRatioAnimation: isFullscreen,
+                                disableAspectRatioAnimation: isFullscreen || showPagesWaterfallBinding.wrappedValue,
                                 ugoiraStore: vm.ugoiraStore,
                                 allowsFullscreenPresentation: allowsFullscreenPresentation,
                                 sources: sources
@@ -223,10 +223,10 @@ struct IllustDetailView: View {
                               sources.source(for: next) == nil else { return }
                         scrollProxy.scrollTo("illust-strip-page-\(next)", anchor: .top)
                     }
-                    .onChange(of: showPagesWaterfallBinding.wrappedValue) { _, presented in
-                        guard !presented, userSettingStore.userSetting.multiPageBrowseMode == 1,
-                              sources.source(for: currentPage) == nil else { return }
-                        scrollProxy.scrollTo("illust-strip-page-\(currentPage)", anchor: .top)
+                    .onChange(of: currentPage) { _, page in
+                        guard showPagesWaterfallBinding.wrappedValue,
+                              userSettingStore.userSetting.multiPageBrowseMode == 1 else { return }
+                        scrollProxy.scrollTo("illust-strip-page-\(page)", anchor: .top)
                     }
                 }
                 #endif
@@ -269,11 +269,16 @@ struct IllustDetailView: View {
                 vm.preloadDetailPages(around: newPage)
             }
             #if os(iOS)
-            .navigationDestination(isPresented: showPagesWaterfallBinding) {
-                IllustPagesWaterfallView(illust: illust, currentPage: currentPageBinding)
+            .background {
+                if showPagesWaterfallBinding.wrappedValue {
+                    IllustPagesPresenter(
+                        illust: illust,
+                        currentPage: currentPageBinding,
+                        isPresented: showPagesWaterfallBinding,
+                        detailSources: sources
+                    )
+                }
             }
-            #endif
-            #if os(iOS)
             .toolbar {
                 if isCurrent {
                     if vm.isMultiPage && !vm.isUgoira && !illust.metaPages.isEmpty {

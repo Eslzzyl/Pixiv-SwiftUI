@@ -14,6 +14,14 @@ final class ViewerTransition: NSObject {
     private weak var entrance: UIViewPropertyAnimator?
     private var initialTransform = CGAffineTransform.identity
     private var initialOpacity: CGFloat = 1
+    private struct TransitionTarget {
+        let transform: CGAffineTransform
+        let imageRect: CGRect
+        let radius: CGFloat
+    }
+    private var clippingMask: UIView?
+    private weak var interactiveSource: UIView?
+    private var interactiveTarget: TransitionTarget?
 
     init(source: @escaping () -> UIView?, imageRect: @escaping () -> CGRect, canDismiss: @escaping () -> Bool) {
         self.source = source
@@ -42,11 +50,47 @@ final class ViewerTransition: NSObject {
         return CGAffineTransform(translationX: deltaX, y: deltaY).scaledBy(x: scaleX, y: scaleY)
     }
 
-    private func targetTransform(in container: UIView) -> CGAffineTransform? {
-        guard !UIAccessibility.isReduceMotionEnabled, let source = source(), let view = viewer?.view else { return nil }
-        let target = source.convert(source.bounds, to: container)
+    private func transitionTarget(in container: UIView, sourceView: UIView? = nil) -> TransitionTarget? {
+        guard !UIAccessibility.isReduceMotionEnabled, let view = viewer?.view,
+              let sourceView = sourceView ?? source() else { return nil }
+        let target = sourceView.convert(sourceView.bounds, to: container)
         guard target.intersects(container.bounds) else { return nil }
-        return Self.transform(image: imageRect(), target: target, center: view.center, bounds: view.bounds)
+        let image = imageRect()
+        guard let transform = Self.transform(image: image, target: target, center: view.center, bounds: view.bounds) else {
+            return nil
+        }
+        let scale = max(abs(target.width / image.width), abs(target.height / image.height))
+        let radius = sourceView.layer.cornerRadius / max(scale, .ulpOfOne)
+        return TransitionTarget(
+            transform: transform,
+            imageRect: image,
+            radius: min(max(0, radius), min(image.width, image.height) / 2)
+        )
+    }
+
+    private func setMask(on view: UIView, frame: CGRect, radius: CGFloat) {
+        let mask = clippingMask ?? UIView()
+        mask.backgroundColor = .white
+        mask.isUserInteractionEnabled = false
+        mask.clipsToBounds = true
+        mask.frame = frame
+        mask.layer.cornerRadius = radius
+        if view.mask !== mask {
+            view.mask = mask
+        }
+        clippingMask = mask
+    }
+
+    private func clearMask(from view: UIView) {
+        guard view.mask === clippingMask else { return }
+        view.mask = nil
+        clippingMask = nil
+    }
+
+    private func updateMask(for view: UIView, target: TransitionTarget, progress: CGFloat) {
+        guard target.radius > 0 else { return }
+        let progress = min(1, max(0, progress))
+        setMask(on: view, frame: target.imageRect, radius: target.radius * progress)
     }
 
     private func animate(entering: Bool = false, velocity: CGVector = .zero, changes: @escaping () -> Void, completion: @escaping () -> Void) {
@@ -99,17 +143,30 @@ extension ViewerTransition: UIViewControllerTransitioningDelegate, UIViewControl
             view.frame = container.bounds
             view.layoutIfNeeded()
         }
-        let target = targetTransform(in: container)
+        let target = transitionTarget(in: container)
         if entering {
-            view.transform = target ?? .identity
+            view.transform = target?.transform ?? .identity
             view.alpha = target == nil ? 0 : 1
+            if let target {
+                updateMask(for: view, target: target, progress: 1)
+            } else {
+                clearMask(from: view)
+            }
+        } else if let target, target.radius > 0 {
+            updateMask(for: view, target: target, progress: 0)
+        } else {
+            clearMask(from: view)
         }
         animate(entering: entering) {
-            view.transform = entering ? .identity : (target ?? .identity)
+            view.transform = entering ? .identity : (target?.transform ?? .identity)
             view.alpha = entering || target != nil ? 1 : 0
+            if let target {
+                self.updateMask(for: view, target: target, progress: entering ? 0 : 1)
+            }
             self.backdrop.alpha = entering ? 1 : 0
         } completion: {
             let completed = !context.transitionWasCancelled
+            self.clearMask(from: view)
             if entering != completed { self.backdrop.removeFromSuperview() }
             context.completeTransition(completed)
         }
@@ -131,12 +188,17 @@ extension ViewerTransition: UIGestureRecognizerDelegate, UIViewControllerInterac
 
     func startInteractiveTransition(_ transitionContext: UIViewControllerContextTransitioning) {
         context = transitionContext
+        interactiveTarget = transitionTarget(in: transitionContext.containerView, sourceView: interactiveSource)
+        if let view = transitionContext.view(forKey: .from), let interactiveTarget, interactiveTarget.radius > 0 {
+            updateMask(for: view, target: interactiveTarget, progress: 0)
+        }
         updatePan()
     }
 
     @objc private func handlePan() {
         if pan.state == .began {
             guard let viewer else { return }
+            interactiveSource = source()
             if let entrance, entrance.isRunning {
                 entrance.stopAnimation(false)
                 entrance.finishAnimation(at: .current)
@@ -155,6 +217,8 @@ extension ViewerTransition: UIGestureRecognizerDelegate, UIViewControllerInterac
         guard let view = context.view(forKey: .from) else {
             isInteractive = false
             self.context = nil
+            interactiveSource = nil
+            interactiveTarget = nil
             context.cancelInteractiveTransition()
             context.completeTransition(false)
             return
@@ -172,6 +236,11 @@ extension ViewerTransition: UIGestureRecognizerDelegate, UIViewControllerInterac
                 view.transform = CGAffineTransform(translationX: x, y: y)
                     .scaledBy(x: initialTransform.a * scale, y: initialTransform.d * scale)
             }
+            if let interactiveTarget {
+                updateMask(for: view, target: interactiveTarget, progress: progress)
+            } else {
+                clearMask(from: view)
+            }
             backdrop.alpha = initialOpacity * (1 - progress)
             context.updateInteractiveTransition(progress)
             return
@@ -183,8 +252,8 @@ extension ViewerTransition: UIGestureRecognizerDelegate, UIViewControllerInterac
         let outward = delta.y < 0 ? -velocity.y : velocity.y
         let projected = abs(delta.y) + outward * 0.16
         let finish = pan.state == .ended && outward > -350 && projected > height * 0.16
-        let target = finish ? targetTransform(in: container) : .identity
-        let end = target ?? view.transform
+        let target = finish ? interactiveTarget ?? transitionTarget(in: container) : nil
+        let end = target?.transform ?? (finish ? view.transform : .identity)
         let initialVelocity = CGVector(
             dx: normalized(velocity.x, over: end.tx - view.transform.tx),
             dy: normalized(velocity.y, over: end.ty - view.transform.ty)
@@ -192,10 +261,16 @@ extension ViewerTransition: UIGestureRecognizerDelegate, UIViewControllerInterac
         if finish { context.finishInteractiveTransition() } else { context.cancelInteractiveTransition() }
         animate(velocity: initialVelocity) {
             view.transform = end
-            view.alpha = target == nil ? 0 : 1
+            view.alpha = finish && target == nil ? 0 : 1
+            if let maskTarget = target ?? self.interactiveTarget {
+                self.updateMask(for: view, target: maskTarget, progress: finish ? 1 : 0)
+            }
             self.backdrop.alpha = finish ? 0 : 1
         } completion: {
+            self.clearMask(from: view)
             if finish { self.backdrop.removeFromSuperview() }
+            self.interactiveSource = nil
+            self.interactiveTarget = nil
             context.completeTransition(finish)
         }
     }
