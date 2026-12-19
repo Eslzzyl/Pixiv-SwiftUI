@@ -101,13 +101,11 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
 
             switch gestureRecognizer.state {
             case .began:
-                cancelScrollViewPanGestures(in: view)
                 onChanged(translation)
             case .changed:
                 onChanged(translation)
             case .ended:
-                let velocity = gestureRecognizer.velocity(in: view).x
-                onEnded(translation, velocity)
+                onEnded(translation, gestureRecognizer.velocity(in: view).x)
             case .cancelled, .failed:
                 onCancelled()
             default:
@@ -120,76 +118,68 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
                   let view = gestureRecognizer.view
             else { return false }
 
-            let velocity = panGestureRecognizer.velocity(in: view)
-            // 1. Must be primarily horizontal
-            guard abs(velocity.x) > abs(velocity.y) * 1.2 else {
-                return false
-            }
-
             let location = panGestureRecognizer.location(in: view)
-            let isInsideImage = isLocationInsideImage(location, in: view)
+            guard !isSystemBackEdge(location, in: view) else { return false }
 
-            if isInsideImage {
-                if isMultiPage {
-                    let isSwipingRight = velocity.x > 0
-                    let isSwipingLeft = velocity.x < 0
+            let velocity = panGestureRecognizer.velocity(in: view)
+            guard abs(velocity.x) > abs(velocity.y) * 1.25 else { return false }
 
-                    if isFirstPage && isSwipingRight {
-                        // 首页向右滑动：切换到上一幅插画
-                        return true
-                    } else if isLastPage && isSwipingLeft {
-                        // 最后一页向左滑动：切换到下一幅插画
-                        return true
-                    } else {
-                        // 其他情况换页：交由 TabView 处理
-                        return false
-                    }
-                } else {
-                    // 单页插画：图片区域滑动支持切换插画
-                    return true
-                }
-            }
-
-            // 图片外部区域（信息/标签/评论等）：左右滑动均支持切换插画
-            return true
+            guard isLocationInsideImage(location, in: view), isMultiPage else { return true }
+            return isFirstPage && velocity.x > 0 || isLastPage && velocity.x < 0
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             guard let view = gestureRecognizer.view else { return false }
-
-            if isInsideHorizontalScrollView(touch) {
-                return false
-            }
-
             let location = touch.location(in: view)
-            let edgeThreshold = min(max(24, view.bounds.width * 0.08), 44)
-            return location.x >= edgeThreshold
+
+            guard !isSystemBackEdge(location, in: view) else { return false }
+            if isLocationInsideImage(location, in: view) {
+                return true
+            }
+            return horizontalScrollView(for: touch) == nil
         }
 
-        private func isInsideHorizontalScrollView(_ touch: UITouch) -> Bool {
-            var currentView = touch.view
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            guard let scroll = otherGestureRecognizer.view as? UIScrollView,
+                  otherGestureRecognizer === scroll.panGestureRecognizer else { return false }
+            if hasVerticalContent(scroll) && !hasHorizontalContent(scroll) { return true }
+            guard isMultiPage, let view = gestureRecognizer.view else { return false }
+            return isLocationInsideImage(gestureRecognizer.location(in: view), in: view)
+        }
 
+        private func horizontalScrollView(for touch: UITouch) -> UIScrollView? {
+            var currentView: UIView? = touch.view
             while let view = currentView {
-                if let scrollView = view as? UIScrollView {
-                    let canScrollHorizontally = scrollView.alwaysBounceHorizontal
-                        || scrollView.contentSize.width > scrollView.bounds.width + 1
-                    let canScrollVertically = scrollView.alwaysBounceVertical
-                        || scrollView.contentSize.height > scrollView.bounds.height + 1
-
-                    if canScrollHorizontally && !canScrollVertically {
-                        return true
-                    }
+                if let scrollView = view as? UIScrollView,
+                   hasHorizontalContent(scrollView) {
+                    return scrollView
                 }
-
                 currentView = view.superview
             }
+            return nil
+        }
 
-            return false
+        private func hasHorizontalContent(_ scrollView: UIScrollView) -> Bool {
+            scrollView.alwaysBounceHorizontal
+                || scrollView.contentSize.width > scrollView.bounds.width + 1
+        }
+
+        private func hasVerticalContent(_ scrollView: UIScrollView) -> Bool {
+            scrollView.alwaysBounceVertical
+                || scrollView.contentSize.height > scrollView.bounds.height + 1
+        }
+
+        private func isSystemBackEdge(_ location: CGPoint, in view: UIView) -> Bool {
+            guard view.window != nil else { return false }
+            let edgeThreshold = min(max(28, view.bounds.width * 0.06), 44)
+            return location.x <= edgeThreshold
         }
 
         private func isLocationInsideImage(_ location: CGPoint, in view: UIView) -> Bool {
             guard let window = view.window else { return false }
-
             let windowLocation = view.convert(location, to: window)
             if excludedFrame != .zero {
                 return excludedFrame.contains(windowLocation)
@@ -199,39 +189,6 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
             let estimatedHeight = view.bounds.width / max(fallbackAspectRatio, 0.1)
             let estimatedRect = CGRect(x: 0, y: safeTop, width: view.bounds.width, height: estimatedHeight)
             return estimatedRect.contains(windowLocation)
-        }
-
-        func gestureRecognizer(
-            _ gestureRecognizer: UIGestureRecognizer,
-            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-        ) -> Bool {
-            otherGestureRecognizer.view is UIScrollView
-        }
-
-        func gestureRecognizer(
-            _ gestureRecognizer: UIGestureRecognizer,
-            shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
-        ) -> Bool {
-            guard let scrollView = otherGestureRecognizer.view as? UIScrollView,
-                  otherGestureRecognizer is UIPanGestureRecognizer else {
-                return false
-            }
-
-            let canScrollHorizontally = scrollView.alwaysBounceHorizontal
-                || scrollView.contentSize.width > scrollView.bounds.width + 1
-            let canScrollVertically = scrollView.alwaysBounceVertical
-                || scrollView.contentSize.height > scrollView.bounds.height + 1
-            return canScrollHorizontally && !canScrollVertically
-        }
-
-        private func cancelScrollViewPanGestures(in root: UIView) {
-            for subview in root.subviews {
-                if let scrollView = subview as? UIScrollView {
-                    scrollView.panGestureRecognizer.isEnabled = false
-                    scrollView.panGestureRecognizer.isEnabled = true
-                }
-                cancelScrollViewPanGestures(in: subview)
-            }
         }
     }
 
@@ -249,6 +206,7 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
             panGestureRecognizer.addTarget(coordinator, action: #selector(Coordinator.handlePan(_:)))
             panGestureRecognizer.delegate = coordinator
             panGestureRecognizer.cancelsTouchesInView = false
+            panGestureRecognizer.maximumNumberOfTouches = 1
             coordinator.captureViewReference = self
         }
 
@@ -270,7 +228,6 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
                 coordinatedViewController = targetVC
                 targetVC.view.addGestureRecognizer(panGestureRecognizer)
             }
-
         }
 
         override func willMove(toWindow newWindow: UIWindow?) {

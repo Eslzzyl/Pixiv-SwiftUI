@@ -13,10 +13,14 @@ struct UgoiraView: View {
     let aspectRatio: CGFloat
     let expiration: CacheExpiration
     let thumbnailURL: String?
+    let onSizeChange: ((CGSize) -> Void)?
     @Binding var isPlaying: Bool
 
     @Environment(\.displayScale) private var displayScale
     @State private var preparedFrames: [KFCrossPlatformImage] = []
+    #if os(iOS)
+    @Environment(\.viewerImageSink) private var viewerImageSink
+    #endif
 
     init(
         frameURLs: [URL],
@@ -25,26 +29,39 @@ struct UgoiraView: View {
         expiration: CacheExpiration = .hours(1),
         thumbnailURL: String? = nil,
         shouldAutoPlay: Bool = true,
-        isPlaying: Binding<Bool> = .constant(true)
+        isPlaying: Binding<Bool> = .constant(true),
+        onSizeChange: ((CGSize) -> Void)? = nil
     ) {
         self.frameURLs = frameURLs
         self.frameDelays = frameDelays
         self.aspectRatio = aspectRatio
         self.expiration = expiration
         self.thumbnailURL = thumbnailURL
+        self.onSizeChange = onSizeChange
         self._isPlaying = isPlaying
+    }
+
+    @ViewBuilder
+    private var thumbnail: some View {
+        if let thumbnailURL {
+            CachedAsyncImage(urlString: thumbnailURL, aspectRatio: aspectRatio, contentMode: .fit)
+        }
     }
 
     var body: some View {
         GeometryReader { geometry in
             let targetSize = geometry.size
             ZStack {
-                if let thumbnailURL, preparedFrames.isEmpty {
-                    CachedAsyncImage(
-                        urlString: thumbnailURL,
-                        aspectRatio: aspectRatio,
-                        contentMode: .fit
-                    )
+                if preparedFrames.isEmpty {
+                    #if os(iOS)
+                    if let sink = viewerImageSink, sink.isFullscreen, let image = sink.sources.image(for: sink.index) {
+                        Image(uiImage: image).resizable().scaledToFit()
+                    } else {
+                        thumbnail
+                    }
+                    #else
+                    thumbnail
+                    #endif
                 }
 
                 if !preparedFrames.isEmpty {
@@ -72,6 +89,9 @@ struct UgoiraView: View {
                     expiration: expiration
                 ), !frames.isEmpty {
                     preparedFrames = frames
+                    if let image = frames.first {
+                        onSizeChange?(image.size)
+                    }
                 }
             }
         }

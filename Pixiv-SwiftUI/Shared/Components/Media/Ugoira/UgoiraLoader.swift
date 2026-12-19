@@ -48,7 +48,7 @@ struct UgoiraLoader: View {
                 content
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ViewerImageButtonStyle())
 
             statusOverlay
         }

@@ -51,8 +51,12 @@ actor PixivImageRequestPriorityState {
         self.priority = priority
     }
 
-    func promote(to priority: Float) {
-        self.priority = max(self.priority, priority)
+    func promote(to priority: Float) async {
+        guard priority > self.priority else { return }
+        self.priority = priority
+        if priority >= ImageRequestPriority.visible {
+            await PixivVisibleImageActivity.shared.resumeImage(self)
+        }
     }
 
     func currentPriority() -> Float {
@@ -122,6 +126,12 @@ private actor PixivImageRequestCoordinator {
 
     private var entries: [String: Entry] = [:]
 
+    func promote(key: String, to priority: Float) async {
+        guard let entry = entries[key], priority > entry.priority else { return }
+        entries[key]?.priority = priority
+        await entry.priorityState.promote(to: priority)
+    }
+
     func data(
         for key: String,
         imageKey: String,
@@ -144,14 +154,14 @@ private actor PixivImageRequestCoordinator {
             if let onProgress {
                 existing.progressCallbacks[waiterID] = onProgress
             }
-            if priority > existing.priority {
-                existing.priority = priority
+            existing.priority = max(priority, existing.priority)
+            entries[key] = existing
+            if priority > existingPriority {
                 await existing.priorityState.promote(to: priority)
                 AppLog.network.info(
                     "image request promoted imageKey=\(imageKey, privacy: .public) from=\(PixivImageRequestLogContext.role(for: existingPriority), privacy: .public) to=\(PixivImageRequestLogContext.role(for: priority), privacy: .public)"
                 )
             }
-            entries[key] = existing
             if let latestProgress = existing.latestProgress {
                 onProgress?(latestProgress.received, latestProgress.total)
             }
@@ -227,8 +237,9 @@ private actor PixivImageRequestCoordinator {
     ) {
         guard var entry = entries[key], entry.id == entryID else { return }
         let currentProgress: (received: Int64, total: Int64?)
-        if let previousProgress = entry.latestProgress, previousProgress.total == total {
-            currentProgress = (max(previousProgress.received, received), total)
+        if let previousProgress = entry.latestProgress, let previousTotal = previousProgress.total, previousTotal > 0,
+           total == previousTotal || (total ?? 0) <= 0 {
+            currentProgress = (max(previousProgress.received, received), previousTotal)
         } else {
             currentProgress = (received, total)
         }
@@ -365,6 +376,10 @@ final class DirectImageDataProvider: ImageDataProvider {
         url
     }
 
+    static func promote(url: URL, to priority: Float) async {
+        await PixivImageRequestCoordinator.shared.promote(key: url.absoluteString, to: priority)
+    }
+
     func data() async throws -> Data {
         let url = self.url
         let cacheKey = self.cacheKey
@@ -440,12 +455,12 @@ final class DirectImageDataProvider: ImageDataProvider {
         let data: Data
         var activeAfter: Int?
         var networkStartedAt = queuedAt
-        let tracksVisibleActivity = requestRole == "visible"
-        if tracksVisibleActivity {
-            await PixivVisibleImageActivity.shared.begin()
-        } else if requestRole == "background" || requestRole == "prefetch" {
-            await PixivVisibleImageActivity.shared.waitUntilIdle()
+        if requestRole == "background" || requestRole == "prefetch" {
+            await PixivVisibleImageActivity.shared.waitUntilIdle(unlessVisible: priorityState)
         }
+        let activePriority = await priorityState.currentPriority()
+        let tracksVisibleActivity = activePriority >= ImageRequestPriority.visible
+        if tracksVisibleActivity { await PixivVisibleImageActivity.shared.begin() }
 
         if usesSegmentedDownload {
             do {
@@ -471,11 +486,13 @@ final class DirectImageDataProvider: ImageDataProvider {
                 throw error
             }
         } else {
-            guard let activeCount = await PixivImageRequestLimiter.shared.acquireWithCount(priority: priority) else {
+            guard let activeCount = await PixivImageRequestLimiter.shared.acquireWithCount(priority: activePriority) else {
+                if tracksVisibleActivity { await PixivVisibleImageActivity.shared.end() }
                 throw CancellationError()
             }
             guard !Task.isCancelled else {
                 await PixivImageRequestLimiter.shared.release()
+                if tracksVisibleActivity { await PixivVisibleImageActivity.shared.end() }
                 throw CancellationError()
             }
             networkStartedAt = DispatchTime.now().uptimeNanoseconds

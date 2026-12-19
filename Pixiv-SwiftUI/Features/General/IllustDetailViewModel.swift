@@ -89,54 +89,6 @@ final class IllustDetailViewModel {
         illust.user.id.stringValue == accountStore.currentUserId
     }
 
-    var zoomImageURLs: [String] {
-        let quality = isManga ? userSettingStore.userSetting.mangaQuality : userSettingStore.userSetting.zoomQuality
-        if !illust.metaPages.isEmpty {
-            return illust.metaPages.indices.compactMap { index in
-                ImageURLHelper.getPageImageURL(from: illust, page: index, quality: quality)
-            }
-        }
-        return [ImageURLHelper.getImageURL(from: illust, quality: quality)]
-    }
-
-    var zoomImageAspectRatios: [CGFloat] {
-        if !illust.metaPages.isEmpty {
-            return Array(repeating: illust.safeAspectRatio, count: illust.metaPages.count)
-        }
-        return [illust.safeAspectRatio]
-    }
-
-    var detailImageURLs: [String] {
-        let quality = isManga ? userSettingStore.userSetting.mangaQuality : userSettingStore.userSetting.pictureQuality
-        if !illust.metaPages.isEmpty {
-            return illust.metaPages.indices.compactMap { index in
-                ImageURLHelper.getPageImageURL(from: illust, page: index, quality: quality)
-            }
-        }
-        return [ImageURLHelper.getImageURL(from: illust, quality: quality)]
-    }
-
-    var detailImageURLChains: [[String]] {
-        let quality = isManga ? userSettingStore.userSetting.mangaQuality : userSettingStore.userSetting.pictureQuality
-        if !illust.metaPages.isEmpty {
-            return illust.metaPages.indices.map { index in
-                var chain: [String] = []
-                if let url = ImageURLHelper.getPageImageURL(from: illust, page: index, quality: quality), !url.isEmpty {
-                    chain.append(url)
-                }
-                chain.append(contentsOf: ImageQualityHelper.getLowerQualityPageURLs(from: illust, targetQuality: quality, page: index))
-                return chain
-            }
-        }
-        var chain: [String] = []
-        let url = ImageURLHelper.getImageURL(from: illust, quality: quality)
-        if !url.isEmpty {
-            chain.append(url)
-        }
-        chain.append(contentsOf: ImageQualityHelper.getLowerQualityURLs(from: illust, targetQuality: quality, isManga: isManga))
-        return [chain]
-    }
-
     // MARK: - Detail Fetching
 
     func fetchDetailIfNeeded() {

@@ -26,7 +26,7 @@ struct IllustPagesWaterfallView: View {
 
     #if os(iOS)
     @State private var showFullscreen = false
-    @State private var fullscreenPage = 0
+    @State private var sources = ViewerSources()
     #endif
 
     private var previewQuality: Int {
@@ -134,6 +134,19 @@ struct IllustPagesWaterfallView: View {
                     }
                     scrollRequestID = nil
                 }
+                #if os(iOS)
+                .onChange(of: currentPage) { _, newPage in
+                    guard showFullscreen,
+                          let pageID = pageDescriptors.first(where: { $0.index == newPage })?.id,
+                          pageID != focusedPageID else {
+                        return
+                    }
+                    focusedPageID = pageID
+                    if sources.source(for: newPage) == nil {
+                        scrollProxy.scrollTo(pageID, anchor: .top)
+                    }
+                }
+                #endif
             }
         }
         .navigationTitle(String(localized: "多页浏览"))
@@ -152,22 +165,16 @@ struct IllustPagesWaterfallView: View {
             prefetchPages(startingAt: currentPage)
         }
         #if os(iOS)
-        .fullScreenCover(isPresented: $showFullscreen) {
-            fullscreenView
-                .presentationBackground(.clear)
-        }
-        .transaction { transaction in
-            transaction.disablesAnimations = true
-        }
-        .onChange(of: showFullscreen) { _, isPresented in
-            guard !isPresented,
-                  pageDescriptors.indices.contains(fullscreenPage) else {
-                return
+        .background {
+            FullscreenImageView(
+                pages: makeFullscreenPages,
+                currentPage: $currentPage,
+                isPresented: $showFullscreen,
+                sources: sources
+            )
+            .transaction { transaction in
+                transaction.disablesAnimations = true
             }
-            let page = pageDescriptors[fullscreenPage]
-            currentPage = page.index
-            focusedPageID = page.id
-            scrollRequestID = focusedPageID
         }
         #endif
     }
@@ -193,6 +200,9 @@ struct IllustPagesWaterfallView: View {
                     }
                 )
                 .frame(width: columnWidth)
+                #if os(iOS)
+                .viewerSource(sources, index: page.index)
+                #endif
 
                 Text("\(page.index + 1) / \(totalPages)")
                     .font(.caption2.weight(.medium))
@@ -221,6 +231,11 @@ struct IllustPagesWaterfallView: View {
     }
 
     private func aspectRatio(for page: IllustPageDescriptor) -> CGFloat {
+        #if os(iOS)
+        if let ratio = sources.aspectRatio(for: page.index), ratio > 0, ratio.isFinite {
+            return ratio
+        }
+        #endif
         guard let size = pageSizes[page.index], size.width > 0, size.height > 0 else {
             return page.estimatedAspectRatio
         }
@@ -264,15 +279,14 @@ struct IllustPagesWaterfallView: View {
     }
 
     private func openPage(_ page: IllustPageDescriptor) {
-        guard let pagePosition = pageDescriptors.firstIndex(where: { $0.id == page.id }) else { return }
         currentPage = page.index
         focusedPageID = page.id
 
         #if os(iOS)
-        fullscreenPage = pagePosition
         showFullscreen = true
         #elseif os(macOS)
         let pages = pageDescriptors
+        guard let pagePosition = pages.firstIndex(where: { $0.id == page.id }) else { return }
         ImageViewerWindowManager.shared.showMultiImages(
             illust: illust,
             urls: pages.map(\.fullURL),
@@ -285,17 +299,15 @@ struct IllustPagesWaterfallView: View {
     }
 
     #if os(iOS)
-    private var fullscreenView: some View {
-        let pages = pageDescriptors
-
-        return FullscreenImageView(
-            imageURLs: pages.map(\.fullURL),
-            fallbackImageURLs: [],
-            aspectRatios: pages.map { aspectRatio(for: $0) },
-            initialPage: $fullscreenPage,
-            isPresented: $showFullscreen,
-            fallbackImageURLChains: pages.map(\.fallbackURLs)
-        )
+    private func makeFullscreenPages() -> [ViewerPage] {
+        pageDescriptors.map { page in
+            ViewerPage(
+                index: page.index,
+                imageURL: page.fullURL,
+                fallbackURLs: page.fallbackURLs,
+                aspectRatio: sources.aspectRatio(for: page.index) ?? aspectRatio(for: page)
+            )
+        }
     }
     #endif
 }

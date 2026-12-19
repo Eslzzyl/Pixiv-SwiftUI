@@ -32,6 +32,7 @@ struct UgoiraPlatformPlayer: View {
 #if os(iOS)
 private struct UgoiraUIKitPlayer: UIViewRepresentable {
     let frames: [UIImage]
+    @Environment(\.viewerImageSink) private var viewerImageSink
     let frameDelays: [TimeInterval]
     let isPlaying: Bool
 
@@ -43,14 +44,14 @@ private struct UgoiraUIKitPlayer: UIViewRepresentable {
         let imageView = UIImageView()
         imageView.contentMode = .scaleAspectFit
         imageView.clipsToBounds = true
-        context.coordinator.imageView = imageView
-        context.coordinator.update(frames: frames, delays: frameDelays, isPlaying: isPlaying)
         return imageView
     }
 
     func updateUIView(_ imageView: UIImageView, context: Context) {
+        let active = viewerImageSink.map { ($0.sources.coveredIndex == $0.index) == $0.isFullscreen } ?? true
         context.coordinator.imageView = imageView
-        context.coordinator.update(frames: frames, delays: frameDelays, isPlaying: isPlaying)
+        context.coordinator.sink = viewerImageSink
+        context.coordinator.update(frames: frames, delays: frameDelays, isPlaying: isPlaying && active)
     }
 
     static func dismantleUIView(_ imageView: UIImageView, coordinator: Coordinator) {
@@ -60,6 +61,7 @@ private struct UgoiraUIKitPlayer: UIViewRepresentable {
 
     final class Coordinator: NSObject {
         weak var imageView: UIImageView?
+        var sink: ViewerImageSink?
         private var frames: [UIImage] = []
         private var delays: [TimeInterval] = []
         private var currentFrameIndex = 0
@@ -69,22 +71,20 @@ private struct UgoiraUIKitPlayer: UIViewRepresentable {
         private var displayLinkTarget: DisplayLinkTarget?
 
         func update(frames: [UIImage], delays: [TimeInterval], isPlaying: Bool) {
-            let countChanged = self.frames.count != frames.count
             self.frames = frames
             self.delays = delays
-
-            if countChanged {
-                if currentFrameIndex >= frames.count {
-                    currentFrameIndex = 0
-                }
-                if imageView?.image == nil, !frames.isEmpty {
-                    imageView?.image = frames[currentFrameIndex]
-                }
-            } else if imageView?.image == nil, !frames.isEmpty {
-                imageView?.image = frames[currentFrameIndex]
-            }
-
+            currentFrameIndex = sink?.sources.playbackIndex ?? currentFrameIndex
+            if !frames.indices.contains(currentFrameIndex) { currentFrameIndex = 0 }
+            if !frames.isEmpty { displayFrame() }
             setPlaying(isPlaying)
+        }
+
+        private func displayFrame() {
+            let image = frames[currentFrameIndex]
+            imageView?.image = image
+            if let sink {
+                sink.sources.recordFrame(image, at: currentFrameIndex, for: sink.index)
+            }
         }
 
         func setPlaying(_ isPlaying: Bool) {
@@ -140,16 +140,13 @@ private struct UgoiraUIKitPlayer: UIViewRepresentable {
             accumulatedTime += delta
 
             var updated = false
-            let duration = frameDuration(at: currentFrameIndex)
-            while accumulatedTime >= duration {
-                accumulatedTime -= duration
+            while accumulatedTime >= frameDuration(at: currentFrameIndex) {
+                accumulatedTime -= frameDuration(at: currentFrameIndex)
                 currentFrameIndex = (currentFrameIndex + 1) % frames.count
                 updated = true
             }
 
-            if updated, frames.indices.contains(currentFrameIndex) {
-                imageView?.image = frames[currentFrameIndex]
-            }
+            if updated { displayFrame() }
         }
 
         private func frameDuration(at index: Int) -> TimeInterval {

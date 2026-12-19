@@ -25,10 +25,13 @@ struct ProgressiveCachedAsyncImage: View {
     @State private var loadedImage: KFCrossPlatformImage?
     @State private var loadedImageURL: String?
     @State private var targetProgress: Double?
-    @State private var isTargetLoading = false
+    @State private var targetRequestID: UUID?
     @State private var hasCachedTarget = false
     @Environment(\.displayScale) private var displayScale
     @Environment(UserSettingStore.self) private var userSettingStore: UserSettingStore?
+    #if os(iOS)
+    @Environment(\.viewerImageSink) private var viewerImageSink
+    #endif
 
     private var isFallbackEnabled: Bool {
         if let allowFallback {
@@ -56,6 +59,7 @@ struct ProgressiveCachedAsyncImage: View {
         priority: Float = ImageRequestPriority.visible,
         showsProgressRing: Bool = true,
         allowFallback: Bool? = nil,
+        seedImage: KFCrossPlatformImage? = nil,
         onSizeChange: ((CGSize) -> Void)? = nil
     ) {
         self.targetURL = targetURL
@@ -69,6 +73,7 @@ struct ProgressiveCachedAsyncImage: View {
         self.allowFallback = allowFallback
         self.onSizeChange = onSizeChange
         _displayedURL = State(initialValue: nil)
+        _loadedImage = State(initialValue: seedImage)
     }
 
     var body: some View {
@@ -87,21 +92,26 @@ struct ProgressiveCachedAsyncImage: View {
                 placeholderView
             }
 
-            if showsProgressRing && isTargetLoading && loadedImageURL != targetURL {
+            if showsProgressRing && targetRequestID != nil && loadedImageURL != targetURL {
                 ImageLoadProgressRing(progress: targetProgress)
                     .padding(8)
             }
         }
         .aspectRatio(aspectRatio, contentMode: contentMode)
         .clipped()
+        .onChange(of: priority) { previous, current in
+            guard current > previous, targetRequestID != nil, let url = URL(string: targetURL) else { return }
+            Task { await DirectImageDataProvider.promote(url: url, to: current) }
+        }
         .task(id: TaskIdentifier(targetURL: targetURL, isFallbackEnabled: isFallbackEnabled)) {
             targetProgress = nil
-            isTargetLoading = false
+            targetRequestID = nil
             hasCachedTarget = false
             let cachedURL = await ImageCacheLookup.shared.firstCachedURL(
                 targetURL: targetURL,
                 fallbackURLs: effectiveFallbackURLs
             )
+            guard !Task.isCancelled else { return }
             hasCachedTarget = cachedURL == targetURL
 
             let isSameImage: Bool
@@ -110,11 +120,12 @@ struct ProgressiveCachedAsyncImage: View {
             } else {
                 isSameImage = false
             }
+            let hasSeedImage = loadedImage != nil && loadedImageURL == nil
             if !isSameImage {
                 if displayedURL != cachedURL {
                     displayedURL = cachedURL
                 }
-                if cachedURL == nil {
+                if cachedURL == nil && !hasSeedImage {
                     loadedImage = nil
                     loadedImageURL = nil
                 }
@@ -127,16 +138,16 @@ struct ProgressiveCachedAsyncImage: View {
         }
     }
     private func loadImage(urlString: String) async -> KFCrossPlatformImage? {
-        guard let url = URL(string: urlString), !urlString.isEmpty else { return nil }
+        guard !Task.isCancelled, let url = URL(string: urlString), !urlString.isEmpty else { return nil }
 
-        let reportsTargetProgress = urlString == targetURL && !hasCachedTarget
-        if reportsTargetProgress {
-            isTargetLoading = true
+        let requestID = urlString == targetURL && !hasCachedTarget ? UUID() : nil
+        if let requestID {
+            targetRequestID = requestID
             targetProgress = nil
         }
         defer {
-            if reportsTargetProgress {
-                isTargetLoading = false
+            if let requestID, targetRequestID == requestID {
+                targetRequestID = nil
                 targetProgress = nil
             }
         }
@@ -155,8 +166,9 @@ struct ProgressiveCachedAsyncImage: View {
             )
             let options = imageLoadingOptions
             let onProgress: (@MainActor @Sendable (Double?) -> Void)?
-            if reportsTargetProgress {
+            if let requestID {
                 onProgress = { @MainActor progress in
+                    guard targetRequestID == requestID else { return }
                     targetProgress = progress
                 }
             } else {
@@ -269,6 +281,9 @@ struct ProgressiveCachedAsyncImage: View {
         if shouldApplyImage {
             loadedImage = image
             loadedImageURL = url
+            #if os(iOS)
+            viewerImageSink?(image)
+            #endif
         }
         if shouldReportSize {
             onSizeChange?(CGSize(width: image.size.width, height: image.size.height))

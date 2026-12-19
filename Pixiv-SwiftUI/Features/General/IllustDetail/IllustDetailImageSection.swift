@@ -20,6 +20,9 @@ struct IllustDetailImageSection: View {
     var onImageFrameChange: ((CGRect) -> Void)?
     var ugoiraStore: UgoiraStore?
     var allowsFullscreenPresentation = true
+    #if os(iOS)
+    let sources: ViewerSources
+    #endif
     @State private var pageSizes: [Int: CGSize] = [:]
     @State private var currentAspectRatioValue: CGFloat = 0
     @State private var showTranslation = false
@@ -51,8 +54,8 @@ struct IllustDetailImageSection: View {
 
     private var imageURLs: [String] {
         if !illust.metaPages.isEmpty {
-            return illust.metaPages.indices.compactMap { index in
-                ImageURLHelper.getPageImageURL(from: illust, page: index, quality: displayQuality)
+            return illust.metaPages.indices.map { index in
+                ImageURLHelper.getPageImageURL(from: illust, page: index, quality: displayQuality) ?? ""
             }
         }
         return [ImageURLHelper.getImageURL(from: illust, quality: displayQuality)]
@@ -115,6 +118,7 @@ struct IllustDetailImageSection: View {
                         allowsFullscreenPresentation: allowsFullscreenPresentation
                     )
                         #if os(iOS)
+                        .viewerSource(sources, index: 0)
                         .reportImageFrame(when: isCurrent)
                         #endif
                 } else {
@@ -126,13 +130,10 @@ struct IllustDetailImageSection: View {
                         standardImageSection
                         #endif
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ViewerImageButtonStyle())
                     .accessibilityLabel(String(localized: "查看大图"))
                 }
             }
-            #if os(iOS)
-            .opacity(isFullscreen ? 0 : 1)
-            #endif
         }
         .frame(maxWidth: containerWidth ?? .infinity)
         .clipped()
@@ -158,6 +159,9 @@ struct IllustDetailImageSection: View {
             idealWidth: containerWidth,
             expiration: DefaultCacheExpiration.illustDetail
         )
+        #if os(iOS)
+        .viewerSource(sources, index: 0)
+        #endif
     }
 
     private var multiPageImageSection: some View {
@@ -256,16 +260,16 @@ struct IllustDetailImageSection: View {
                         handleSizeChange(size: size, for: page)
                     }
                 )
-                .frame(width: containerWidth, height: pageHeight)
                 #if os(iOS)
+                .viewerSource(sources, index: page)
                 .reportImageFrame(when: isCurrent && page == currentPage)
-                .opacity(isFullscreen && page == currentPage ? 0 : 1)
                 #endif
+                .frame(width: containerWidth, height: pageHeight)
 
                 stripPageIndicator(page: page, total: imageURLs.count)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ViewerImageButtonStyle())
         .accessibilityLabel(
             String.localizedStringWithFormat(
                 String(localized: "第 %lld 页，共 %lld 页"),
@@ -274,11 +278,6 @@ struct IllustDetailImageSection: View {
             )
         )
         .accessibilityHint(String(localized: "查看大图"))
-        .onAppear {
-            if abs(currentPage - page) > 0 {
-                currentPage = page
-            }
-        }
     }
 
     private func stripPageIndicator(page: Int, total: Int) -> some View {
@@ -310,10 +309,10 @@ struct IllustDetailImageSection: View {
             )
             .frame(height: containerHeight)
             #if os(iOS)
-            .opacity(isFullscreen && page == currentPage ? 0 : 1)
+            .viewerSource(sources, index: page)
             #endif
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ViewerImageButtonStyle())
         .accessibilityLabel(String(localized: "查看大图"))
     }
 
@@ -433,9 +432,9 @@ struct IllustDetailImageSection: View {
 
     private func translateCurrentImage() {
         let url: String
-        if imageURLs.indices.contains(currentPage) {
+        if imageURLs.indices.contains(currentPage), !imageURLs[currentPage].isEmpty {
             url = imageURLs[currentPage]
-        } else if let first = imageURLs.first {
+        } else if let first = imageURLs.first(where: { !$0.isEmpty }) {
             url = first
         } else {
             return
@@ -448,9 +447,9 @@ struct IllustDetailImageSection: View {
 
     private func explainCurrentImage() {
         let url: String
-        if imageURLs.indices.contains(currentPage) {
+        if imageURLs.indices.contains(currentPage), !imageURLs[currentPage].isEmpty {
             url = imageURLs[currentPage]
-        } else if let first = imageURLs.first {
+        } else if let first = imageURLs.first(where: { !$0.isEmpty }) {
             url = first
         } else {
             return

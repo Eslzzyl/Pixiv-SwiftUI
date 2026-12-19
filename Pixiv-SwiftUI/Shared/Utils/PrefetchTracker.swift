@@ -91,6 +91,9 @@ final class ImageRequestCoordinator {
 
     private func reportProgress(key: String, requestID: UUID, progress: Double?) {
         guard var entry = entries[key], entry.id == requestID else { return }
+        if let previous = entry.latestProgress {
+            guard let progress, progress > previous else { return }
+        }
         entry.latestProgress = progress
         entry.hasReportedProgress = true
         let shouldLog = !entry.hasLoggedProgress
@@ -173,6 +176,7 @@ actor PixivVisibleImageActivity {
 
     private var activeCount = 0
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
+    private var queuedImages: [ObjectIdentifier: CheckedContinuation<Void, Never>] = [:]
 
     func begin() {
         activeCount += 1
@@ -184,6 +188,23 @@ actor PixivVisibleImageActivity {
         let waiters = idleWaiters
         idleWaiters.removeAll()
         waiters.forEach { $0.resume() }
+        let images = queuedImages.values
+        queuedImages.removeAll()
+        images.forEach { $0.resume() }
+    }
+
+    func waitUntilIdle(unlessVisible state: PixivImageRequestPriorityState) async {
+        guard activeCount > 0 else { return }
+        await withCheckedContinuation { continuation in
+            queuedImages[ObjectIdentifier(state)] = continuation
+            Task {
+                if await state.currentPriority() >= ImageRequestPriority.visible { resumeImage(state) }
+            }
+        }
+    }
+
+    func resumeImage(_ state: PixivImageRequestPriorityState) {
+        queuedImages.removeValue(forKey: ObjectIdentifier(state))?.resume()
     }
 
     func waitUntilIdle() async {

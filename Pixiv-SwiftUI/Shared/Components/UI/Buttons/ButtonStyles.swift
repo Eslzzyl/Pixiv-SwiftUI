@@ -47,6 +47,16 @@ extension View {
     }
 }
 
+#if os(iOS)
+struct ViewerImageButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+    }
+}
+#else
+typealias ViewerImageButtonStyle = PlainButtonStyle
+#endif
+
 struct GlassButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     var color: Color?

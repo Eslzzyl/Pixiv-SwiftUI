@@ -23,6 +23,7 @@ struct IllustDetailView: View {
     @State private var isCommentsPanelPresented = false
     @State private var isFullscreen = false
     #if os(iOS)
+    @State private var sources = ViewerSources()
     @State private var isInitialFullscreenPresentationBlocked = true
     #endif
     @State private var showRelatedIllustDetail = false
@@ -64,9 +65,6 @@ struct IllustDetailView: View {
         true
         #endif
     }
-
-    // MARK: - Fullscreen Transition State
-    @State private var capturedImageFrame: CGRect = .zero
 
     init(
         illust: Illusts,
@@ -177,8 +175,10 @@ struct IllustDetailView: View {
                                 currentPage: currentPageBinding,
                                 isCurrent: isCurrent,
                                 containerWidth: containerWidth,
+                                disableAspectRatioAnimation: isFullscreen,
                                 ugoiraStore: vm.ugoiraStore,
-                                allowsFullscreenPresentation: allowsFullscreenPresentation
+                                allowsFullscreenPresentation: allowsFullscreenPresentation,
+                                sources: sources
                             )
 
                             VStack(alignment: .leading, spacing: 0) {
@@ -217,19 +217,16 @@ struct IllustDetailView: View {
                     }
                     .illustDetailNavigationSourceScope()
                     .scrollDisabled(!isCurrent)
-                    .onChange(of: isFullscreen) { _, isPresented in
-                        if !isPresented && userSettingStore.userSetting.multiPageBrowseMode == 1 {
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                scrollProxy.scrollTo("illust-strip-page-\(currentPage)", anchor: .top)
-                            }
-                        }
+                    .onChange(of: sources.coveredIndex) { previous, next in
+                        guard previous != nil, let next,
+                              userSettingStore.userSetting.multiPageBrowseMode == 1,
+                              sources.source(for: next) == nil else { return }
+                        scrollProxy.scrollTo("illust-strip-page-\(next)", anchor: .top)
                     }
-                    .onChange(of: showPagesWaterfallBinding.wrappedValue) { _, isPresented in
-                        if !isPresented && userSettingStore.userSetting.multiPageBrowseMode == 1 {
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                scrollProxy.scrollTo("illust-strip-page-\(currentPage)", anchor: .top)
-                            }
-                        }
+                    .onChange(of: showPagesWaterfallBinding.wrappedValue) { _, presented in
+                        guard !presented, userSettingStore.userSetting.multiPageBrowseMode == 1,
+                              sources.source(for: currentPage) == nil else { return }
+                        scrollProxy.scrollTo("illust-strip-page-\(currentPage)", anchor: .top)
                     }
                 }
                 #endif
@@ -268,13 +265,6 @@ struct IllustDetailView: View {
                     try? illustStore.recordGlance(illust.id, illust: illust)
                 }
             }
-            #if os(iOS)
-            .onPreferenceChange(ImageFramePreferenceKey.self) { frame in
-                if isCurrent && frame != .zero {
-                    capturedImageFrame = frame
-                }
-            }
-            #endif
             .onChange(of: currentPageBinding.wrappedValue) { _, newPage in
                 vm.preloadDetailPages(around: newPage)
             }
@@ -306,26 +296,6 @@ struct IllustDetailView: View {
                     }
                 }
             }
-            .overlay {
-                Color.clear
-                    .allowsHitTesting(false)
-                    .fullScreenCover(isPresented: $isFullscreen) {
-                        FullscreenImageView(
-                            imageURLs: vm.zoomImageURLs,
-                            fallbackImageURLs: vm.detailImageURLs,
-                            aspectRatios: vm.zoomImageAspectRatios,
-                            initialPage: currentPageBinding,
-                            isPresented: $isFullscreen,
-                            sourceFrame: capturedImageFrame,
-                            ugoiraStore: vm.isUgoira ? vm.ugoiraStore : nil,
-                            fallbackImageURLChains: vm.detailImageURLChains
-                        )
-                        .presentationBackground(.clear)
-                    }
-                    .transaction { transaction in
-                        transaction.disablesAnimations = true
-                    }
-            }
             #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -337,6 +307,17 @@ struct IllustDetailView: View {
                 }
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
+            }
+
+            FullscreenImageView(
+                pages: makeFullscreenPages,
+                currentPage: currentPageBinding,
+                isPresented: $isFullscreen,
+                sources: sources,
+                ugoiraStore: vm.isUgoira ? vm.ugoiraStore : nil
+            )
+            .transaction { transaction in
+                transaction.disablesAnimations = true
             }
         }
         #endif
@@ -442,6 +423,54 @@ private final class NavigationTransitionObserverController: UIViewController {
 
 #if os(iOS)
 private extension IllustDetailView {
+    private func makeFullscreenPages() -> [ViewerPage] {
+        let quality = vm.isManga
+            ? userSettingStore.userSetting.mangaQuality
+            : userSettingStore.userSetting.zoomQuality
+
+        if illust.metaPages.isEmpty {
+            let imageURL = ImageURLHelper.getImageURL(from: illust, quality: quality, isPicture: !vm.isManga)
+            return [
+                ViewerPage(
+                    index: 0,
+                    imageURL: imageURL,
+                    fallbackURLs: ImageQualityHelper.getLowerQualityURLs(
+                        from: illust,
+                        targetQuality: quality,
+                        isManga: vm.isManga
+                    ),
+                    aspectRatio: sources.aspectRatio(for: 0) ?? illust.safeAspectRatio
+                )
+            ]
+        }
+
+        var pages: [ViewerPage] = []
+        pages.reserveCapacity(illust.metaPages.count)
+        for index in illust.metaPages.indices {
+            guard let imageURL = ImageURLHelper.getPageImageURL(
+                from: illust,
+                page: index,
+                quality: quality
+            ), !imageURL.isEmpty else {
+                continue
+            }
+
+            pages.append(
+                ViewerPage(
+                    index: index,
+                    imageURL: imageURL,
+                    fallbackURLs: ImageQualityHelper.getLowerQualityPageURLs(
+                        from: illust,
+                        targetQuality: quality,
+                        page: index
+                    ),
+                    aspectRatio: sources.aspectRatio(for: index) ?? illust.safeAspectRatio
+                )
+            )
+        }
+        return pages
+    }
+
     var illustMenuButton: some View {
         Menu {
             Button(action: { copyToClipboard(String(illust.id)) }) {
