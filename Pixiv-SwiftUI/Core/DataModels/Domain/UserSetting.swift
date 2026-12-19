@@ -7,13 +7,13 @@ final class UserSetting: Codable {
     var ownerId: String = "guest"
 
     /// 图片质量设置：0=中等 1=大 2=原始
-    var pictureQuality: Int = 0
+    var pictureQuality: Int = 2
 
     /// 漫画质量设置：0=中等 1=大 2=原始
-    var mangaQuality: Int = 0
+    var mangaQuality: Int = 2
 
     /// 推荐页预览质量：0=中等 1=大 2=原始
-    var feedPreviewQuality: Int = 0
+    var feedPreviewQuality: Int = 1
 
     /// 列表多页插画预取页数：0=不额外预取，-1=全部页，其他值表示前 N 页
     var listMultiPagePrefetchCount: Int = 5
@@ -21,8 +21,8 @@ final class UserSetting: Codable {
     /// 多页插画浏览模式：0=水平翻页 1=条式阅读
     var multiPageBrowseMode: Int = 0
 
-    /// 缩放质量：0=中等 1=大
-    var zoomQuality: Int = 0
+    /// 缩放质量：0=中等 1=大 2=原始
+    var zoomQuality: Int = 2
 
     /// 目标画质不可用时是否允许低画质过渡与回退
     var progressiveQualityFallback: Bool = true
@@ -445,12 +445,12 @@ final class UserSetting: Codable {
     required init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.ownerId = try container.decodeIfPresent(String.self, forKey: .ownerId) ?? "guest"
-        self.pictureQuality = try container.decodeIfPresent(Int.self, forKey: .pictureQuality) ?? 0
-        self.mangaQuality = try container.decodeIfPresent(Int.self, forKey: .mangaQuality) ?? 0
-        self.feedPreviewQuality = try container.decodeIfPresent(Int.self, forKey: .feedPreviewQuality) ?? 0
+        self.pictureQuality = try container.decodeIfPresent(Int.self, forKey: .pictureQuality) ?? 2
+        self.mangaQuality = try container.decodeIfPresent(Int.self, forKey: .mangaQuality) ?? 2
+        self.feedPreviewQuality = try container.decodeIfPresent(Int.self, forKey: .feedPreviewQuality) ?? 1
         self.listMultiPagePrefetchCount = try container.decodeIfPresent(Int.self, forKey: .listMultiPagePrefetchCount) ?? 5
         self.multiPageBrowseMode = try container.decodeIfPresent(Int.self, forKey: .multiPageBrowseMode) ?? 0
-        self.zoomQuality = try container.decodeIfPresent(Int.self, forKey: .zoomQuality) ?? 0
+        self.zoomQuality = try container.decodeIfPresent(Int.self, forKey: .zoomQuality) ?? 2
         self.progressiveQualityFallback = try container.decodeIfPresent(Bool.self, forKey: .progressiveQualityFallback) ?? true
         self.languageNum = try container.decodeIfPresent(Int.self, forKey: .languageNum) ?? 0
         self.crossCount = try container.decodeIfPresent(Int.self, forKey: .crossCount) ?? 2
