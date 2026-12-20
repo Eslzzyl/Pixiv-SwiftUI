@@ -28,14 +28,18 @@ class RecommendedUsersStore {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.requestGeneration &+= 1
-                self?.users = []
-                self?.nextUrl = nil
-                self?.loadingNextUrl = nil
-                self?.isLoading = false
-                self?.error = nil
+                self?.invalidateForAccountChange()
             }
         }
+    }
+
+    private func invalidateForAccountChange() {
+        requestGeneration &+= 1
+        users = []
+        nextUrl = nil
+        loadingNextUrl = nil
+        isLoading = false
+        error = nil
     }
 
     private func cacheKey(userId: String) -> String {
@@ -43,7 +47,8 @@ class RecommendedUsersStore {
     }
 
     func fetchUsers(forceRefresh: Bool = false) async {
-        let requestGeneration = authSession.accountGeneration
+        let requestGeneration = self.requestGeneration
+        let requestAccountGeneration = authSession.accountGeneration
         let requestUserId = authSession.currentUserId
         let requestCacheKey = cacheKey(userId: requestUserId)
 
@@ -57,18 +62,19 @@ class RecommendedUsersStore {
         isLoading = true
         error = nil
         defer {
-            if isCurrentRequest(generation: requestGeneration, userId: requestUserId) {
+            if isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) {
                 isLoading = false
             }
         }
 
         do {
             let (users, nextUrl) = try await api.userAPI.getRecommendedUsers()
-            guard isCurrentRequest(generation: requestGeneration, userId: requestUserId) else { return }
+            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.users = users
             self.nextUrl = nextUrl
             cache.set((users, nextUrl), forKey: requestCacheKey, expiration: expiration)
         } catch {
+            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.error = AppError.unknown(error)
             AppLog.user.error("Failed to fetch recommended users: \(error.localizedDescription, privacy: .public)")
         }
@@ -82,30 +88,38 @@ class RecommendedUsersStore {
         guard let nextUrl = nextUrl, !isLoading else { return }
         if nextUrl == loadingNextUrl { return }
 
-        let requestGeneration = authSession.accountGeneration
+        let requestGeneration = self.requestGeneration
+        let requestAccountGeneration = authSession.accountGeneration
         let requestUserId = authSession.currentUserId
 
         loadingNextUrl = nextUrl
         isLoading = true
         defer {
-            if isCurrentRequest(generation: requestGeneration, userId: requestUserId) {
+            if isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) {
                 isLoading = false
             }
         }
 
         do {
             let response: UserPreviewsResponse = try await api.fetchNext(urlString: nextUrl)
-            guard isCurrentRequest(generation: requestGeneration, userId: requestUserId) else { return }
+            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.users.append(contentsOf: response.userPreviews)
             self.nextUrl = response.nextUrl
             loadingNextUrl = nil
         } catch {
+            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             AppLog.user.error("Failed to load more recommended users: \(error.localizedDescription, privacy: .public)")
             loadingNextUrl = nil
         }
     }
 
-    private func isCurrentRequest(generation: UInt, userId: String) -> Bool {
-        authSession.accountGeneration == generation && authSession.currentUserId == userId
+    private func isCurrentRequest(
+        generation: UInt,
+        accountGeneration: UInt,
+        userId: String
+    ) -> Bool {
+        self.requestGeneration == generation &&
+            authSession.accountGeneration == accountGeneration &&
+            authSession.currentUserId == userId
     }
 }

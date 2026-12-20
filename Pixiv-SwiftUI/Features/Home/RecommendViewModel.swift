@@ -231,11 +231,6 @@ final class RecommendViewModel {
         requestGeneration = accountStore.accountGeneration
         resetIllusts()
         error = nil
-        recommendedUsersStore.users = []
-        recommendedUsersStore.nextUrl = nil
-        recommendedUsersStore.error = nil
-        recommendedUsersStore.isLoading = true
-        searchStore.clearMemoryCache()
     }
 
     private func filteredProjection(from source: [Illusts]) -> [Illusts] {
