@@ -199,7 +199,7 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "#%1$lld %2$@"
           }
         },
@@ -249,7 +249,7 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "%1$@ (Build %2$@)"
           }
         },
@@ -277,7 +277,7 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "%1$@%2$@"
           }
         },
@@ -327,7 +327,7 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "%1$lld / %2$lld"
           }
         },
@@ -355,7 +355,7 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "%1$lld x %2$lld"
           }
         },
@@ -424,7 +424,26 @@
       }
     },
     "%lld 列" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld columns"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld列"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 欄"
+          }
+        }
+      }
     },
     "%lld 条评论" : {
       "localizations" : {
@@ -508,7 +527,7 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "%1$lld/%2$lld"
           }
         },
@@ -865,7 +884,26 @@
       }
     },
     "AI 生成作品" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI-generated works"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI生成作品"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 生成作品"
+          }
+        }
+      }
     },
     "API Key" : {
       "localizations" : {
@@ -1262,7 +1300,26 @@
       }
     },
     "HTTP/3 直连" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP/3 Direct Connection"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP/3 直接接続"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP/3 直連"
+          }
+        }
+      }
     },
     "HTTP/3 直连模式" : {
       "localizations" : {
@@ -1604,16 +1661,47 @@
             "value" : "Pixiv direct request failed. Switch to Standard mode with a system VPN, or configure Custom Proxy mode, then retry."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixivへの直接接続に失敗しました。標準モードに切り替えてシステムVPNを有効にするか、カスタムプロキシを設定してから再試行してください。"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pixiv 直连请求失败，请切换到标准模式并启用系统 VPN，或配置自定义代理后重试。"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixiv 直連請求失敗，請切換至標準模式並啟用系統 VPN，或設定自訂代理後重試。"
+          }
         }
       }
     },
     "Pixiv 连通正常 (%lld ms)" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixiv connected (%lld ms)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixivに接続済み (%lld ms)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixiv 連線正常 (%lld ms)"
+          }
+        }
+      }
     },
     "Pixiv-SwiftUI" : {
       "localizations" : {
@@ -1711,7 +1799,26 @@
       }
     },
     "R-18 作品显示" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "R-18 Content Display"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "R-18作品の表示"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "R-18 作品顯示"
+          }
+        }
+      }
     },
     "R18 显示模式" : {
       "localizations" : {
@@ -2286,7 +2393,26 @@
       }
     },
     "上一步" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前へ"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一步"
+          }
+        }
+      }
     },
     "上一章" : {
       "localizations" : {
@@ -2383,7 +2509,26 @@
       }
     },
     "下一步" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次へ"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一步"
+          }
+        }
+      }
     },
     "下一章" : {
       "localizations" : {
@@ -2545,6 +2690,28 @@
         }
       }
     },
+    "下载链接已复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download link copied"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロードリンクをコピーしました"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已複製下載連結"
+          }
+        }
+      }
+    },
     "不会同步：Pixiv token、Cookie、密码、翻译 API Key、下载路径、下载任务、图片缓存" : {
       "localizations" : {
         "en" : {
@@ -2624,7 +2791,26 @@
       }
     },
     "专为 Apple 平台打造的原生 Pixiv 客户端" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A native Pixiv client for Apple platforms"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appleプラットフォーム向けのネイティブPixivクライアント"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "專為 Apple 平台打造的原生 Pixiv 用戶端"
+          }
+        }
+      }
     },
     "个人主页" : {
       "localizations" : {
@@ -2782,7 +2968,26 @@
       }
     },
     "主机地址（如 127.0.0.1）" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Host address (e.g. 127.0.0.1)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ホストアドレス（例：127.0.0.1）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主機位址（如 127.0.0.1）"
+          }
+        }
+      }
     },
     "主题" : {
       "localizations" : {
@@ -2807,7 +3012,26 @@
       }
     },
     "主题强调色" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accent Color"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクセントカラー"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主題強調色"
+          }
+        }
+      }
     },
     "主题模式" : {
       "localizations" : {
@@ -3612,7 +3836,26 @@
       }
     },
     "保存并启用" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save and Enable"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存して有効にする"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存並啟用"
+          }
+        }
+      }
     },
     "保存并启用代理" : {
       "localizations" : {
@@ -3896,7 +4139,7 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "共匹配 %1$lld 条，详情加载失败 %2$lld 条"
           }
         },
@@ -4135,10 +4378,48 @@
       }
     },
     "内容展示" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Content Display"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンテンツ表示"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "內容顯示"
+          }
+        }
+      }
     },
     "内容展示与隐私" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Content Display and Privacy"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンテンツ表示とプライバシー"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "內容顯示與隱私"
+          }
+        }
+      }
     },
     "内容类型" : {
       "localizations" : {
@@ -4363,7 +4644,26 @@
       }
     },
     "切到多任务后台时自动模糊当前界面，防止敏感内容外泄" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatically blur the screen in the app switcher to protect sensitive content"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリスイッチャーで画面を自動的にぼかし、機密性の高い内容を保護します"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換至多工背景時自動模糊目前畫面，保護敏感內容"
+          }
+        }
+      }
     },
     "切换为公开收藏" : {
       "localizations" : {
@@ -4481,8 +4781,49 @@
         }
       }
     },
+    "切换账号失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to Switch Account"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントを切り替えられませんでした"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換帳號失敗"
+          }
+        }
+      }
+    },
     "列数模式" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Column Layout"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列数モード"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "欄數模式"
+          }
+        }
+      }
     },
     "列表预览画质" : {
       "localizations" : {
@@ -6054,7 +6395,26 @@
       }
     },
     "向导" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup Guide"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セットアップガイド"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定精靈"
+          }
+        }
+      }
     },
     "启动" : {
       "localizations" : {
@@ -6336,10 +6696,22 @@
             "value" : "Image loading progress"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像の読み込み状況"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "图片加载进度"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "圖片載入進度"
           }
         }
       }
@@ -6373,7 +6745,26 @@
       }
     },
     "图片画质" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image Quality"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像品質"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "圖片畫質"
+          }
+        }
+      }
     },
     "图片缓存" : {
       "localizations" : {
@@ -6689,6 +7080,28 @@
         }
       }
     },
+    "复制下载链接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Download Link"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロードリンクをコピー"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "複製下載連結"
+          }
+        }
+      }
+    },
     "复制作品ID" : {
       "localizations" : {
         "en" : {
@@ -6740,7 +7153,26 @@
       }
     },
     "外观与画质" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appearance and Image Quality"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外観と画質"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外觀與畫質"
+          }
+        }
+      }
     },
     "多页插画浏览模式" : {
       "localizations" : {
@@ -6914,6 +7346,28 @@
         }
       }
     },
+    "好" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好"
+          }
+        }
+      }
+    },
     "字体" : {
       "localizations" : {
         "en" : {
@@ -7015,10 +7469,48 @@
       }
     },
     "完成设置" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish Setup"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定を完了"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完成設定"
+          }
+        }
+      }
     },
     "宽内容区列数" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Columns in Wide Content Areas"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "広いコンテンツ領域の列数"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "寬內容區欄數"
+          }
+        }
+      }
     },
     "密码（可选）" : {
       "localizations" : {
@@ -7836,7 +8328,7 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "尺寸: %1$lld × %2$lld"
           }
         },
@@ -7871,7 +8363,26 @@
       }
     },
     "屏蔽 AI" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide AI-Generated Works"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI生成作品を非表示"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隱藏 AI 生成作品"
+          }
+        }
+      }
     },
     "屏蔽 tag" : {
       "localizations" : {
@@ -8558,7 +9069,26 @@
       }
     },
     "常用设置向导" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Common Settings Guide"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "基本設定ガイド"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "常用設定精靈"
+          }
+        }
+      }
     },
     "常规翻译提示词" : {
       "localizations" : {
@@ -8915,7 +9445,26 @@
       }
     },
     "开始设置" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Setup"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定を開始"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始設定"
+          }
+        }
+      }
     },
     "开始阅读" : {
       "localizations" : {
@@ -9382,13 +9931,70 @@
       }
     },
     "所有选项稍后均可在应用“设置”中随时调整。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can change these options later in Settings."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これらの設定は後からアプリの「設定」でいつでも変更できます。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有選項之後都可在應用程式的「設定」中隨時調整。"
+          }
+        }
+      }
     },
     "手动指定" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manual"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手動指定"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手動指定"
+          }
+        }
+      }
     },
     "手动指定本地或局域网代理服务器。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manually specify a local or LAN proxy server."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルまたはLAN内のプロキシサーバーを手動で指定します。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手動指定本機或區域網路代理伺服器。"
+          }
+        }
+      }
     },
     "手动输入 PHPSESSID" : {
       "localizations" : {
@@ -10451,7 +11057,26 @@
       }
     },
     "无需代理，国内网络直接连接。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect directly from mainland China without a proxy."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロキシを使用せず、中国本土のネットワークから直接接続します。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無需代理，從中國大陸網路直接連線。"
+          }
+        }
+      }
     },
     "日志文件：%lld 个，共 %@ · 上次退出：%@" : {
       "localizations" : {
@@ -10692,7 +11317,26 @@
       }
     },
     "暂不登录，以游客身份体验" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue as Guest"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログインせずにゲストとして利用"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暫不登入，以訪客身分體驗"
+          }
+        }
+      }
     },
     "暂停" : {
       "localizations" : {
@@ -11197,7 +11841,26 @@
       }
     },
     "更新" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updates"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデート"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新"
+          }
+        }
+      }
     },
     "服务设置" : {
       "localizations" : {
@@ -11228,7 +11891,26 @@
       }
     },
     "未测试连接" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection Not Tested"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続未確認"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未測試連線"
+          }
+        }
+      }
     },
     "未登录" : {
       "localizations" : {
@@ -11353,7 +12035,26 @@
       }
     },
     "本向导将引导您完成基础配置：" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This guide will help you configure the basics:"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このガイドでは基本設定を行います："
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本精靈將引導您完成基本設定："
+          }
+        }
+      }
     },
     "本月排行榜" : {
       "localizations" : {
@@ -11676,7 +12377,26 @@
       }
     },
     "标准内容区列数" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Columns in Standard Content Areas"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標準コンテンツ領域の列数"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標準內容區欄數"
+          }
+        }
+      }
     },
     "标准模式" : {
       "localizations" : {
@@ -11889,7 +12609,26 @@
       }
     },
     "根据您的使用习惯，配置敏感内容和 AI 作品的显示策略。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose how sensitive and AI-generated content is displayed."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "利用方法に合わせて、センシティブな内容やAI生成作品の表示方法を設定します。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依照使用習慣設定敏感內容與 AI 作品的顯示方式。"
+          }
+        }
+      }
     },
     "检查更新" : {
       "localizations" : {
@@ -11909,6 +12648,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "檢查更新"
+          }
+        }
+      }
+    },
+    "检查更新失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to Check for Updates"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデートを確認できませんでした"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "檢查更新失敗"
           }
         }
       }
@@ -11981,7 +12742,26 @@
       }
     },
     "欢迎" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcome"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ようこそ"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "歡迎"
+          }
+        }
+      }
     },
     "正在下载" : {
       "localizations" : {
@@ -12005,6 +12785,28 @@
         }
       }
     },
+    "正在切换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switching"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切り替え中"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在切換"
+          }
+        }
+      }
+    },
     "正在加载" : {
       "localizations" : {
         "en" : {
@@ -12013,10 +12815,22 @@
             "value" : "Loading"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込み中"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在加载"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在載入"
           }
         }
       }
@@ -12150,7 +12964,26 @@
       }
     },
     "正在测试连接..." : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testing connection..."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続をテスト中..."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在測試連線..."
+          }
+        }
+      }
     },
     "正在翻译… %lld%%" : {
       "localizations" : {
@@ -12218,7 +13051,7 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "正在预取图片... %1$lld/%2$lld"
           }
         },
@@ -12388,10 +13221,28 @@
     },
     "步骤 %d / %d" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Step %1$d / %2$d"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ステップ %1$d / %2$d"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "步骤 %1$d / %2$d"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "步驟 %1$d / %2$d"
           }
         }
       }
@@ -12751,7 +13602,26 @@
       }
     },
     "测试中..." : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testing..."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テスト中..."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "測試中..."
+          }
+        }
+      }
     },
     "测试服务" : {
       "localizations" : {
@@ -13763,7 +14633,7 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "版本 %1$@\n\n%2$@"
           }
         },
@@ -14020,7 +14890,26 @@
       }
     },
     "界面主题模式" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appearance Mode"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外観モード"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "介面主題模式"
+          }
+        }
+      }
     },
     "登出" : {
       "localizations" : {
@@ -14393,7 +15282,26 @@
       }
     },
     "登录状态已失效，请重新开始网页登录" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your session has expired. Please sign in again through the web."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログイン状態の有効期限が切れました。ウェブログインをやり直してください。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登入狀態已失效，請重新進行網頁登入"
+          }
+        }
+      }
     },
     "登录账号" : {
       "localizations" : {
@@ -14457,6 +15365,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "目標語言"
+          }
+        }
+      }
+    },
+    "目标账号的会话刷新失败，请稍后重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to refresh the selected account session. Please try again later."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択したアカウントのセッションを更新できませんでした。後でもう一度お試しください。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目標帳號的工作階段更新失敗，請稍後重試"
+          }
+        }
+      }
+    },
+    "目标账号的登录凭证已失效，请重新登录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected account credentials have expired. Please sign in again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択したアカウントの認証情報が無効です。もう一度ログインしてください。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目標帳號的登入憑證已失效，請重新登入"
+          }
+        }
+      }
+    },
+    "目标账号缺少登录凭证，请重新登录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected account has no credentials. Please sign in again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択したアカウントの認証情報がありません。もう一度ログインしてください。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目標帳號缺少登入憑證，請重新登入"
           }
         }
       }
@@ -14922,7 +15896,26 @@
       }
     },
     "窄内容区列数" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Columns in Narrow Content Areas"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "狭いコンテンツ領域の列数"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "窄內容區欄數"
+          }
+        }
+      }
     },
     "立即登录" : {
       "localizations" : {
@@ -14970,10 +15963,48 @@
       }
     },
     "端口（如 7890）" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Port (e.g. 7890)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ポート（例：7890）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連接埠（如 7890）"
+          }
+        }
+      }
     },
     "端口号必须在 1 到 65535 之间" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Port must be between 1 and 65535"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ポート番号は1〜65535の範囲で指定してください"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連接埠號碼必須介於 1 到 65535 之間"
+          }
+        }
+      }
     },
     "第 %lld 章" : {
       "localizations" : {
@@ -15254,7 +16285,26 @@
       }
     },
     "系统代理 / VPN" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Proxy / VPN"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システムプロキシ / VPN"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系統代理 / VPN"
+          }
+        }
+      }
     },
     "系统语言" : {
       "localizations" : {
@@ -15779,7 +16829,26 @@
       }
     },
     "网络连接" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network Connection"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ネットワーク接続"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "網路連線"
+          }
+        }
+      }
     },
     "网页登录凭证" : {
       "localizations" : {
@@ -16137,7 +17206,48 @@
       }
     },
     "自适应" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adaptive"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動調整"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自適應"
+          }
+        }
+      }
+    },
+    "获取失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to Load"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取得に失敗"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取得失敗"
+          }
+        }
+      }
     },
     "行距" : {
       "localizations" : {
@@ -16211,6 +17321,28 @@
         }
       }
     },
+    "计算中..." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calculating..."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "計算中..."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "計算中..."
+          }
+        }
+      }
+    },
     "设置" : {
       "localizations" : {
         "en" : {
@@ -16234,7 +17366,26 @@
       }
     },
     "设置 R-18 与 AI 生成作品的内容过滤偏好" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set filtering preferences for R-18 and AI-generated works"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "R-18作品とAI生成作品のフィルター設定を選択します"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定 R-18 與 AI 生成作品的內容篩選偏好"
+          }
+        }
+      }
     },
     "设置..." : {
       "localizations" : {
@@ -16281,7 +17432,26 @@
       }
     },
     "设置向导" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup Guide"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セットアップガイド"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定精靈"
+          }
+        }
+      }
     },
     "评论" : {
       "localizations" : {
@@ -16665,6 +17835,28 @@
         }
       }
     },
+    "请解锁设备后再切换账号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock your device before switching accounts"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デバイスのロックを解除してからアカウントを切り替えてください"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請解鎖裝置後再切換帳號"
+          }
+        }
+      }
+    },
     "请输入代理服务器地址" : {
       "localizations" : {
         "en" : {
@@ -16798,7 +17990,26 @@
       }
     },
     "走系统全局代理或 VPN。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the system-wide proxy or VPN."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システム全体のプロキシまたはVPNを使用します。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用系統全域代理或 VPN。"
+          }
+        }
+      }
     },
     "跟随系统" : {
       "localizations" : {
@@ -16857,7 +18068,26 @@
       }
     },
     "跳过向导" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip Setup"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セットアップをスキップ"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "略過設定精靈"
+          }
+        }
+      }
     },
     "跳过此版本" : {
       "localizations" : {
@@ -17170,7 +18400,26 @@
       }
     },
     "连接失败，建议切换连接方式" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection failed. Try another connection mode."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続に失敗しました。別の接続方法をお試しください。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連線失敗，建議切換連線方式"
+          }
+        }
+      }
     },
     "连载中" : {
       "localizations" : {
@@ -17351,7 +18600,26 @@
       }
     },
     "选择界面主题色彩与图片清晰度策略" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the interface theme and image quality"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面のテーマと画像品質を選択します"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇介面主題色彩與圖片清晰度設定"
+          }
+        }
+      }
     },
     "选择表情" : {
       "localizations" : {
@@ -17382,10 +18650,48 @@
       }
     },
     "选择适合当前网络环境的直连或代理模式" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose direct or proxy mode for your network"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ネットワーク環境に合った直接接続またはプロキシモードを選択します"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇適合目前網路環境的直連或代理模式"
+          }
+        }
+      }
     },
     "选择适合当前网络环境的连接方式。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a connection mode for your network."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ネットワーク環境に合った接続方法を選択します。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇適合目前網路環境的連線方式。"
+          }
+        }
+      }
     },
     "选择颜色" : {
       "localizations" : {
@@ -17570,7 +18876,26 @@
       }
     },
     "配置界面主题模式与浏览画质。" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configure the interface theme and image quality."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面の外観モードと閲覧時の画質を設定します。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定介面主題模式與瀏覽畫質。"
+          }
+        }
+      }
     },
     "重新登录" : {
       "localizations" : {
