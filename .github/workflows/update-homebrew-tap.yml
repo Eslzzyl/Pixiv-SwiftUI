@@ -3,6 +3,12 @@ name: Update Homebrew Tap
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag to publish to Homebrew (for example, v0.17.0)
+        required: true
+        type: string
 
 jobs:
   update-homebrew-tap:
@@ -15,61 +21,59 @@ jobs:
           path: homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
 
-      - name: Get release info
+      - name: Download release assets and calculate checksums
         id: release
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
+          RELEASE_REPOSITORY: ${{ github.repository }}
+        shell: bash
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          
-          # Get asset download URLs
-          echo "Fetching asset URLs..."
+          set -euo pipefail
 
-      - name: Download arm64 dmg and calculate SHA256
-        id: arm64
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          URL="https://github.com/Eslzzyl/Pixiv-SwiftUI/releases/download/v${VERSION}/Pixiv-SwiftUI-arm64.dmg"
-          curl --fail --silent --show-error --location "$URL" -o /tmp/pixiv-swiftui-arm64.dmg
-          SHA=$(sha256sum /tmp/pixiv-swiftui-arm64.dmg | awk '{print $1}')
-          echo "sha=$SHA" >> $GITHUB_OUTPUT
-          echo "url=$URL" >> $GITHUB_OUTPUT
-
-      - name: Download x86_64 dmg and calculate SHA256
-        id: x86
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          URL="https://github.com/Eslzzyl/Pixiv-SwiftUI/releases/download/v${VERSION}/Pixiv-SwiftUI-x86_64.dmg"
-          curl --fail --silent --show-error --location "$URL" -o /tmp/pixiv-swiftui-x86_64.dmg
-          SHA=$(sha256sum /tmp/pixiv-swiftui-x86_64.dmg | awk '{print $1}')
-          echo "sha=$SHA" >> $GITHUB_OUTPUT
-          echo "url=$URL" >> $GITHUB_OUTPUT
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release tag: $RELEASE_TAG (expected vMAJOR.MINOR.PATCH)" >&2
+            exit 1
+          fi
+          echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
+          for arch in arm64 x86_64; do
+            url="https://github.com/$RELEASE_REPOSITORY/releases/download/$RELEASE_TAG/Pixiv-SwiftUI-$arch.dmg"
+            file="$RUNNER_TEMP/Pixiv-SwiftUI-$arch.dmg"
+            curl --fail --silent --show-error --location "$url" -o "$file"
+            sha=$(shasum -a 256 "$file" | awk '{print $1}')
+            echo "${arch}_sha=$sha" >> "$GITHUB_OUTPUT"
+          done
 
       - name: Update Cask file
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          ARM64_SHA: ${{ steps.release.outputs.arm64_sha }}
+          X86_SHA: ${{ steps.release.outputs.x86_64_sha }}
+        shell: bash
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          ARM64_SHA="${{ steps.arm64.outputs.sha }}"
-          X86_SHA="${{ steps.x86.outputs.sha }}"
-          ARM64_URL="${{ steps.arm64.outputs.url }}"
-          X86_URL="${{ steps.x86.outputs.url }}"
-          
-          CASK_FILE="homebrew-tap/Casks/pixiv-swiftui.rb"
-          
-          # Update version
-          sed -i '' "s/version \"[^\"]*\"/version \"${VERSION}\"/" "$CASK_FILE"
-          
-          # Update arm64 SHA256
-          sed -i '' "0,/sha256 \"[^\"]*\"$/s//sha256 \"${ARM64_SHA}\"/" "$CASK_FILE"
-          
-          # Update x86_64 SHA256 (second occurrence)
-          sed -i '' "0,/sha256 \"[^\"]*\"[^\n]*x86/s//sha256 \"${X86_SHA}\"/" "$CASK_FILE"
-          
-          cat "$CASK_FILE"
+          set -euo pipefail
+          ruby <<'RUBY'
+          path = 'homebrew-tap/Casks/pixiv-swiftui.rb'
+          content = File.read(path)
+          replacements = {
+            /^(\s*version\s+")[^"]+("\s*)$/ => ENV.fetch('VERSION'),
+            /(if Hardware::CPU\.arm\?\s+sha256\s+")[^"]+("\s*)/ => ENV.fetch('ARM64_SHA'),
+            /(elsif Hardware::CPU\.intel\?\s+sha256\s+")[^"]+("\s*)/ => ENV.fetch('X86_SHA')
+          }
+          replacements.each do |pattern, value|
+            abort "Expected one cask match for #{pattern.inspect}" unless content.scan(pattern).length == 1
+            content.sub!(pattern) { "#{Regexp.last_match(1)}#{value}#{Regexp.last_match(2)}" }
+          end
+          File.write(path, content)
+          RUBY
 
       - name: Commit and push
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
+          set -euo pipefail
           cd homebrew-tap
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           git add Casks/pixiv-swiftui.rb
-          git diff --staged --quiet || git commit -m "chore: update pixiv-swiftui to ${{ github.ref_name }}"
+          git diff --staged --quiet || git commit -m "chore: update pixiv-swiftui to v$VERSION"
           git push

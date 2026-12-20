@@ -26,6 +26,31 @@ jobs:
         with:
           ref: ${{ inputs.release_tag || github.ref }}
 
+      - name: Check release version
+        if: ${{ github.event_name == 'push' || inputs.release_tag != '' }}
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          SKIP_PACKAGE_PLUGIN_VALIDATION: true
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release tag: $RELEASE_TAG (expected vMAJOR.MINOR.PATCH)" >&2
+            exit 1
+          fi
+          expected_version="${RELEASE_TAG#v}"
+          for sdk in iphoneos macosx; do
+            settings=$(xcodebuild -project Pixiv-SwiftUI.xcodeproj \
+              -target Pixiv-SwiftUI -configuration Release -sdk "$sdk" \
+              -skipPackagePluginValidation -showBuildSettings)
+            versions=$(printf '%s\n' "$settings" | awk '$1 == "MARKETING_VERSION" && $2 == "=" { print $3 }' | sort -u)
+            if [[ "$versions" != "$expected_version" ]]; then
+              echo "Release version mismatch for $sdk: expected $expected_version, got ${versions:-<missing>}" >&2
+              exit 1
+            fi
+          done
+
       - name: Checkout tags translation data
         uses: actions/checkout@v7
         with:
@@ -219,6 +244,46 @@ jobs:
         with:
           name: Pixiv-SwiftUI-x86_64.dmg
           path: build
+
+      - name: Verify packaged versions
+        if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          expected_version="${RELEASE_TAG#v}"
+          temp_dir=$(mktemp -d)
+          mounted=false
+          cleanup() {
+            if [[ "$mounted" == true ]]; then
+              hdiutil detach -quiet "$temp_dir/mount"
+            fi
+            rm -rf "$temp_dir"
+          }
+          trap cleanup EXIT
+
+          check_version() {
+            local plist="$1" label="$2" actual_version
+            actual_version=$(plutil -extract CFBundleShortVersionString raw "$plist")
+            if [[ "$actual_version" != "$expected_version" ]]; then
+              echo "Release version mismatch in $label: expected $expected_version, got $actual_version" >&2
+              return 1
+            fi
+            echo "$label: $actual_version"
+          }
+
+          unzip -p build/Pixiv-SwiftUI.ipa 'Payload/Pixiv-SwiftUI.app/Info.plist' > "$temp_dir/ios.plist"
+          check_version "$temp_dir/ios.plist" iOS
+          mkdir "$temp_dir/mount"
+          for arch in arm64 x86_64; do
+            hdiutil attach -quiet -readonly -nobrowse -mountpoint "$temp_dir/mount" "build/Pixiv-SwiftUI-$arch.dmg"
+            mounted=true
+            check_version "$temp_dir/mount/Pixiv-SwiftUI.app/Contents/Info.plist" "macOS $arch"
+            hdiutil detach -quiet "$temp_dir/mount"
+            mounted=false
+          done
 
       - name: Create or update GitHub Release
         if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
