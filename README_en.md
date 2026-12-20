@@ -110,13 +110,13 @@ cd Pixiv-SwiftUI
 ### 2. Prepare Resource Files (Critical)
 The project relies on a locally maintained optimized tag translation library `Resources/tags.json` for compilation. If this file is missing, compilation will fail. You can prepare this file using either of the following methods:
 
-- **Automated Generation** (Recommended): Run the export script in the `pixiv-tags` directory:
+- **Automated Generation** (Recommended): Export reviewed translations from the `pixiv-tags` directory:
   ```bash
   cd pixiv-tags
-  python3 export_tags.py
+  just export
   cd ..
   ```
-  This script will automatically generate an empty `tags.json` template if the database is missing.
+  If the database and destination file are both missing, the command creates an empty `tags.json` template.
 - **Manual Creation**: Manually create a file with the basic structure in the project root directory:
   ```bash
   mkdir -p Resources

@@ -1,0 +1,15 @@
+default: start
+
+setup:
+    uv sync --locked
+    pnpm --dir frontend install --frozen-lockfile
+
+start: setup
+    uv run --locked python -m pixiv_tags start
+
+export:
+    uv run --locked python -m pixiv_tags export
+
+check: setup
+    uv run --locked python -m unittest discover -s tests -v
+    pnpm --dir frontend build

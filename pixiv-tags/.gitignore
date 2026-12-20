@@ -165,5 +165,6 @@ cython_debug/
 # Project specific
 *.backup
 pixiv_tags.log
-.env
 data/
+node_modules/
+*.tsbuildinfo

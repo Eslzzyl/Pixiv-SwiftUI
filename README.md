@@ -113,13 +113,13 @@ cd Pixiv-SwiftUI
 项目依赖本地维护的优化 tag 翻译库 `Resources/tags.json` 进行编译。如果该文件缺失，编译会报错。你可以通过以下任一方式准备该文件：
 
 - **自动化生成**（推荐）：
-  执行 `pixiv-tags` 目录下的导出脚本：
+  在 `pixiv-tags` 目录导出已审核的译文：
   ```bash
   cd pixiv-tags
-  python3 export_tags.py
+  just export
   cd ..
   ```
-  该脚本会在数据库缺失时自动生成一个空的 `tags.json` 模版。
+  数据库和目标文件均缺失时，命令会生成空的 `tags.json` 模版。
 
 - **手动创建**：
   在项目根目录下手动创建一个包含基本结构的文件：
