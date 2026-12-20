@@ -17,6 +17,8 @@ struct BookmarksPage: View {
     @State private var prefetchTracker = PrefetchTracker()
     @State private var filteredBookmarksCache: [Illusts] = []
     @State private var blurredIDs: Set<Int> = []
+    @State private var containerWidth: CGFloat = 0
+    @State private var refreshCompletedToken = 0
 
     private let cache = CacheManager.shared
 
@@ -118,13 +120,12 @@ struct BookmarksPage: View {
     }
 
     private var bookmarksContent: some View {
-        GeometryReader { proxy in
-            let dynamicColumnCount = ResponsiveGrid.columnCount(for: proxy.size.width, userSetting: settingStore.userSetting)
-            let horizontalPadding: CGFloat = 24
-            let availableWidth = proxy.size.width - horizontalPadding
-            let waterfallWidth = availableWidth > 0 ? availableWidth : nil
+        let dynamicColumnCount = ResponsiveGrid.columnCount(for: containerWidth, userSetting: settingStore.userSetting)
+        let horizontalPadding: CGFloat = 24
+        let availableWidth = containerWidth - horizontalPadding
+        let waterfallWidth = availableWidth > 0 ? availableWidth : nil
 
-            ScrollView {
+        return ScrollView {
                 VStack(spacing: 12) {
                     if store.isLoadingBookmarks && store.bookmarks.isEmpty {
                         SkeletonIllustWaterfallGrid(
@@ -200,9 +201,20 @@ struct BookmarksPage: View {
                 }
             }
             .refreshable {
-                await store.refreshBookmarks()
+                await Task {
+                    await store.refreshBookmarks()
+                }.value
+                refreshCompletedToken &+= 1
             }
+            .recoverRefreshTopInsetIfNeeded(refreshCompletedToken: refreshCompletedToken)
             .illustDetailNavigationSourceScope()
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.width
+            } action: { newWidth in
+                if newWidth > 0, abs(containerWidth - newWidth) > 0.5 {
+                    containerWidth = newWidth
+                }
+            }
             .navigationTitle(initialRestrict == nil ? String(localized: "收藏") : (initialRestrict == "public" ? String(localized: "公开收藏") : String(localized: "非公开收藏")))
             .pixivNavigationDestinations(using: navigationRouter)
             .onChange(of: accountStore.navigationRequest, initial: true) { _, newValue in
@@ -231,7 +243,6 @@ struct BookmarksPage: View {
                     }
                 }
             }
-        }
     }
 
     var body: some View {

@@ -193,6 +193,7 @@ private struct UpdatesFeedContent: View {
     let dynamicColumnCount: Int
     let waterfallWidth: CGFloat?
     let skeletonItemCount: Int
+    @State private var refreshCompletedToken = 0
 
     var body: some View {
         ScrollView {
@@ -231,9 +232,13 @@ private struct UpdatesFeedContent: View {
         }
         .refreshable {
             let userId = accountStore.currentAccount?.userId ?? ""
-            await store.refreshFollowing(userId: userId)
-            await store.refreshUpdates(restrict: restrict)
+            await Task {
+                await store.refreshFollowing(userId: userId)
+                await store.refreshUpdates(restrict: restrict)
+            }.value
+            refreshCompletedToken &+= 1
         }
+        .recoverRefreshTopInsetIfNeeded(refreshCompletedToken: refreshCompletedToken)
         .onChange(of: contentType) { _, _ in
             projection.recalculate(store: store, settingStore: settingStore, contentType: contentType)
         }

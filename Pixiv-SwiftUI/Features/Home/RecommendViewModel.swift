@@ -80,16 +80,19 @@ final class RecommendViewModel {
 
     func refreshAll() async {
         if isLoggedIn {
-            async let illustsTask = refreshIllusts()
+            async let illustsTask = refreshIllusts(forceRefresh: true)
             async let usersTask = recommendedUsersStore.refreshUsers()
             async let tagsTask: Void = accountStore.isWebLoggedIn ? searchStore.fetchRecommendedTags(forceRefresh: true) : ()
-            _ = await (illustsTask, usersTask, tagsTask)
+            async let minDuration: Void = Task.sleep(for: .milliseconds(500))
+            _ = try? await (illustsTask, usersTask, tagsTask, minDuration)
         } else {
-            _ = await refreshIllusts()
+            async let illustsTask = refreshIllusts(forceRefresh: true)
+            async let minDuration: Void = Task.sleep(for: .milliseconds(500))
+            _ = try? await (illustsTask, minDuration)
         }
     }
 
-    func refreshIllusts(forceRefresh: Bool = false) async {
+    func refreshIllusts(forceRefresh: Bool = true) async {
         let requestGeneration = accountStore.accountGeneration
         let requestUserId = accountStore.currentUserId
         let requestIsLoggedIn = accountStore.isLoggedIn
@@ -147,6 +150,11 @@ final class RecommendViewModel {
                     isLoggedIn: requestIsLoggedIn,
                     contentType: requestContentType
                 ) else { return }
+
+                if error is CancellationError {
+                    isLoading = false
+                    return
+                }
 
                 self.error = "刷新失败: \(error.localizedDescription)"
                 isLoading = false

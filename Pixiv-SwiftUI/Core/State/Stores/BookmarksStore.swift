@@ -113,6 +113,9 @@ class BookmarksStore {
             guard requestGeneration == self.fetchGeneration,
                   requestAccountGeneration == self.authSession.accountGeneration,
                   requestUserId == self.authSession.currentUserId else { return }
+            if error is CancellationError {
+                return
+            }
             self.error = AppError.unknown(error)
             AppLog.bookmark.error("Failed to fetch bookmarks: \(error.localizedDescription, privacy: .public)")
         }
