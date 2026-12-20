@@ -139,7 +139,3 @@ nonisolated func pixivRetryAfterMilliseconds(_ response: HTTPURLResponse) -> Int
     guard let retryDate = formatter.date(from: retryAfter) else { return nil }
     return Int(min(max(retryDate.timeIntervalSinceNow, 0), 10) * 1_000)
 }
-
-nonisolated func pixivContainsHeader(_ name: String, in headers: [String: String]) -> Bool {
-    headers.keys.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
-}

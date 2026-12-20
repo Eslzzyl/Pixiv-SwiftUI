@@ -1,171 +1,23 @@
-// swiftlint:disable file_length
 import Foundation
-import Network
 import os.log
 
 /// 网络请求的基础配置
 final class NetworkClient {
     static let shared = NetworkClient()
 
-    private let sessionDelegate: PixivURLSessionDelegate
-    private var session: URLSession
-    private var directImageSession: URLSession
-    private let maxAutomaticRetryCount = 1
-    private let directTCPFallbackPolicy = PixivDirectTCPFallbackPolicy()
-    private let h3AttemptTimeout: TimeInterval = 10
-    private let tcpFallbackTimeout: TimeInterval = 8
+    private let transfers = PixivTransferCoordinator()
     let maxDownloadRetryCount = 3
     let minimumParallelDownloadSize: Int64 = 1024 * 1024
     let downloadRangeSize: Int64 = 1024 * 1024
 
-    private init() {
-        let sessionDelegate = PixivURLSessionDelegate()
-        self.sessionDelegate = sessionDelegate
-        self.session = Self.makeSession(delegate: sessionDelegate)
-        self.directImageSession = Self.makeDirectImageSession(delegate: sessionDelegate)
+    private init() {}
 
-        NotificationCenter.default.addObserver(
-            forName: .networkModeDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.recreateSession()
-            }
-        }
+    var useDirectConnection: Bool { NetworkModeStore.shared.useDirectConnection }
+    var networkGeneration: UInt64 { transfers.generation }
 
-        NotificationCenter.default.addObserver(
-            forName: .imageDomainDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                await self?.directTCPFallbackPolicy.reset()
-            }
-        }
-    }
-
-    private static func makeSession(delegate: PixivURLSessionDelegate) -> URLSession {
-        let networkMode = NetworkModeStore.shared.currentMode
-
-        let config = URLSessionConfiguration.default
-        let langCode = Locale.current.language.languageCode?.identifier ?? "en"
-        let acceptLanguage = (langCode == "zh" || langCode.hasPrefix("zh-")) ? "zh-CN" : "en-US"
-        config.httpAdditionalHeaders = [
-            "User-Agent": "PixivIOSApp/6.7.1 (iOS 14.6; iPhone10,3) AppleWebKit/605.1.15",
-            "Accept-Language": acceptLanguage,
-            "Accept-Encoding": "gzip, deflate",
-        ]
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 300
-        config.waitsForConnectivity = true
-
-        if #available(macOS 15.4, iOS 18.4, *) {
-            config.usesClassicLoadingMode = false
-        }
-
-        if networkMode == .direct {
-            config.waitsForConnectivity = false
-        } else {
-            PixivProxySessionConfiguration.apply(NetworkModeStore.shared.activeCustomProxy, to: config)
-        }
-
-        return URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
-    }
-
-    private static func makeDirectImageSession(delegate: PixivURLSessionDelegate) -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.httpAdditionalHeaders = [
-            "User-Agent": "PixivIOSApp/6.7.1 (iOS 14.6; iPhone10,3) AppleWebKit/605.1.15",
-            "Accept-Language": "zh-CN",
-            "Accept-Encoding": "gzip, deflate",
-        ]
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 300
-        config.waitsForConnectivity = false
-        if #available(macOS 15.4, iOS 18.4, *) {
-            config.usesClassicLoadingMode = true
-        }
-        return URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
-    }
-
-    private func recreateSession() {
-        let previousSession = session
-        let previousDirectImageSession = directImageSession
-        session = Self.makeSession(delegate: sessionDelegate)
-        directImageSession = Self.makeDirectImageSession(delegate: sessionDelegate)
-        cancelInFlightRequests(in: previousSession)
-        cancelInFlightRequests(in: previousDirectImageSession)
-        let fallbackPolicy = directTCPFallbackPolicy
-        Task {
-            await fallbackPolicy.reset()
-            await PixivDirectConnection.shared.closeAllConnections()
-        }
-    }
-
-    /// 是否启用 HTTP/3 优先网络路径
-    var useDirectConnection: Bool {
-        NetworkModeStore.shared.useDirectConnection
-    }
-
-    /// 取消所有进行中的 URLSession 请求（网络模式切换时调用）
-    private func cancelInFlightRequests(in session: URLSession) {
-        Task {
-            let (dataTasks, uploadTasks, downloadTasks) = await session.tasks
-            let allTasks = dataTasks + uploadTasks + downloadTasks
-            allTasks.forEach { $0.cancel() }
-            session.invalidateAndCancel()
-            AppLog.network.debug("网络模式切换: 已取消 \(allTasks.count) 个进行中的请求")
-        }
-    }
-
-    private func applyDirectRequestOptions(to request: inout URLRequest) {
-        guard useDirectConnection,
-              let host = request.url?.host,
-              PixivNetworkConfiguration.supportsHTTP3DirectConnection(host: host) else {
-            return
-        }
-
-        request.assumesHTTP3Capable = true
-    }
-
-    private func shouldUseDirectTransport(for request: URLRequest) -> Bool {
-        guard useDirectConnection,
-              let url = request.url,
-              url.scheme?.lowercased() == "https",
-              let host = url.host else {
-            return false
-        }
-
-        return PixivNetworkConfiguration.supportsHTTP3DirectConnection(host: host)
-    }
-
-    private func shouldUseDirectImageSession(for request: URLRequest) -> Bool {
-        guard useDirectConnection,
-              let host = request.url?.host else {
-            return false
-        }
-
-        return PixivNetworkConfiguration.isPixivImageHost(host)
-    }
-
-    private func makeDirectImageSessionRequest(_ request: URLRequest) -> URLRequest {
-        guard let url = request.url,
-              let originalHost = url.host,
-              PixivNetworkConfiguration.isPixivImageHost(originalHost) else {
-            return request
-        }
-
-        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        components?.host = "s.pximg.net"
-
-        var rewrittenRequest = request
-        if let rewrittenURL = components?.url {
-            rewrittenRequest.url = rewrittenURL
-        }
-        rewrittenRequest.setValue(originalHost, forHTTPHeaderField: "Host")
-        rewrittenRequest.assumesHTTP3Capable = false
-        return rewrittenRequest
+    func checkNetworkGeneration(_ generation: UInt64) throws {
+        try Task.checkCancellation()
+        guard generation == networkGeneration else { throw CancellationError() }
     }
 
     /// 发送 GET 请求
@@ -175,7 +27,9 @@ final class NetworkClient {
         responseType: T.Type,
         isLongContent: Bool = false
     ) async throws -> T {
-        return try await urlSessionGet(from: url, headers: headers, responseType: responseType, isLongContent: isLongContent)
+        var request = URLRequest(url: url)
+        request.allHTTPHeaderFields = headers
+        return try await perform(request, responseType: responseType, isLongContent: isLongContent)
     }
 
     /// 发送 POST 请求
@@ -186,7 +40,11 @@ final class NetworkClient {
         responseType: T.Type,
         isLongContent: Bool = false
     ) async throws -> T {
-        return try await urlSessionPost(to: url, body: body, headers: headers, responseType: responseType, isLongContent: isLongContent)
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        request.allHTTPHeaderFields = headers
+        return try await perform(request, responseType: responseType, isLongContent: isLongContent)
     }
 
     /// 下载文件
@@ -195,7 +53,12 @@ final class NetworkClient {
         headers: [String: String] = [:],
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> (URL, URLResponse) {
-        try await downloadWithByteProgress(from: url, headers: headers) { received, total in
+        try await concurrentDownload(
+            from: url,
+            headers: headers,
+            destinationURL: nil,
+            concurrency: UserSettingStore.shared.userSetting.downloadConcurrency
+        ) { received, total in
             guard let onProgress else { return }
 
             if let total, total > 0 {
@@ -211,587 +74,94 @@ final class NetworkClient {
     func fetchImageData(
         from url: URL,
         headers: [String: String] = [:],
-        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil
+        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil,
+        deadline: PixivRequestDeadline? = nil
     ) async throws -> Data {
-        let (data, _) = try await fetchImageDataWithResponse(
-            from: url,
-            headers: headers,
-            onProgress: onProgress
-        )
-        return data
+        try await fetchImageDataWithResponse(from: url, headers: headers, onProgress: onProgress, deadline: deadline).0
     }
 
     func fetchImageDataWithResponse(
         from url: URL,
         headers: [String: String] = [:],
-        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil
+        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil,
+        deadline: PixivRequestDeadline? = nil
     ) async throws -> (Data, HTTPURLResponse) {
-        if let onProgress {
-            return try await fetchImageDataWithByteProgress(
-                from: url,
-                headers: headers,
-                onProgress: onProgress
-            )
-        }
-
         var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        for (key, value) in headers {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        let (data, response) = try await urlSessionData(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw NetworkError.invalidResponse
-        }
-        guard (200...299).contains(httpResponse.statusCode) else {
-            throw NetworkError.httpError(httpResponse.statusCode)
-        }
-        return (data, httpResponse)
-    }
-
-    private func fetchImageDataWithByteProgress(
-        from url: URL,
-        headers: [String: String],
-        onProgress: @escaping @Sendable (Int64, Int64?) -> Void
-    ) async throws -> (Data, HTTPURLResponse) {
-        let imageKey = PixivImageRequestLogContext.key(for: url)
-        var request = URLRequest(url: PixivNetworkConfiguration.routedImageURL(from: url))
-        request.httpMethod = "GET"
-        for (key, value) in headers {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        applyDirectRequestOptions(to: &request)
-
-        let requestSession: URLSession
-        if shouldUseDirectImageSession(for: request) {
-            request = makeDirectImageSessionRequest(request)
-            requestSession = directImageSession
-        } else {
-            requestSession = session
-        }
-
-        do {
-            return try await sessionDelegate.stream(
-                session: requestSession,
-                request: request,
-                destination: .memory(imageKey: imageKey, progress: onProgress)
-            )
-        } catch let failure as PixivImageResponseFailure {
-            try Task.checkCancellation()
-            AppLog.network.error(
-                "image byte stream retry via file stream imageKey=\(imageKey, privacy: .public) reason=\(failure.underlying.localizedDescription, privacy: .public)"
-            )
-            let fallbackURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("\(UUID().uuidString).image")
-            defer {
-                try? FileManager.default.removeItem(at: fallbackURL)
-            }
-            let (downloadURL, fallbackResponse) = try await downloadWithByteProgress(
-                from: url,
-                headers: headers,
-                destinationURL: fallbackURL,
-                concurrencyOverride: 1,
-                onProgress: onProgress
-            )
-            guard let httpResponse = fallbackResponse as? HTTPURLResponse else {
-                throw NetworkError.invalidResponse
-            }
-            guard (200...299).contains(httpResponse.statusCode) else {
-                throw NetworkError.httpError(httpResponse.statusCode)
-            }
-            let data = try Data(contentsOf: downloadURL)
-            AppLog.network.info(
-                "image byte stream file retry completed imageKey=\(imageKey, privacy: .public) receivedBytes=\(data.count) totalBytes=\(httpResponse.expectedContentLength)"
-            )
-            return (data, httpResponse)
-        }
-    }
-
-    /// 下载文件（字节级进度）
-    func downloadWithByteProgress(
-        from url: URL,
-        headers: [String: String] = [:],
-        destinationURL: URL? = nil,
-        concurrencyOverride: Int? = nil,
-        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil
-    ) async throws -> (URL, URLResponse) {
-        let concurrency: Int
-        if let concurrencyOverride {
-            concurrency = concurrencyOverride
-        } else {
-            concurrency = await MainActor.run {
-                UserSettingStore.shared.userSetting.downloadConcurrency
-            }
-        }
-        return try await concurrentDownload(
-            from: url,
-            headers: headers,
-            destinationURL: destinationURL,
-            concurrency: concurrency,
-            onProgress: onProgress
+        request.allHTTPHeaderFields = headers
+        return try await transfers.send(
+            request,
+            destination: .image(PixivImageRequestLogContext.key(for: url), onProgress),
+            deadline: deadline ?? PixivRequestDeadline(timeoutInterval: 300)
         )
-    }
-
-    // MARK: - URLSession 实现
-
-    private func urlSessionGet<T: Decodable>(
-        from url: URL,
-        headers: [String: String],
-        responseType: T.Type,
-        isLongContent: Bool
-    ) async throws -> T {
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-
-        for (key, value) in headers {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-
-        return try await perform(request, responseType: responseType, isLongContent: isLongContent)
-    }
-
-    private func urlSessionPost<T: Decodable>(
-        to url: URL,
-        body: Data?,
-        headers: [String: String],
-        responseType: T.Type,
-        isLongContent: Bool
-    ) async throws -> T {
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        if let body = body {
-            request.httpBody = body
-        }
-
-        for (key, value) in headers {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-
-        return try await perform(request, responseType: responseType, isLongContent: isLongContent)
     }
 
     /// 执行请求
     private func perform<T: Decodable>(
         _ request: URLRequest,
         responseType: T.Type,
-        isLongContent: Bool,
-        retryCount: Int = 0
+        isLongContent: Bool
     ) async throws -> T {
-        if retryCount == 0 {
-            return try await LogContext.withContext(["req": LogContext.makeID()]) {
-                try await performRequest(
-                    request,
-                    responseType: responseType,
-                    isLongContent: isLongContent,
-                    retryCount: 0
-                )
+        let deadline = PixivRequestDeadline(timeoutInterval: request.timeoutInterval)
+        let generation = networkGeneration
+        return try await LogContext.withContext(["req": LogContext.makeID()]) {
+            var request = request
+            if hasAuthorizationHeader(request.allHTTPHeaderFields ?? [:]), AccountStore.shared.isTokenExpired() {
+                try? await SessionManager.shared.refreshTokenIfNeeded()
+                SessionManager.shared.applyFreshAuthHeaders(to: &request)
+            }
+            var refreshed = false
+            while true {
+                try checkNetworkGeneration(generation)
+                debugPrintRequest(request)
+                let (data, response) = try await transfers.send(request, deadline: deadline)
+                if (200...299).contains(response.statusCode) {
+                    let decoded = try decodeResponse(data: data, responseType: responseType)
+                    debugPrintSuccess(request, data: data)
+                    return decoded
+                }
+                debugPrintResponse(response, data: data, isLongContent: isLongContent)
+                let headers = request.allHTTPHeaderFields ?? [:]
+                guard !refreshed, shouldRefreshToken(statusCode: response.statusCode, headers: headers, data: data) else {
+                    throw NetworkError.httpError(response.statusCode)
+                }
+                #if DEBUG
+                AppLog.token.debug("检测到 OAuth 错误，尝试刷新 token...")
+                #endif
+                try await SessionManager.shared.refreshTokenIfNeeded(failedToken: bearerToken(from: headers), force: true)
+                #if DEBUG
+                AppLog.token.info("Token 刷新成功，重试请求")
+                #endif
+                refreshed = true
+                SessionManager.shared.applyFreshAuthHeaders(to: &request)
             }
         }
-        return try await performRequest(
-            request,
-            responseType: responseType,
-            isLongContent: isLongContent,
-            retryCount: retryCount
-        )
     }
 
-    private func performRequest<T: Decodable>(
-        _ request: URLRequest,
-        responseType: T.Type,
-        isLongContent: Bool,
-        retryCount: Int
-    ) async throws -> T {
-        var request = request
-        let initialHeaders = request.allHTTPHeaderFields ?? [:]
-        if retryCount == 0,
-           hasAuthorizationHeader(initialHeaders),
-           AccountStore.shared.isTokenExpired() {
-            try? await SessionManager.shared.refreshTokenIfNeeded()
-            SessionManager.shared.applyFreshAuthHeaders(to: &request)
-        }
-
-        applyDirectRequestOptions(to: &request)
-        debugPrintRequest(request)
-
-        let (data, response) = try await urlSessionData(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw NetworkError.invalidResponse
-        }
-
-        if (200...299).contains(httpResponse.statusCode) {
-            let decoded = try decodeResponse(data: data, responseType: responseType)
-            debugPrintSuccess(request, data: data)
-            return decoded
-        }
-
-        debugPrintResponse(httpResponse, data: data, isLongContent: isLongContent)
-
-        if shouldRefreshToken(
-            statusCode: httpResponse.statusCode,
-            headers: request.allHTTPHeaderFields ?? [:],
-            data: data
-        ) {
-            #if DEBUG
-            AppLog.token.debug("检测到 OAuth 错误，尝试刷新 token...")
-            #endif
-            let failedToken = bearerToken(from: request.allHTTPHeaderFields ?? [:])
-            try await SessionManager.shared.refreshTokenIfNeeded(failedToken: failedToken, force: true)
-
-            #if DEBUG
-            AppLog.token.info("Token 刷新成功，重试请求")
-            #endif
-
-            if retryCount < 1 {
-                var newRequest = request
-                SessionManager.shared.applyFreshAuthHeaders(to: &newRequest)
-                return try await performRequest(newRequest, responseType: responseType, isLongContent: isLongContent, retryCount: retryCount + 1)
-            }
-        }
-
-        throw NetworkError.httpError(httpResponse.statusCode)
-    }
-
-    func urlSessionDownloadWithByteProgress(
+    func downloadFileWithByteProgress(
         from url: URL,
         headers: [String: String],
         destinationURL: URL? = nil,
         onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil,
-        maxRetryCount: Int? = nil
+        maxRetryCount: Int? = nil,
+        deadline: PixivRequestDeadline? = nil
     ) async throws -> (URL, URLResponse) {
-        let retryLimit = maxRetryCount ?? maxAutomaticRetryCount
-        let tempURL = destinationURL ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tmp")
-        if !FileManager.default.fileExists(atPath: tempURL.path(percentEncoded: false)) {
-            FileManager.default.createFile(atPath: tempURL.path(percentEncoded: false), contents: nil)
-        }
-
-        var shouldCleanupTemporaryFile = destinationURL == nil
-        defer {
-            if shouldCleanupTemporaryFile {
-                try? FileManager.default.removeItem(at: tempURL)
-            }
-        }
-
-        var retryCount = 0
-        let retryState = PixivDownloadRetryState()
-        var restartedFromBeginning = false
-        while true {
-            do {
-                let result = try await urlSessionDownloadAttempt(
-                    from: url,
-                    headers: headers,
-                    destinationURL: tempURL,
-                    onProgress: onProgress,
-                    retryState: retryState
-                )
-                shouldCleanupTemporaryFile = false
-                return result
-            } catch let error as URLSessionHTTPError {
-                if error.statusCode == 416,
-                   !pixivContainsHeader("Range", in: headers),
-                   !restartedFromBeginning,
-                   fileSize(at: tempURL) > 0 {
-                    try truncateFile(at: tempURL)
-                    retryState.reset()
-                    restartedFromBeginning = true
-                    continue
-                }
-                guard retryCount < retryLimit, isRetryableHTTPStatus(error.statusCode) else {
-                    throw NetworkError.httpError(error.statusCode)
-                }
-
-                let delay = downloadRetryDelay(retryCount: retryCount, retryAfterMilliseconds: error.retryAfterMilliseconds)
-                retryCount += 1
-                try await waitBeforeRetry(milliseconds: delay)
-            } catch NetworkError.rangeNotSupported {
-                guard !pixivContainsHeader("Range", in: headers),
-                      !restartedFromBeginning,
-                      fileSize(at: tempURL) > 0 else {
-                    throw NetworkError.rangeNotSupported
-                }
-                try truncateFile(at: tempURL)
-                retryState.reset()
-                restartedFromBeginning = true
-            } catch {
-                guard retryCount < retryLimit,
-                      isRetryableNetworkError(error) else {
-                    throw error
-                }
-
-                let delay = downloadRetryDelay(retryCount: retryCount)
-                retryCount += 1
-                try await waitBeforeRetry(milliseconds: delay)
-            }
-        }
-    }
-
-    private func urlSessionDownloadAttempt(
-        from url: URL,
-        headers: [String: String],
-        destinationURL: URL,
-        onProgress: (@Sendable (Int64, Int64?) -> Void)?,
-        retryState: PixivDownloadRetryState
-    ) async throws -> (URL, URLResponse) {
-        var request = URLRequest(url: PixivNetworkConfiguration.routedImageURL(from: url))
-        applyDirectRequestOptions(to: &request)
-        for (key, value) in headers {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        let requestedRange = request.value(forHTTPHeaderField: "Range")
-        let requestedIfRange = request.value(forHTTPHeaderField: "If-Range")
-
-        let downloadedBytes = try prepareDownloadResume(
-            for: &request,
-            destinationURL: destinationURL,
-            retryState: retryState
-        )
-
-        let usesDirectImageSession = shouldUseDirectImageSession(for: request)
-        if shouldUseDirectTransport(for: request), !usesDirectImageSession {
-            if await shouldPreferDirectTCP(for: request) {
-                let tcpDeadline = PixivRequestDeadline(
-                    timeoutInterval: min(request.timeoutInterval, tcpFallbackTimeout)
-                )
-                return try await directDownloadAttempt(
-                    request: request,
-                    destinationURL: destinationURL,
-                    downloadedBytes: downloadedBytes,
-                    onProgress: onProgress,
-                    retryState: retryState,
-                    deadline: tcpDeadline,
-                    useTCPFallback: true,
-                )
-            }
-
-            do {
-                let h3Deadline = PixivNetworkConfiguration.isHTTP3ImageRelayHost(request.url?.host ?? "")
-                    ? PixivRequestDeadline(timeoutInterval: min(request.timeoutInterval, h3AttemptTimeout))
-                    : nil
-                return try await directDownloadAttempt(
-                    request: request,
-                    destinationURL: destinationURL,
-                    downloadedBytes: downloadedBytes,
-                    onProgress: onProgress,
-                    retryState: retryState,
-                    deadline: h3Deadline
-                )
-            } catch {
-                guard let host = request.url?.host,
-                      PixivNetworkConfiguration.isHTTP3ImageRelayHost(host),
-                      !(error is CancellationError),
-                      isRetryableNetworkError(error) else {
-                    throw error
-                }
-
-                if let origin = directOrigin(for: request) {
-                    await directTCPFallbackPolicy.recordH3Failure(for: origin)
-                }
-
-                let partialBytes = fileSize(at: destinationURL)
-                let validator = retryState.strongValidator
-                var fallbackRequest = request
-                let fallbackDownloadedBytes: Int64
-                if partialBytes > 0, let validator {
-                    fallbackDownloadedBytes = partialBytes
-                    fallbackRequest.setValue(
-                        validator,
-                        forHTTPHeaderField: "If-Range"
-                    )
-                    fallbackRequest.setValue(
-                        resumedRangeHeader(originalRange: requestedRange, downloadedBytes: partialBytes),
-                        forHTTPHeaderField: "Range"
-                    )
-                } else {
-                    try truncateFile(at: destinationURL)
-                    retryState.reset()
-                    fallbackDownloadedBytes = 0
-                    fallbackRequest.setValue(requestedRange, forHTTPHeaderField: "Range")
-                    fallbackRequest.setValue(requestedIfRange, forHTTPHeaderField: "If-Range")
-                }
-                fallbackRequest.assumesHTTP3Capable = false
-                let tcpDeadline = PixivRequestDeadline(
-                    timeoutInterval: min(request.timeoutInterval, tcpFallbackTimeout)
-                )
-                return try await directDownloadAttempt(
-                    request: fallbackRequest,
-                    destinationURL: destinationURL,
-                    downloadedBytes: fallbackDownloadedBytes,
-                    onProgress: onProgress,
-                    retryState: retryState,
-                    deadline: tcpDeadline,
-                    useTCPFallback: true
-                )
-            }
-        }
-
-        if usesDirectImageSession {
-            request = makeDirectImageSessionRequest(request)
-        }
-
-        let writer = PixivDownloadFileWriter(destinationURL: destinationURL, onProgress: onProgress)
-        defer {
-            try? writer.close()
-        }
-        let imageSession = usesDirectImageSession ? directImageSession : session
-        let expectedRequestRange = parseRequestRange(request.value(forHTTPHeaderField: "Range"))
-        let resumeValidator = request.value(forHTTPHeaderField: "If-Range")
-        let (_, response) = try await sessionDelegate.stream(
-            session: imageSession,
-            request: request,
-            destination: .file(writer) { httpResponse in
-                guard (200...299).contains(httpResponse.statusCode) else {
-                    throw URLSessionHTTPError(
-                        statusCode: httpResponse.statusCode,
-                        retryAfterMilliseconds: pixivRetryAfterMilliseconds(httpResponse)
-                    )
-                }
-
-                if httpResponse.statusCode == 206 {
-                    guard let expectedRange = expectedRequestRange,
-                          let contentRange = pixivContentRange(httpResponse.value(forHTTPHeaderField: "Content-Range")),
-                          contentRange.start == expectedRange.start,
-                          expectedRange.end.map({ contentRange.end == $0 }) ?? true else {
-                        throw NetworkError.rangeNotSupported
-                    }
-                    if let ifRange = resumeValidator,
-                       pixivStrongEntityTag(httpResponse.value(forHTTPHeaderField: "ETag")) != pixivStrongEntityTag(ifRange) {
-                        throw NetworkError.rangeNotSupported
-                    }
-                }
-
-                let isPartial = httpResponse.statusCode == 206
-                let append = isPartial && downloadedBytes > 0
-                let totalBytes: Int64?
-                if let contentRange = pixivContentRange(httpResponse.value(forHTTPHeaderField: "Content-Range")) {
-                    totalBytes = contentRange.total
-                } else if httpResponse.expectedContentLength > 0 {
-                    totalBytes = httpResponse.expectedContentLength + (append ? downloadedBytes : 0)
-                } else {
-                    totalBytes = nil
-                }
-                try writer.begin(
-                    append: append,
-                    receivedBytes: append ? downloadedBytes : 0,
-                    totalBytes: totalBytes
-                )
-                retryState.update(from: httpResponse)
-            }
-        )
-        return (destinationURL, response)
-    }
-
-    private func directDownloadAttempt(
-        request originalRequest: URLRequest,
-        destinationURL: URL,
-        downloadedBytes: Int64,
-        onProgress: (@Sendable (Int64, Int64?) -> Void)?,
-        retryState: PixivDownloadRetryState,
-        deadline: PixivRequestDeadline?,
-        useTCPFallback: Bool = false
-    ) async throws -> (URL, URLResponse) {
-        var request = originalRequest
-        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        let expectedRange = parseRequestRange(request.value(forHTTPHeaderField: "Range"))
-        let requestedIfRange = request.value(forHTTPHeaderField: "If-Range")
-        let writer = PixivDownloadFileWriter(destinationURL: destinationURL, onProgress: onProgress)
-        defer { try? writer.close() }
-
-        let handleResponse: @Sendable (HTTPURLResponse) throws -> Void = { response in
-            guard (200...299).contains(response.statusCode) else {
-                throw PixivDirectConnectionError.httpStatus(
-                    response.statusCode,
-                    retryAfterMilliseconds: pixivRetryAfterMilliseconds(response)
-                )
-            }
-            guard pixivResponseUsesIdentityEncoding(response) else {
-                throw PixivDirectConnectionError.unsupportedContentEncoding
-            }
-
-            let responseRange = pixivContentRange(response.value(forHTTPHeaderField: "Content-Range"))
-            if response.statusCode == 206 {
-                guard let expectedRange,
-                      let responseRange,
-                      responseRange.start == expectedRange.start,
-                      expectedRange.end.map({ responseRange.end == $0 }) ?? true else {
-                    throw PixivDirectConnectionError.invalidRangeResponse
-                }
-                if let requestedIfRange,
-                   let expectedValidator = pixivStrongEntityTag(requestedIfRange),
-                   pixivStrongEntityTag(response.value(forHTTPHeaderField: "ETag")) != expectedValidator {
-                    throw PixivDirectConnectionError.invalidRangeResponse
-                }
-            }
-
-            let append = response.statusCode == 206 && downloadedBytes > 0
-            let totalBytes: Int64?
-            if let responseRange {
-                totalBytes = responseRange.total
-            } else if response.expectedContentLength > 0 {
-                totalBytes = response.expectedContentLength + (append ? downloadedBytes : 0)
-            } else {
-                totalBytes = nil
-            }
-            try writer.begin(
-                append: append,
-                receivedBytes: append ? downloadedBytes : 0,
-                totalBytes: totalBytes
-            )
-            retryState.update(from: response)
-        }
-
-        let streamResult: (HTTPURLResponse, Int64)
+        let file = destinationURL ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tmp")
+        var request = URLRequest(url: url)
+        request.allHTTPHeaderFields = headers
         do {
-            if useTCPFallback {
-                streamResult = try await PixivDirectConnection.shared.tcpStream(
-                    for: request,
-                    deadline: deadline,
-                    onResponse: handleResponse,
-                    onBody: writer.append
-                )
-            } else {
-                streamResult = try await PixivDirectConnection.shared.stream(
-                    for: request,
-                    deadline: deadline,
-                    onResponse: handleResponse,
-                    onBody: writer.append
-                )
-            }
+            let (_, response) = try await transfers.send(
+                request,
+                destination: .file(PixivFileTransfer(url: file, progress: onProgress)),
+                deadline: deadline ?? PixivRequestDeadline(timeoutInterval: 300),
+                maxRetries: maxRetryCount ?? 1
+            )
+            try Task.checkCancellation()
+            return (file, response)
         } catch {
-            if useTCPFallback, let origin = directOrigin(for: request) {
-                await directTCPFallbackPolicy.recordTCPFailure(for: origin)
-            }
-            if let directError = error as? PixivDirectConnectionError {
-                if case let .httpStatus(statusCode, retryAfterMilliseconds) = directError {
-                    throw URLSessionHTTPError(
-                        statusCode: statusCode,
-                        retryAfterMilliseconds: retryAfterMilliseconds
-                    )
-                }
-                if case .invalidRangeResponse = directError {
-                    throw NetworkError.rangeNotSupported
-                }
-            }
+            if destinationURL == nil { try? FileManager.default.removeItem(at: file) }
             throw error
         }
-
-        try writer.close()
-        if streamResult.0.statusCode == 206,
-           let contentRange = parseContentRange(streamResult.0.value(forHTTPHeaderField: "Content-Range")),
-           streamResult.1 != contentRange.end - contentRange.start + 1 {
-            throw PixivDirectConnectionError.incompleteResponse
-        }
-        if let origin = directOrigin(for: request) {
-            if useTCPFallback {
-                _ = await directTCPFallbackPolicy.recordTCPSuccess(for: origin)
-            } else {
-                await directTCPFallbackPolicy.recordH3Success(for: origin)
-            }
-        }
-        return (destinationURL, streamResult.0)
-
     }
-
-    // MARK: - 工具方法
 
     private func hasAuthorizationHeader(_ headers: [String: String]) -> Bool {
         headers.contains { key, value in
@@ -810,18 +180,6 @@ final class NetworkClient {
             return String(header.dropFirst(prefix.count))
         }
         return header
-    }
-
-    private func isRefreshTokenRequest(_ request: URLRequest) -> Bool {
-        guard request.httpMethod?.uppercased() == "POST",
-              let url = request.url,
-              url.host?.lowercased() == "oauth.secure.pixiv.net",
-              url.path == "/auth/token",
-              let body = request.httpBody,
-              let bodyString = String(data: body, encoding: .utf8) else {
-            return false
-        }
-        return bodyString.contains("grant_type=refresh_token")
     }
 
     /// 判断是否应将请求视为令牌失效。只对携带 Authorization 的业务请求刷新，
@@ -847,369 +205,8 @@ final class NetworkClient {
             || details.contains("authorization")
     }
 
-    private func urlSessionData(
-        for request: URLRequest,
-        retryCount: Int = 0,
-        deadline: PixivRequestDeadline? = nil
-    ) async throws -> (Data, URLResponse) {
-        let deadline = deadline ?? PixivRequestDeadline(timeoutInterval: request.timeoutInterval)
-        var request = request
-        try deadline.apply(to: &request)
-        if let url = request.url {
-            request.url = PixivNetworkConfiguration.routedImageURL(from: url)
-        }
-        applyDirectRequestOptions(to: &request)
-        let retryRequest = request
-        let usesDirectTransport = shouldUseDirectTransport(for: request)
-        let result: (Data, URLResponse)
-        var didAttemptTCPFallback = false
-        do {
-            if shouldUseDirectImageSession(for: request) {
-                request = makeDirectImageSessionRequest(request)
-                result = try await directImageSession.data(for: request)
-            } else if usesDirectTransport {
-                let method = request.httpMethod?.uppercased() ?? "GET"
-                let canRetrySafely = method == "GET" || method == "HEAD" || isRefreshTokenRequest(request)
-                let origin = directOrigin(for: request)
-
-                if canRetrySafely, let origin, await directTCPFallbackPolicy.prefersTCP(for: origin) {
-                    didAttemptTCPFallback = true
-                    result = try await directTCPFallback(
-                        for: request,
-                        origin: origin,
-                        deadline: deadline,
-                        cause: "origin TCP preference"
-                    )
-                } else {
-                    let h3Deadline = canRetrySafely
-                        ? PixivRequestDeadline(timeoutInterval: min(deadline.remainingTimeInterval, h3AttemptTimeout))
-                        : deadline
-                    do {
-                        result = try await PixivDirectConnection.shared.data(for: request, deadline: h3Deadline)
-                    } catch {
-                        guard canRetrySafely,
-                              let origin,
-                              isRetryableNetworkError(error),
-                              deadline.remainingTimeInterval > 0 else {
-                            throw error
-                        }
-
-                        await directTCPFallbackPolicy.recordH3Failure(for: origin)
-                        didAttemptTCPFallback = true
-                        result = try await directTCPFallback(
-                            for: request,
-                            origin: origin,
-                            deadline: deadline,
-                            cause: error.localizedDescription
-                        )
-                    }
-                }
-            } else {
-                result = try await session.data(for: request)
-            }
-            try deadline.check()
-            if usesDirectTransport,
-               !didAttemptTCPFallback,
-               let origin = directOrigin(for: request) {
-                await directTCPFallbackPolicy.recordH3Success(for: origin)
-            }
-        } catch {
-            guard !didAttemptTCPFallback,
-                  retryCount < maxAutomaticRetryCount,
-                  isRetryableURLSessionRequest(retryRequest),
-                  isRetryableNetworkError(error) else {
-                throw error
-            }
-
-            try await waitBeforeRetry(deadline: deadline)
-            return try await urlSessionData(
-                for: retryRequest,
-                retryCount: retryCount + 1,
-                deadline: deadline
-            )
-        }
-
-        guard retryCount < maxAutomaticRetryCount,
-              isRetryableURLSessionRequest(retryRequest),
-              let httpResponse = result.1 as? HTTPURLResponse,
-              isRetryableHTTPStatus(httpResponse.statusCode) else {
-            return result
-        }
-
-        try await waitBeforeRetry(after: httpResponse, deadline: deadline)
-        return try await urlSessionData(
-            for: retryRequest,
-            retryCount: retryCount + 1,
-            deadline: deadline
-        )
-    }
-
-    private func directOrigin(for request: URLRequest) -> String? {
-        guard let url = request.url,
-              let scheme = url.scheme?.lowercased(),
-              let host = url.host?.lowercased() else {
-            return nil
-        }
-        let port = url.port ?? (scheme == "https" ? 443 : 80)
-        return "\(scheme)://\(host):\(port)"
-    }
-
-    private func prepareDownloadResume(
-        for request: inout URLRequest,
-        destinationURL: URL,
-        retryState: PixivDownloadRetryState
-    ) throws -> Int64 {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: destinationURL.path(percentEncoded: false)),
-              let fileSize = attributes[.size] as? NSNumber else {
-            return 0
-        }
-
-        let downloadedBytes = fileSize.int64Value
-        guard downloadedBytes > 0 else { return downloadedBytes }
-
-        let originalRange = request.value(forHTTPHeaderField: "Range")
-        if let parsedRange = parseRequestRange(originalRange),
-           let end = parsedRange.end,
-           downloadedBytes >= end - parsedRange.start + 1 {
-            try truncateFile(at: destinationURL)
-            return 0
-        }
-
-        if let validator = retryState.strongValidator
-            ?? strongEntityTag(request.value(forHTTPHeaderField: "If-Range")) {
-            request.setValue(validator, forHTTPHeaderField: "If-Range")
-            request.setValue(
-                resumedRangeHeader(originalRange: originalRange, downloadedBytes: downloadedBytes),
-                forHTTPHeaderField: "Range"
-            )
-            return downloadedBytes
-        }
-
-        try truncateFile(at: destinationURL)
-        return 0
-    }
-
-    private func shouldPreferDirectTCP(for request: URLRequest) async -> Bool {
-        guard let host = request.url?.host,
-              PixivNetworkConfiguration.isHTTP3ImageRelayHost(host),
-              let origin = directOrigin(for: request) else {
-            return false
-        }
-        return await directTCPFallbackPolicy.prefersTCP(for: origin)
-    }
-
-    private func directTCPFallback(
-        for request: URLRequest,
-        origin: String,
-        deadline: PixivRequestDeadline,
-        cause: String
-    ) async throws -> (Data, URLResponse) {
-        guard useDirectConnection else {
-            throw CancellationError()
-        }
-        let timeout = min(deadline.remainingTimeInterval, tcpFallbackTimeout)
-        guard timeout > 0 else {
-            throw PixivDirectConnectionError.timedOut
-        }
-
-        let fallbackDeadline = PixivRequestDeadline(timeoutInterval: timeout)
-        var fallbackRequest = request
-        fallbackRequest.assumesHTTP3Capable = false
-        try fallbackDeadline.apply(to: &fallbackRequest)
-
-        AppLog.network.info(
-            "HTTP/1.1 TCP fallback started origin=\(origin, privacy: .public) cause=\(cause, privacy: .public) timeout=\(timeout)"
-        )
-
-        let result: (Data, URLResponse)
-        do {
-            result = try await PixivDirectConnection.shared.tcpData(
-                for: fallbackRequest,
-                deadline: fallbackDeadline
-            )
-            try deadline.check()
-            try fallbackDeadline.check()
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            await directTCPFallbackPolicy.recordTCPFailure(for: origin)
-            let errorDescription: String
-            if let directError = error as? PixivDirectConnectionError,
-               case .timedOut = directError {
-                errorDescription = "HTTP/1.1 TCP 直连请求超时"
-            } else {
-                errorDescription = error.localizedDescription
-            }
-            AppLog.network.error(
-                "HTTP/1.1 TCP fallback failed origin=\(origin, privacy: .public) cause=\(cause, privacy: .public) error=\(errorDescription, privacy: .public)"
-            )
-            throw PixivDirectConnectionError.directTCPFallbackFailed
-        }
-
-        let tcpPreferenceEnabled = await directTCPFallbackPolicy.recordTCPSuccess(for: origin)
-        AppLog.network.info(
-            "HTTP/1.1 TCP fallback completed origin=\(origin, privacy: .public) status=\((result.1 as? HTTPURLResponse)?.statusCode ?? -1) preferenceEnabled=\(tcpPreferenceEnabled) cooldown=30s"
-        )
-        return result
-    }
-
-    private func isRetryableURLSessionRequest(_ request: URLRequest) -> Bool {
-        let method = request.httpMethod?.uppercased() ?? "GET"
-        return method == "GET" || method == "HEAD" || isRefreshTokenRequest(request)
-    }
-
-    private func isRetryableNetworkError(_ error: Error) -> Bool {
-        guard !(error is CancellationError) else {
-            return false
-        }
-
-        if let directError = error as? PixivDirectConnectionError {
-            return directError.isRetryable
-        }
-
-        guard let urlError = error as? URLError else {
-            return false
-        }
-
-        switch urlError.code {
-        case .timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
-            return true
-        default:
-            return false
-        }
-    }
-
-    private func isRetryableHTTPStatus(_ statusCode: Int) -> Bool {
-        switch statusCode {
-        case 408, 429, 500, 502, 503, 504:
-            return true
-        default:
-            return false
-        }
-    }
-
     nonisolated func parseContentRange(_ value: String?) -> (start: Int64, end: Int64, total: Int64)? {
         pixivContentRange(value)
-    }
-
-    private func strongEntityTag(_ value: String?) -> String? {
-        pixivStrongEntityTag(value)
-    }
-
-    private func fileSize(at url: URL) -> Int64 {
-        guard let size = try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))[.size] as? NSNumber else {
-            return 0
-        }
-        return size.int64Value
-    }
-
-    private func truncateFile(at url: URL) throws {
-        if !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
-            FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil)
-        }
-        let handle = try FileHandle(forWritingTo: url)
-        try handle.truncate(atOffset: 0)
-        try handle.close()
-    }
-
-    private func parseRequestRange(_ value: String?) -> (start: Int64, end: Int64?)? {
-        guard let value else { return nil }
-        let components = value.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "=", maxSplits: 1)
-        guard components.count == 2,
-              components[0].caseInsensitiveCompare("bytes") == .orderedSame else {
-            return nil
-        }
-        let range = components[1].split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
-        guard range.count == 2,
-              let start = Int64(range[0]),
-              start >= 0 else {
-            return nil
-        }
-        let end: Int64?
-        if range[1].isEmpty {
-            end = nil
-        } else if let parsedEnd = Int64(range[1]), parsedEnd >= start {
-            end = parsedEnd
-        } else {
-            return nil
-        }
-        return (start, end)
-    }
-
-    private func downloadRetryDelay(retryCount: Int, retryAfterMilliseconds: Int? = nil) -> Int {
-        if let retryAfterMilliseconds {
-            return min(max(retryAfterMilliseconds, 0), 10_000)
-        }
-
-        let exponent = min(max(retryCount, 0), 5)
-        let baseDelay = min(500 * (1 << exponent), 10_000)
-        return Int(Double(baseDelay) * Double.random(in: 0.75...1.25))
-    }
-
-    private func retryAfterMilliseconds(for response: HTTPURLResponse?) -> Int? {
-        guard let retryAfter = response?.value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !retryAfter.isEmpty else {
-            return nil
-        }
-
-        if let seconds = Double(retryAfter), seconds.isFinite {
-            return Int(min(max(seconds, 0), 10) * 1_000)
-        }
-
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "EEE',' dd MMM yyyy HH':'mm':'ss 'GMT'"
-        guard let retryDate = formatter.date(from: retryAfter) else { return nil }
-        return Int(min(max(retryDate.timeIntervalSinceNow, 0), 10) * 1_000)
-    }
-
-    private func resumedRangeHeader(originalRange: String?, downloadedBytes: Int64) -> String {
-        guard let originalRange,
-              let rangeValue = originalRange.split(separator: "=", maxSplits: 1).last else {
-            return "bytes=\(downloadedBytes)-"
-        }
-
-        let rangeParts = rangeValue.split(separator: "-", maxSplits: 1).map(String.init)
-        guard let originalStart = rangeParts.first.flatMap(Int64.init) else {
-            return "bytes=\(downloadedBytes)-"
-        }
-
-        let resumedStart = originalStart + downloadedBytes
-        if rangeParts.count > 1,
-           let originalEnd = Int64(rangeParts[1]),
-           resumedStart <= originalEnd {
-            return "bytes=\(resumedStart)-\(originalEnd)"
-        }
-
-        return "bytes=\(resumedStart)-"
-    }
-
-    private func retryDelayMilliseconds(for response: HTTPURLResponse?) -> Int {
-        guard let retryAfter = response?.value(forHTTPHeaderField: "Retry-After"),
-              let seconds = Double(retryAfter.trimmingCharacters(in: .whitespacesAndNewlines)),
-              seconds.isFinite else {
-            return 500
-        }
-
-        return Int(min(max(seconds, 0), 10) * 1000)
-    }
-
-    private func waitBeforeRetry(
-        after response: HTTPURLResponse? = nil,
-        milliseconds: Int? = nil,
-        deadline: PixivRequestDeadline? = nil
-    ) async throws {
-        let delay = milliseconds ?? retryDelayMilliseconds(for: response)
-        if let deadline {
-            let remainingMilliseconds = deadline.remainingTimeInterval * 1_000
-            guard remainingMilliseconds > Double(delay) else {
-                throw PixivDirectConnectionError.timedOut
-            }
-        }
-        AppLog.network.debug("请求将在 \(delay)ms 后自动重试")
-        try await Task.sleep(for: .milliseconds(delay))
-        try deadline?.check()
     }
 
     /// 解码错误响应
@@ -1288,27 +285,14 @@ final class NetworkClient {
 
     /// 获取原始响应文本（用于 HTML 响应）
     func getRaw(url: URL, headers: [String: String] = [:]) async throws -> String {
-        return try await urlSessionGetRaw(url: url, headers: headers)
-    }
-
-    /// URLSession 模式获取原始响应文本
-    private func urlSessionGetRaw(url: URL, headers: [String: String]) async throws -> String {
         var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-
-        for (key, value) in headers {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
+        request.allHTTPHeaderFields = headers
 
         #if DEBUG
         AppLog.network.debug("GET \(url.absoluteString, privacy: .public)")
         #endif
 
-        let (data, response) = try await urlSessionData(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw NetworkError.invalidResponse
-        }
+        let (data, httpResponse) = try await transfers.send(request)
 
         guard (200...299).contains(httpResponse.statusCode) else {
             #if DEBUG
@@ -1334,10 +318,7 @@ final class NetworkClient {
         request.timeoutInterval = 8
         request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent")
         let start = Date()
-        let (_, response) = try await urlSessionData(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw NetworkError.invalidResponse
-        }
+        let (_, httpResponse) = try await transfers.send(request)
         guard (200...399).contains(httpResponse.statusCode) else {
             throw NetworkError.httpError(httpResponse.statusCode)
         }
@@ -1371,11 +352,6 @@ enum NetworkError: LocalizedError {
             return "服务器不支持分段下载"
         }
     }
-}
-
-private struct URLSessionHTTPError: Error {
-    let statusCode: Int
-    let retryAfterMilliseconds: Int?
 }
 
 /// API 端点定义

@@ -46,7 +46,7 @@ enum PixivImageRequestLogContext {
 
 actor PixivImageRequestPriorityState {
     private var priority: Float
-    private var onPromotion: (@Sendable (Float) async -> Void)?
+    private var promotionHandlers: [UUID: @Sendable (Float) async -> Void] = [:]
 
     init(priority: Float) {
         self.priority = priority
@@ -58,14 +58,27 @@ actor PixivImageRequestPriorityState {
         if priority >= ImageRequestPriority.visible {
             await PixivVisibleImageActivity.shared.resumeImage(self)
         }
-        await onPromotion?(priority)
+        let handlers = Array(promotionHandlers.values)
+        for handler in handlers {
+            await handler(priority)
+        }
     }
 
-    func observePromotions(after initial: Float, _ handler: @escaping @Sendable (Float) async -> Void) async {
-        onPromotion = handler
+    @discardableResult
+    func observePromotions(
+        after initial: Float,
+        _ handler: @escaping @Sendable (Float) async -> Void
+    ) async -> UUID {
+        let observerID = UUID()
+        promotionHandlers[observerID] = handler
         if priority > initial {
             await handler(priority)
         }
+        return observerID
+    }
+
+    func removePromotionObserver(_ observerID: UUID) {
+        promotionHandlers.removeValue(forKey: observerID)
     }
 
     func currentPriority() -> Float {
@@ -477,12 +490,14 @@ final class DirectImageDataProvider: ImageDataProvider {
 
         if usesSegmentedDownload {
             do {
+                let deadline = PixivRequestDeadline(timeoutInterval: 300)
                 data = try await NetworkClient.shared.concurrentDownloadData(
                     from: url,
                     headers: headers,
                     concurrency: configuredConcurrency ?? 1,
                     priorityState: priorityState,
-                    onProgress: onProgress
+                    onProgress: onProgress,
+                    deadline: deadline
                 )
                 if tracksVisibleActivity {
                     await PixivVisibleImageActivity.shared.end()
@@ -499,7 +514,18 @@ final class DirectImageDataProvider: ImageDataProvider {
                 throw error
             }
         } else {
-            guard let activeCount = await PixivImageRequestLimiter.shared.acquireWithCount(priority: activePriority) else {
+            let admissionID = UUID()
+            await priorityState.observePromotions(after: activePriority) { effectivePriority in
+                await PixivImageRequestLimiter.shared.promote(
+                    requestID: admissionID,
+                    to: effectivePriority
+                )
+            }
+            let admittedPriority = await priorityState.currentPriority()
+            guard let activeCount = await PixivImageRequestLimiter.shared.acquireWithCount(
+                priority: admittedPriority,
+                requestID: admissionID
+            ) else {
                 if tracksVisibleActivity { await PixivVisibleImageActivity.shared.end() }
                 throw CancellationError()
             }

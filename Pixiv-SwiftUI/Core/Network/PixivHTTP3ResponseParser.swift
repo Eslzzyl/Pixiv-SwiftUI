@@ -17,6 +17,8 @@ nonisolated final class PixivHTTP3ResponseParser: @unchecked Sendable {
     private let maxResponseBytes: Int?
     private let onResponse: (@Sendable (HTTPURLResponse) throws -> Void)?
     private let onBody: (@Sendable (Data) throws -> Void)?
+    private let callbackLock = NSRecursiveLock()
+    private var callbacksEnabled = true
     private let maxBufferedBytes = 128 * 1024 * 1024
     private var buffer = Data()
     private var body = Data()
@@ -75,6 +77,23 @@ nonisolated final class PixivHTTP3ResponseParser: @unchecked Sendable {
             negotiatedProtocol: "h3",
             bodyByteCount: bodyByteCount
         )
+    }
+
+    func disableCallbacks() {
+        callbackLock.lock()
+        callbacksEnabled = false
+        callbackLock.unlock()
+    }
+
+    private func invokeCallback(_ callback: () throws -> Void) throws {
+        callbackLock.lock()
+        defer { callbackLock.unlock() }
+        guard callbacksEnabled else { throw CancellationError() }
+        try callback()
+    }
+
+    var hasReceivedResponse: Bool {
+        statusCode != nil
     }
 
     func diagnosticSummary() -> String {
@@ -178,7 +197,11 @@ nonisolated final class PixivHTTP3ResponseParser: @unchecked Sendable {
         }
         if let onBody {
             do {
-                try onBody(payload)
+                try invokeCallback {
+                    try onBody(payload)
+                }
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 throw PixivDirectResponseCallbackError(error)
             }
@@ -247,7 +270,12 @@ nonisolated final class PixivHTTP3ResponseParser: @unchecked Sendable {
         }
         if let onResponse {
             do {
-                try onResponse(makeHTTPResponse(statusCode: blockStatus))
+                let response = try makeHTTPResponse(statusCode: blockStatus)
+                try invokeCallback {
+                    try onResponse(response)
+                }
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 throw PixivDirectResponseCallbackError(error)
             }

@@ -41,7 +41,7 @@ actor PixivHTTP3ConnectionPool {
         }
 
         if let stale = entries.removeValue(forKey: key) {
-            stale.connection.close()
+            stale.connection.closeWhenIdle()
         }
 
         let connection = PixivHTTP3PooledConnection(key: key) { [weak self] retiredConnection in
@@ -72,6 +72,12 @@ actor PixivHTTP3ConnectionPool {
             entries.removeValue(forKey: key)
             connection.closeWhenIdle()
         }
+    }
+
+    func reset() {
+        let connections = entries.values.map(\.connection)
+        entries.removeAll()
+        connections.forEach { $0.closeWhenIdle() }
     }
 
     func closeAll() {
@@ -256,10 +262,13 @@ nonisolated final class PixivHTTP3PooledConnection: @unchecked Sendable {
         isDraining = true
         let shouldClose = activeRequestStreams == 0 && !isClosed
         let group = shouldClose ? self.group : nil
+        let waiters = Array(readinessWaiters.values)
+        readinessWaiters.removeAll()
         if shouldClose {
             isClosed = true
         }
         lock.unlock()
+        waiters.forEach { $0.resume(throwing: CancellationError()) }
         group?.cancel()
     }
 
@@ -608,11 +617,14 @@ nonisolated final class PixivHTTP3PooledConnection: @unchecked Sendable {
         isDraining = true
         let shouldClose = activeRequestStreams == 0
         let group = shouldClose ? self.group : nil
+        let waiters = Array(readinessWaiters.values)
+        readinessWaiters.removeAll()
         if shouldClose {
             isClosed = true
         }
         lock.unlock()
 
+        waiters.forEach { $0.resume(throwing: CancellationError()) }
         onRetire(self)
         group?.cancel()
     }

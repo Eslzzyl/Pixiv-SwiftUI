@@ -35,6 +35,7 @@ struct ImageSaver {
     #endif
 
     static func saveToPhotosAlbum(data: Data, fileExtension: String = "jpg") async throws {
+        try Task.checkCancellation()
         #if os(iOS)
         let normalizedExtension = normalizedPhotoFileExtension(fileExtension)
         AppLog.download.debug("开始保存到相册，数据大小: \(data.count) bytes, 扩展名: \(normalizedExtension, privacy: .public)")
@@ -47,6 +48,7 @@ struct ImageSaver {
             break
         case .notDetermined:
             let newStatus = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            try Task.checkCancellation()
             AppLog.download.debug("请求权限后状态: \(newStatus.rawValue)")
             if newStatus != .authorized && newStatus != .limited {
                 throw ImageSaverError.permissionDenied
@@ -62,6 +64,7 @@ struct ImageSaver {
             .appendingPathExtension(normalizedExtension)
 
         do {
+            try Task.checkCancellation()
             try data.write(to: tempURL, options: .atomic)
             defer {
                 try? FileManager.default.removeItem(at: tempURL)
@@ -80,6 +83,7 @@ struct ImageSaver {
     }
 
     static func saveToFile(data: Data, url: URL, filename: String? = nil) async throws {
+        try Task.checkCancellation()
         let saveURL: URL
         if let customURL = url as URL?, !customURL.hasDirectoryPath {
             saveURL = customURL
@@ -88,6 +92,7 @@ struct ImageSaver {
             saveURL = url.appendingPathComponent(finalFilename)
         }
 
+        try Task.checkCancellation()
         try data.write(to: saveURL)
     }
 
@@ -161,8 +166,9 @@ struct ImageSaver {
         }
 
         let (tempURL, response) = try await NetworkClient.shared.download(from: url, headers: headers)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try Task.checkCancellation()
         let data = try Data(contentsOf: tempURL)
-        try? FileManager.default.removeItem(at: tempURL)
 
         AppLog.download.debug("下载完成，数据大小: \(data.count) bytes")
 
@@ -183,6 +189,7 @@ struct ImageSaver {
             throw ImageSaverError.downloadFailed("返回数据为空")
         }
 
+        try Task.checkCancellation()
         return data
     }
 

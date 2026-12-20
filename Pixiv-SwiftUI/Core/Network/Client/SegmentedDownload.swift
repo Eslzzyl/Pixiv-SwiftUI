@@ -7,7 +7,8 @@ actor PixivImageRequestLimiter {
 
     private struct Waiter {
         let waiterID: UUID
-        let priority: Float
+        let requestID: UUID?
+        var priority: Float
         let order: UInt64
         let continuation: CheckedContinuation<Bool, Never>
     }
@@ -21,11 +22,17 @@ actor PixivImageRequestLimiter {
         self.limit = limit
     }
 
-    func acquire(priority: Float = URLSessionTask.defaultPriority) async -> Bool {
-        await acquireWithCount(priority: priority) != nil
+    func acquire(
+        priority: Float = URLSessionTask.defaultPriority,
+        requestID: UUID? = nil
+    ) async -> Bool {
+        await acquireWithCount(priority: priority, requestID: requestID) != nil
     }
 
-    func acquireWithCount(priority: Float = URLSessionTask.defaultPriority) async -> Int? {
+    func acquireWithCount(
+        priority: Float = URLSessionTask.defaultPriority,
+        requestID: UUID? = nil
+    ) async -> Int? {
         guard !Task.isCancelled else { return nil }
         if canAcquire(priority: priority) {
             activeCount += 1
@@ -44,6 +51,7 @@ actor PixivImageRequestLimiter {
                 waiters.append(
                     Waiter(
                         waiterID: waiterID,
+                        requestID: requestID,
                         priority: priority,
                         order: order,
                         continuation: continuation
@@ -63,14 +71,24 @@ actor PixivImageRequestLimiter {
     }
 
     func releaseWithCount() -> Int {
-        guard let waiterIndex = nextWaiterIndex() else {
-            activeCount = max(0, activeCount - 1)
-            return activeCount
-        }
-
-        let waiter = waiters.remove(at: waiterIndex)
-        waiter.continuation.resume(returning: true)
+        activeCount = max(0, activeCount - 1)
+        resumeWaiters()
         return activeCount
+    }
+
+    func promote(requestID: UUID, to priority: Float) {
+        for index in waiters.indices where waiters[index].requestID == requestID {
+            waiters[index].priority = max(waiters[index].priority, priority)
+        }
+        resumeWaiters()
+    }
+
+    private func resumeWaiters() {
+        while activeCount < limit, let index = nextWaiterIndex() {
+            let waiter = waiters.remove(at: index)
+            activeCount += 1
+            waiter.continuation.resume(returning: true)
+        }
     }
 
     private func canAcquire(priority: Float) -> Bool {
@@ -295,6 +313,19 @@ private struct PixivDownloadRangeValidator: Sendable {
     let value: String
 }
 
+nonisolated func pixivDownloadRanges(
+    totalLength: Int64,
+    rangeSize: Int64
+) -> [(start: Int64, end: Int64)] {
+    guard totalLength > 0, rangeSize > 0 else { return [] }
+    let chunkCount = (totalLength - 1) / rangeSize + 1
+    guard chunkCount <= Int64(Int.max) else { return [] }
+    return (0..<Int(chunkCount)).map { index in
+        let start = Int64(index) * rangeSize
+        return (start: start, end: min(totalLength - 1, start + rangeSize - 1))
+    }
+}
+
 private enum PixivSegmentedDownloadFailure: Error {
     case rangeResponseMismatch
 }
@@ -311,6 +342,7 @@ private struct PixivSegmentedDownloadContext: Sendable {
     let workerCount: Int
     let initialWorkerLimit: Int
     let allowsUnvalidatedRanges: Bool
+    let deadline: PixivRequestDeadline
 }
 extension NetworkClient {
     /// 分片并发获取图片数据，分片与最终结果全程保留在内存中。
@@ -319,9 +351,11 @@ extension NetworkClient {
         headers: [String: String] = [:],
         concurrency: Int = 4,
         priorityState: PixivImageRequestPriorityState,
-        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil
+        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil,
+        deadline: PixivRequestDeadline? = nil
     ) async throws -> Data {
         let url = PixivNetworkConfiguration.routedImageURL(from: sourceURL)
+        let deadline = (deadline ?? PixivRequestDeadline(timeoutInterval: 300)).scoped(to: networkGeneration)
         let safeConcurrency = min(max(concurrency, 1), 16)
         let priority = await priorityState.currentPriority()
 
@@ -336,7 +370,9 @@ extension NetworkClient {
                 from: url,
                 headers: headers,
                 priority: priority,
-                onProgress: onProgress
+                priorityState: priorityState,
+                onProgress: onProgress,
+                deadline: deadline
             )
         }
         let segmentedRequestID = String(UUID().uuidString.prefix(8))
@@ -345,7 +381,18 @@ extension NetworkClient {
         setHeader("identity", named: "Accept-Encoding", in: &firstRangeHeaders)
 
         let firstRangeResult: (Data, HTTPURLResponse)
-        guard await PixivImageRequestLimiter.shared.acquire(priority: priority) else {
+        let firstRangeAdmissionID = UUID()
+        await priorityState.observePromotions(after: priority) { effectivePriority in
+            await PixivImageRequestLimiter.shared.promote(
+                requestID: firstRangeAdmissionID,
+                to: effectivePriority
+            )
+        }
+        let firstRangePriority = await priorityState.currentPriority()
+        guard await PixivImageRequestLimiter.shared.acquire(
+            priority: firstRangePriority,
+            requestID: firstRangeAdmissionID
+        ) else {
             throw CancellationError()
         }
         do {
@@ -353,7 +400,8 @@ extension NetworkClient {
             firstRangeResult = try await fetchImageDataWithResponse(
                 from: url,
                 headers: firstRangeHeaders,
-                onProgress: onProgress
+                onProgress: onProgress,
+                deadline: deadline
             )
             await PixivImageRequestLimiter.shared.release()
         } catch NetworkError.httpError(let statusCode) where [400, 405, 416, 501].contains(statusCode) {
@@ -365,7 +413,9 @@ extension NetworkClient {
                 from: url,
                 headers: headers,
                 priority: priority,
-                onProgress: onProgress
+                priorityState: priorityState,
+                onProgress: onProgress,
+                deadline: deadline
             )
         } catch {
             await PixivImageRequestLimiter.shared.release()
@@ -379,10 +429,13 @@ extension NetworkClient {
         let identityEncoded = isIdentityEncoded(firstResponse)
         let hasValidFirstRange: Bool
         if let initialRange {
+            let expectedBytes = initialRange.end - initialRange.start + 1
             hasValidFirstRange = firstResponse.statusCode == 206
                 && initialRange.start == 0
+                && initialRange.total > 0
                 && initialRange.end == min(downloadRangeSize - 1, initialRange.total - 1)
-                && Int64(firstData.count) == initialRange.end + 1
+                && expectedBytes > 0
+                && Int64(firstData.count) == expectedBytes
         } else {
             hasValidFirstRange = false
         }
@@ -418,7 +471,9 @@ extension NetworkClient {
                 from: url,
                 headers: headers,
                 priority: priority,
-                onProgress: onProgress
+                priorityState: priorityState,
+                onProgress: onProgress,
+                deadline: deadline
             )
         }
 
@@ -438,18 +493,40 @@ extension NetworkClient {
                 from: url,
                 headers: headers,
                 priority: priority,
-                onProgress: onProgress
+                priorityState: priorityState,
+                onProgress: onProgress,
+                deadline: deadline
             )
         }
 
         let totalLength = initialRange.total
-        let chunkCount = min(safeConcurrency * 2, Int((totalLength - 1) / downloadRangeSize + 1))
-        let ranges = (0..<chunkCount).map { index -> (start: Int64, end: Int64) in
-            let start = Int64(index) * downloadRangeSize
-            let end = min(totalLength - 1, start + downloadRangeSize - 1)
-            return (start, end)
+        guard totalLength <= Int64(Int.max) else {
+            firstData.removeAll(keepingCapacity: false)
+            return try await fetchImageDataWithGlobalLimiter(
+                from: url,
+                headers: headers,
+                priority: priority,
+                priorityState: priorityState,
+                onProgress: onProgress,
+                deadline: deadline
+            )
         }
-        let workerCount = min(safeConcurrency, chunkCount)
+        let ranges = pixivDownloadRanges(
+            totalLength: totalLength,
+            rangeSize: downloadRangeSize
+        )
+        guard !ranges.isEmpty else {
+            firstData.removeAll(keepingCapacity: false)
+            return try await fetchImageDataWithGlobalLimiter(
+                from: url,
+                headers: headers,
+                priority: priority,
+                priorityState: priorityState,
+                onProgress: onProgress,
+                deadline: deadline
+            )
+        }
+        let workerCount = min(safeConcurrency, ranges.count)
         let requestID = UUID()
         let initialWorkerLimit = await PixivSegmentedDownloadLimiter.shared.register(
             requestID: requestID,
@@ -468,7 +545,8 @@ extension NetworkClient {
             requestID: requestID,
             workerCount: workerCount,
             initialWorkerLimit: initialWorkerLimit,
-            allowsUnvalidatedRanges: allowsUnvalidatedRanges
+            allowsUnvalidatedRanges: allowsUnvalidatedRanges,
+            deadline: deadline
         )
         do {
             let result = try await downloadRemainingSegments(
@@ -491,7 +569,9 @@ extension NetworkClient {
                 from: url,
                 headers: headers,
                 priority: priority,
-                onProgress: onProgress
+                priorityState: priorityState,
+                onProgress: onProgress,
+                deadline: deadline
             )
         } catch {
             await PixivSegmentedDownloadLimiter.shared.unregister(requestID: requestID)
@@ -516,6 +596,7 @@ extension NetworkClient {
         let workerCount = context.workerCount
         let initialWorkerLimit = context.initialWorkerLimit
         let allowsUnvalidatedRanges = context.allowsUnvalidatedRanges
+        let deadline = context.deadline
         if priority < ImageRequestPriority.visible {
             await priorityState.observePromotions(after: priority) { effectivePriority in
                 let promotion = await PixivSegmentedDownloadLimiter.shared.promote(
@@ -536,74 +617,103 @@ extension NetworkClient {
             "image segmented budget id=\(segmentedRequestID, privacy: .public) role=\(requestRole, privacy: .public) requestedWorkers=\(workerCount) initialWorkers=\(initialWorkerLimit) chunks=\(ranges.count) visibleReserve=\(PixivImageRequestLimiter.visibleReservation) strongETag=\(validator != nil) unvalidatedRanges=\(allowsUnvalidatedRanges)"
         )
 
-        var result = Data(count: Int(totalLength))
-        Self.copyData(firstData, into: &result, at: Int(ranges[0].start))
-        var receivedBytes = Int64(firstData.count)
-        onProgress?(receivedBytes, totalLength)
+        let resultLock = OSAllocatedUnfairLock(initialState: Data(count: Int(totalLength)))
+        resultLock.withLock { Self.copyData(firstData, into: &$0, at: 0) }
+        let initialBytes = Int64(firstData.count)
+        onProgress?(initialBytes, totalLength)
+        let nextRangeIndex = OSAllocatedUnfairLock(initialState: 1)
+        let receivedBytesLock = OSAllocatedUnfairLock(initialState: initialBytes)
 
-        try await withThrowingTaskGroup(of: (Int, Data).self) { group in
-            for rangeIndex in ranges.indices.dropFirst() {
-                let range = ranges[rangeIndex]
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<workerCount {
                 group.addTask {
-                    guard await PixivSegmentedDownloadLimiter.shared.acquire(requestID: requestID) else {
-                        throw CancellationError()
-                    }
-                    let effectivePriority = await priorityState.currentPriority()
-                    guard await PixivImageRequestLimiter.shared.acquire(priority: effectivePriority) else {
-                        await PixivSegmentedDownloadLimiter.shared.release(requestID: requestID)
-                        throw CancellationError()
-                    }
-                    do {
-                        try Task.checkCancellation()
-
-                        var rangeHeaders = headers
-                        self.setHeader("bytes=\(range.start)-\(range.end)", named: "Range", in: &rangeHeaders)
-                        if let validator {
-                            self.setHeader(validator.value, named: "If-Range", in: &rangeHeaders)
+                    while true {
+                        let rangeIndex: Int? = nextRangeIndex.withLock { index -> Int? in
+                            guard index < ranges.count else { return nil }
+                            defer { index += 1 }
+                            return index
                         }
-                        self.setHeader("identity", named: "Accept-Encoding", in: &rangeHeaders)
+                        guard let rangeIndex else { return }
 
-                        let (data, response) = try await self.fetchImageDataWithResponse(
-                            from: url,
-                            headers: rangeHeaders
-                        )
-                        let validatorMatches = validator.map {
-                            response.value(forHTTPHeaderField: $0.headerName) == $0.value
-                        } ?? true
-                        guard response.statusCode == 206,
-                              self.isIdentityEncoded(response),
-                              validatorMatches,
-                              let receivedRange = self.parseContentRange(response.value(forHTTPHeaderField: "Content-Range")),
-                              receivedRange.start == range.start,
-                              receivedRange.end == range.end,
-                              receivedRange.total == totalLength,
-                              Int64(data.count) == range.end - range.start + 1 else {
-                            throw PixivSegmentedDownloadFailure.rangeResponseMismatch
+                        let range = ranges[rangeIndex]
+                        guard await PixivSegmentedDownloadLimiter.shared.acquire(requestID: requestID) else {
+                            throw CancellationError()
                         }
-                        await PixivImageRequestLimiter.shared.release()
-                        await PixivSegmentedDownloadLimiter.shared.release(requestID: requestID)
-                        return (rangeIndex, data)
-                    } catch {
-                        await PixivImageRequestLimiter.shared.release()
-                        await PixivSegmentedDownloadLimiter.shared.release(requestID: requestID)
-                        throw error
+
+                        let effectivePriority = await priorityState.currentPriority()
+                        let globalAdmissionID = UUID()
+                        let globalObserverID = await priorityState.observePromotions(after: effectivePriority) { promotedPriority in
+                            await PixivImageRequestLimiter.shared.promote(
+                                requestID: globalAdmissionID,
+                                to: promotedPriority
+                            )
+                        }
+                        let admittedPriority = await priorityState.currentPriority()
+                        guard await PixivImageRequestLimiter.shared.acquire(
+                            priority: admittedPriority,
+                            requestID: globalAdmissionID
+                        ) else {
+                            await priorityState.removePromotionObserver(globalObserverID)
+                            await PixivSegmentedDownloadLimiter.shared.release(requestID: requestID)
+                            throw CancellationError()
+                        }
+                        await priorityState.removePromotionObserver(globalObserverID)
+
+                        do {
+                            try Task.checkCancellation()
+
+                            var rangeHeaders = headers
+                            self.setHeader("bytes=\(range.start)-\(range.end)", named: "Range", in: &rangeHeaders)
+                            if let validator {
+                                self.setHeader(validator.value, named: "If-Range", in: &rangeHeaders)
+                            }
+                            self.setHeader("identity", named: "Accept-Encoding", in: &rangeHeaders)
+
+                            let (data, response) = try await self.fetchImageDataWithResponse(
+                                from: url,
+                                headers: rangeHeaders,
+                                deadline: deadline
+                            )
+                            let validatorMatches = validator.map {
+                                response.value(forHTTPHeaderField: $0.headerName) == $0.value
+                            } ?? true
+                            guard response.statusCode == 206,
+                                  self.isIdentityEncoded(response),
+                                  validatorMatches,
+                                  let receivedRange = self.parseContentRange(response.value(forHTTPHeaderField: "Content-Range")),
+                                  receivedRange.start == range.start,
+                                  receivedRange.end == range.end,
+                                  receivedRange.total == totalLength,
+                                  Int64(data.count) == range.end - range.start + 1 else {
+                                throw PixivSegmentedDownloadFailure.rangeResponseMismatch
+                            }
+
+                            await PixivImageRequestLimiter.shared.release()
+                            await PixivSegmentedDownloadLimiter.shared.release(requestID: requestID)
+                            resultLock.withLock { result in
+                                Self.copyData(data, into: &result, at: Int(range.start))
+                            }
+                            let progress = receivedBytesLock.withLock { received in
+                                received += Int64(data.count)
+                                return received
+                            }
+                            onProgress?(progress, totalLength)
+                        } catch {
+                            await PixivImageRequestLimiter.shared.release()
+                            await PixivSegmentedDownloadLimiter.shared.release(requestID: requestID)
+                            throw error
+                        }
                     }
                 }
             }
-
-            for try await (rangeIndex, data) in group {
-                let range = ranges[rangeIndex]
-                guard Int64(data.count) == range.end - range.start + 1 else {
-                    throw PixivSegmentedDownloadFailure.rangeResponseMismatch
-                }
-                Self.copyData(data, into: &result, at: Int(range.start))
-                receivedBytes += Int64(data.count)
-                onProgress?(receivedBytes, totalLength)
-            }
+            try await group.waitForAll()
         }
 
-        try Task.checkCancellation()
-        guard Int64(result.count) == totalLength else {
+        try checkNetworkGeneration(deadline.generation ?? networkGeneration)
+        let result = resultLock.withLock { $0 }
+        let receivedBytes = receivedBytesLock.withLock { $0 }
+        guard receivedBytes == totalLength,
+              Int64(result.count) == totalLength else {
             throw PixivSegmentedDownloadFailure.rangeResponseMismatch
         }
         return result
@@ -630,9 +740,22 @@ extension NetworkClient {
         from url: URL,
         headers: [String: String],
         priority: Float,
-        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil
+        priorityState: PixivImageRequestPriorityState,
+        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil,
+        deadline: PixivRequestDeadline
     ) async throws -> Data {
-        guard await PixivImageRequestLimiter.shared.acquire(priority: priority) else {
+        let admissionID = UUID()
+        await priorityState.observePromotions(after: priority) { effectivePriority in
+            await PixivImageRequestLimiter.shared.promote(
+                requestID: admissionID,
+                to: effectivePriority
+            )
+        }
+        let effectivePriority = await priorityState.currentPriority()
+        guard await PixivImageRequestLimiter.shared.acquire(
+            priority: effectivePriority,
+            requestID: admissionID
+        ) else {
             throw CancellationError()
         }
         do {
@@ -640,7 +763,8 @@ extension NetworkClient {
             let data = try await fetchImageData(
                 from: url,
                 headers: headers,
-                onProgress: onProgress
+                onProgress: onProgress,
+                deadline: deadline
             )
             await PixivImageRequestLimiter.shared.release()
             return data
@@ -656,9 +780,11 @@ extension NetworkClient {
         headers: [String: String] = [:],
         destinationURL: URL? = nil,
         concurrency: Int = 4,
-        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil
+        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil,
+        deadline: PixivRequestDeadline? = nil
     ) async throws -> (URL, URLResponse) {
         let url = PixivNetworkConfiguration.routedImageURL(from: sourceURL)
+        let deadline = (deadline ?? PixivRequestDeadline(timeoutInterval: 300)).scoped(to: networkGeneration)
         let fileManager = FileManager.default
         let tempURL: URL
         if let destinationURL {
@@ -685,6 +811,7 @@ extension NetworkClient {
         }
 
         func finish(_ result: (URL, URLResponse)) throws -> (URL, URLResponse) {
+            try checkNetworkGeneration(deadline.generation ?? networkGeneration)
             guard let destinationURL else {
                 completed = true
                 return result
@@ -708,41 +835,48 @@ extension NetworkClient {
 
         let safeConcurrency = min(max(concurrency, 1), 16)
         if safeConcurrency == 1 || containsHeader("Range", in: headers) {
-            let result = try await urlSessionDownloadWithByteProgress(
+            let result = try await downloadFileWithByteProgress(
                 from: url,
                 headers: headers,
                 destinationURL: tempURL,
                 onProgress: reportProgress,
-                maxRetryCount: maxDownloadRetryCount
+                maxRetryCount: maxDownloadRetryCount,
+                deadline: deadline
             )
             return try finish(result)
         }
 
         var probeHeaders = headers
-        setHeader("bytes=0-0", named: "Range", in: &probeHeaders)
+        setHeader("bytes=0-\(downloadRangeSize - 1)", named: "Range", in: &probeHeaders)
         setHeader("identity", named: "Accept-Encoding", in: &probeHeaders)
         let probeResult: (URL, URLResponse)
         do {
-            probeResult = try await urlSessionDownloadWithByteProgress(
+            probeResult = try await downloadFileWithByteProgress(
                 from: url,
                 headers: probeHeaders,
                 destinationURL: tempURL,
-                maxRetryCount: maxDownloadRetryCount
+                onProgress: reportProgress,
+                maxRetryCount: maxDownloadRetryCount,
+                deadline: deadline
             )
         } catch NetworkError.httpError(let statusCode) where [400, 405, 416, 501].contains(statusCode) {
             try? FileManager.default.removeItem(at: tempURL)
-            let result = try await urlSessionDownloadWithByteProgress(
+            let result = try await downloadFileWithByteProgress(
                 from: url,
                 headers: headers,
                 destinationURL: tempURL,
                 onProgress: reportProgress,
-                maxRetryCount: maxDownloadRetryCount
+                maxRetryCount: maxDownloadRetryCount,
+                deadline: deadline
             )
             return try finish(result)
         }
         guard let probeResponse = probeResult.1 as? HTTPURLResponse else {
             throw NetworkError.invalidResponse
         }
+        let probeFileSize = ((try? fileManager.attributesOfItem(
+            atPath: tempURL.path(percentEncoded: false)
+        )[.size]) as? NSNumber)?.int64Value ?? 0
 
         if probeResponse.statusCode == 200 {
             let fileSize = ((try? FileManager.default.attributesOfItem(atPath: tempURL.path(percentEncoded: false))[.size]) as? NSNumber)?.int64Value ?? 0
@@ -754,46 +888,59 @@ extension NetworkClient {
         guard probeResponse.statusCode == 206,
               let initialRange = parseContentRange(probeResponse.value(forHTTPHeaderField: "Content-Range")),
               initialRange.start == 0,
-              initialRange.end == 0,
+              initialRange.end == min(downloadRangeSize - 1, initialRange.total - 1),
               initialRange.total > minimumParallelDownloadSize,
+              probeFileSize == initialRange.end - initialRange.start + 1,
               let validator = strongRangeValidator(from: probeResponse),
               isIdentityEncoded(probeResponse) else {
             try? FileManager.default.removeItem(at: tempURL)
-            let result = try await urlSessionDownloadWithByteProgress(
+            let result = try await downloadFileWithByteProgress(
                 from: url,
                 headers: headers,
                 destinationURL: tempURL,
                 onProgress: reportProgress,
-                maxRetryCount: maxDownloadRetryCount
+                maxRetryCount: maxDownloadRetryCount,
+                deadline: deadline
             )
             return try finish(result)
         }
 
         let totalLength = initialRange.total
-        let chunkCount = min(safeConcurrency * 2, Int((totalLength - 1) / downloadRangeSize + 1))
-        guard chunkCount > 1 else {
+        guard totalLength <= Int64(Int.max) else {
             try? FileManager.default.removeItem(at: tempURL)
-            let result = try await urlSessionDownloadWithByteProgress(
+            let result = try await downloadFileWithByteProgress(
                 from: url,
                 headers: headers,
                 destinationURL: tempURL,
                 onProgress: reportProgress,
-                maxRetryCount: maxDownloadRetryCount
+                maxRetryCount: maxDownloadRetryCount,
+                deadline: deadline
             )
             return try finish(result)
         }
-
-        let ranges = (0..<chunkCount).map { index -> (start: Int64, end: Int64) in
-            let start = Int64(index) * totalLength / Int64(chunkCount)
-            let end = Int64(index + 1) * totalLength / Int64(chunkCount) - 1
-            return (start, end)
+        let ranges = pixivDownloadRanges(
+            totalLength: totalLength,
+            rangeSize: downloadRangeSize
+        )
+        guard ranges.count > 1 else {
+            try? FileManager.default.removeItem(at: tempURL)
+            let result = try await downloadFileWithByteProgress(
+                from: url,
+                headers: headers,
+                destinationURL: tempURL,
+                onProgress: reportProgress,
+                maxRetryCount: maxDownloadRetryCount,
+                deadline: deadline
+            )
+            return try finish(result)
         }
+        let initialReceivedBytes = initialRange.end - initialRange.start + 1
+        reportProgress(initialReceivedBytes, totalLength)
         let outputHandle = try FileHandle(forWritingTo: tempURL)
         try outputHandle.truncate(atOffset: UInt64(totalLength))
         try outputHandle.close()
 
-        let workerCount = min(safeConcurrency, chunkCount)
-        let retryLimit = maxDownloadRetryCount
+        let workerCount = min(safeConcurrency, ranges.count - 1)
 
         do {
             try await downloadFileRanges(
@@ -801,21 +948,23 @@ extension NetworkClient {
                 headers: headers,
                 destinationURL: tempURL,
                 totalLength: totalLength,
-                ranges: ranges,
+                ranges: ranges.dropFirst(),
                 workerCount: workerCount,
                 validator: validator,
-                retryLimit: retryLimit,
-                reportProgress: reportProgress
+                reportProgress: reportProgress,
+                deadline: deadline,
+                initialReceivedBytes: initialReceivedBytes
             )
         } catch NetworkError.rangeNotSupported {
             AppLog.network.info("服务器分段响应与探测结果不一致，改用单路下载")
             try? FileManager.default.removeItem(at: tempURL)
-            let result = try await urlSessionDownloadWithByteProgress(
+            let result = try await downloadFileWithByteProgress(
                 from: url,
                 headers: headers,
                 destinationURL: tempURL,
                 onProgress: reportProgress,
-                maxRetryCount: maxDownloadRetryCount
+                maxRetryCount: maxDownloadRetryCount,
+                deadline: deadline
             )
             return try finish(result)
         } catch {
@@ -830,21 +979,22 @@ extension NetworkClient {
         headers: [String: String],
         destinationURL: URL,
         totalLength: Int64,
-        ranges: [(start: Int64, end: Int64)],
+        ranges: ArraySlice<(start: Int64, end: Int64)>,
         workerCount: Int,
         validator: PixivDownloadRangeValidator,
-        retryLimit: Int,
-        reportProgress: @escaping @Sendable (Int64, Int64?) -> Void
+        reportProgress: @escaping @Sendable (Int64, Int64?) -> Void,
+        deadline: PixivRequestDeadline,
+        initialReceivedBytes: Int64
     ) async throws {
-        let nextRangeIndex = OSAllocatedUnfairLock(initialState: 0)
-        let receivedBytes = OSAllocatedUnfairLock(initialState: Int64(0))
+        let nextRangeIndex = OSAllocatedUnfairLock(initialState: ranges.startIndex)
+        let receivedBytes = OSAllocatedUnfairLock(initialState: initialReceivedBytes)
 
         try await withThrowingTaskGroup(of: Void.self) { group in
             for _ in 0..<workerCount {
                 group.addTask {
                     while true {
                         let rangeIndex: Int? = nextRangeIndex.withLock { index -> Int? in
-                            guard index < ranges.count else { return nil }
+                            guard index < ranges.endIndex else { return nil }
                             defer { index += 1 }
                             return index
                         }
@@ -857,9 +1007,9 @@ extension NetworkClient {
                             totalLength: totalLength,
                             range: ranges[rangeIndex],
                             validator: validator,
-                            retryLimit: retryLimit,
                             receivedBytes: receivedBytes,
-                            reportProgress: reportProgress
+                            reportProgress: reportProgress,
+                            deadline: deadline
                         )
                     }
                 }
@@ -882,9 +1032,9 @@ extension NetworkClient {
         totalLength: Int64,
         range: (start: Int64, end: Int64),
         validator: PixivDownloadRangeValidator,
-        retryLimit: Int,
         receivedBytes: OSAllocatedUnfairLock<Int64>,
-        reportProgress: @escaping @Sendable (Int64, Int64?) -> Void
+        reportProgress: @escaping @Sendable (Int64, Int64?) -> Void,
+        deadline: PixivRequestDeadline
     ) async throws {
         var rangeHeaders = headers
         setHeader("bytes=\(range.start)-\(range.end)", named: "Range", in: &rangeHeaders)
@@ -902,7 +1052,7 @@ extension NetworkClient {
         let response: URLResponse
         do {
             try Task.checkCancellation()
-            let result = try await urlSessionDownloadWithByteProgress(
+            let result = try await downloadFileWithByteProgress(
                 from: url,
                 headers: rangeHeaders,
                 destinationURL: chunkURL,
@@ -918,7 +1068,8 @@ extension NetworkClient {
                     }
                     reportProgress(total, totalLength)
                 },
-                maxRetryCount: retryLimit
+                maxRetryCount: maxDownloadRetryCount,
+                deadline: deadline
             )
             response = result.1
             await PixivImageRequestLimiter.shared.release()

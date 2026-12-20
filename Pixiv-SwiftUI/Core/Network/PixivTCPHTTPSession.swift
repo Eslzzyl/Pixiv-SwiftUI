@@ -21,15 +21,19 @@ nonisolated final class PixivTCPHTTPSession: @unchecked Sendable {
     private let host: String
     private let address: String
     private let timeout: TimeInterval
+    private let handshakeTimeout: TimeInterval
+    private let headerLimit: DispatchTime
     private let maxResponseBytes: Int?
     private let onResponse: (@Sendable (HTTPURLResponse) throws -> Void)?
     private let onBody: (@Sendable (Data) throws -> Void)?
     private let queue: DispatchQueue
     private let lock = NSLock()
+    private let callbackLock = NSRecursiveLock()
+    private var callbacksEnabled = true
 
     private var connection: NWConnection?
     private var continuation: CheckedContinuation<PixivDirectResponse, Error>?
-    private var timeoutWorkItem: DispatchWorkItem?
+    private(set) var timer: PixivAttemptTimer?
     private var response: HTTPURLResponse?
     private var bodyMode: BodyMode?
     private var chunkState = ChunkState.size
@@ -37,12 +41,21 @@ nonisolated final class PixivTCPHTTPSession: @unchecked Sendable {
     private var body = Data()
     private var bodyByteCount: Int64 = 0
     private var isFinished = false
+    private var didSendRequest = false
+
+    var requestMayHaveBeenSent: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return didSendRequest
+    }
 
     init(
         request: URLRequest,
         host: String,
         address: String,
         timeout: TimeInterval,
+        handshakeTimeout: TimeInterval,
+        headerLimit: DispatchTime,
         maxResponseBytes: Int?,
         onResponse: (@Sendable (HTTPURLResponse) throws -> Void)?,
         onBody: (@Sendable (Data) throws -> Void)?
@@ -51,6 +64,8 @@ nonisolated final class PixivTCPHTTPSession: @unchecked Sendable {
         self.host = host
         self.address = address
         self.timeout = timeout
+        self.handshakeTimeout = handshakeTimeout
+        self.headerLimit = headerLimit
         self.maxResponseBytes = maxResponseBytes
         self.onResponse = onResponse
         self.onBody = onBody
@@ -81,10 +96,6 @@ nonisolated final class PixivTCPHTTPSession: @unchecked Sendable {
             return
         }
 
-        let timeoutWorkItem = DispatchWorkItem { [weak self] in
-            self?.finish(.failure(PixivDirectConnectionError.timedOut))
-        }
-
         lock.lock()
         guard !isFinished else {
             lock.unlock()
@@ -92,13 +103,16 @@ nonisolated final class PixivTCPHTTPSession: @unchecked Sendable {
             return
         }
         self.connection = connection
-        self.timeoutWorkItem = timeoutWorkItem
+        timer = PixivAttemptTimer(queue: queue, timeout: timeout, handshakeTimeout: handshakeTimeout, headerLimit: headerLimit) { [weak self] in
+            self?.finish(.failure(PixivDirectConnectionError.timedOut))
+        }
         lock.unlock()
 
         connection.stateUpdateHandler = { [weak self, weak connection] state in
             guard let self, let connection else { return }
             switch state {
             case .ready:
+                self.timer?.ready()
                 self.receiveNext(from: connection)
                 self.sendRequest(on: connection)
             case let .waiting(error):
@@ -118,7 +132,19 @@ nonisolated final class PixivTCPHTTPSession: @unchecked Sendable {
         }
 
         connection.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + timeout, execute: timeoutWorkItem)
+    }
+
+    private func disableCallbacks() {
+        callbackLock.lock()
+        callbacksEnabled = false
+        callbackLock.unlock()
+    }
+
+    private func invokeCallback(_ callback: () throws -> Void) throws {
+        callbackLock.lock()
+        defer { callbackLock.unlock() }
+        guard callbacksEnabled else { throw CancellationError() }
+        try callback()
     }
 
     private func makeConnection() -> NWConnection? {
@@ -149,6 +175,13 @@ nonisolated final class PixivTCPHTTPSession: @unchecked Sendable {
     private func sendRequest(on connection: NWConnection) {
         do {
             let payload = try makeRequestPayload()
+            lock.lock()
+            guard !isFinished else {
+                lock.unlock()
+                return
+            }
+            didSendRequest = true
+            lock.unlock()
             connection.send(
                 content: payload,
                 contentContext: .defaultMessage,
@@ -217,10 +250,15 @@ nonisolated final class PixivTCPHTTPSession: @unchecked Sendable {
     private func receiveNext(from connection: NWConnection) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self, weak connection] data, _, isComplete, error in
             guard let self, let connection else { return }
+            self.lock.lock()
+            let alreadyFinished = self.isFinished
+            self.lock.unlock()
+            guard !alreadyFinished else { return }
             do {
                 if let data, !data.isEmpty {
                     self.buffer.append(data)
                     try self.processBuffer()
+                    self.timer?.received(headersComplete: self.response != nil)
                 }
 
                 self.lock.lock()
@@ -314,7 +352,13 @@ nonisolated final class PixivTCPHTTPSession: @unchecked Sendable {
         }
         self.response = response
         do {
-            try onResponse?(response)
+            if let onResponse {
+                try invokeCallback {
+                    try onResponse(response)
+                }
+            }
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             throw PixivDirectResponseCallbackError(error)
         }
@@ -380,6 +424,10 @@ nonisolated final class PixivTCPHTTPSession: @unchecked Sendable {
 
     private func deliver(_ data: Data) throws {
         guard !data.isEmpty else { return }
+        lock.lock()
+        let alreadyFinished = isFinished
+        lock.unlock()
+        guard !alreadyFinished else { return }
         let (nextCount, overflow) = bodyByteCount.addingReportingOverflow(Int64(data.count))
         guard !overflow else {
             throw PixivDirectConnectionError.responseTooLarge
@@ -389,7 +437,11 @@ nonisolated final class PixivTCPHTTPSession: @unchecked Sendable {
         }
         if let onBody {
             do {
-                try onBody(data)
+                try invokeCallback {
+                    try onBody(data)
+                }
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 throw PixivDirectResponseCallbackError(error)
             }
@@ -436,13 +488,21 @@ nonisolated final class PixivTCPHTTPSession: @unchecked Sendable {
         }
         isFinished = true
         let continuation = self.continuation
-        let timeoutWorkItem = self.timeoutWorkItem
         let connection = self.connection
+        let didSendRequest = self.didSendRequest
         self.continuation = nil
         lock.unlock()
-
-        timeoutWorkItem?.cancel()
+        disableCallbacks()
+        timer?.cancel()
         connection?.cancel()
-        continuation?.resume(with: result)
+        let terminalResult: Result<PixivDirectResponse, Error>
+        if case let .failure(error) = result,
+           !(error is CancellationError),
+           !didSendRequest {
+            terminalResult = .failure(PixivBeforeSendFailure(error))
+        } else {
+            terminalResult = result
+        }
+        continuation?.resume(with: terminalResult)
     }
 }

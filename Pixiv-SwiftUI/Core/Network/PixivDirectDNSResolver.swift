@@ -57,6 +57,10 @@ actor PixivDirectDNSResolver {
             if entry.expiresAt > now {
                 return unique(fallback + entry.addresses)
             }
+            if entry.retryAfter > now {
+                let staleAddresses = entry.staleUntil > now ? entry.addresses : []
+                return unique(fallback + staleAddresses)
+            }
             // 缓存已过期：后台触发刷新，零等待返回已有结果
             startLookupIfNeeded(for: normalizedHost, timeout: lookupTimeout)
             let staleAddresses = entry.staleUntil > now ? entry.addresses : []
@@ -107,10 +111,17 @@ actor PixivDirectDNSResolver {
         return lookup
     }
 
+    func reset() {
+        inFlightLookups.values.forEach { $0.task.cancel() }
+        inFlightLookups.removeAll()
+        cache.removeAll(keepingCapacity: true)
+    }
+
     private func handleResolution(_ resolution: PixivDirectDNSResolution?, for host: String, lookupID: UUID) {
-        if inFlightLookups[host]?.id == lookupID {
-            inFlightLookups.removeValue(forKey: host)
+        guard inFlightLookups[host]?.id == lookupID else {
+            return
         }
+        inFlightLookups.removeValue(forKey: host)
 
         let now = Date()
         if let resolution, !resolution.addresses.isEmpty {

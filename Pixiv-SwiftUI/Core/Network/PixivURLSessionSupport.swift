@@ -1,62 +1,6 @@
 import Foundation
 import os
 
-actor PixivDirectTCPFallbackPolicy {
-    private struct State {
-        var consecutiveH3Failures = 0
-        var tcpPreferredUntil: Date?
-    }
-
-    private var states: [String: State] = [:]
-    private let h3FailureThreshold = 2
-    private let cooldownDuration: TimeInterval = 30
-
-    func prefersTCP(for origin: String) -> Bool {
-        guard var state = states[origin],
-              let expiration = state.tcpPreferredUntil else {
-            return false
-        }
-        guard expiration > Date() else {
-            state.tcpPreferredUntil = nil
-            states[origin] = state
-            return false
-        }
-        return true
-    }
-
-    func recordH3Failure(for origin: String) {
-        var state = states[origin, default: State()]
-        state.consecutiveH3Failures = min(state.consecutiveH3Failures + 1, h3FailureThreshold)
-        states[origin] = state
-    }
-
-    func recordH3Success(for origin: String) {
-        states[origin] = State()
-    }
-
-    func recordTCPSuccess(for origin: String) -> Bool {
-        var state = states[origin, default: State()]
-        guard state.consecutiveH3Failures >= h3FailureThreshold else {
-            states[origin] = state
-            return false
-        }
-        state.tcpPreferredUntil = Date().addingTimeInterval(cooldownDuration)
-        states[origin] = state
-        return true
-    }
-
-    func recordTCPFailure(for origin: String) {
-        var state = states[origin, default: State()]
-        state.consecutiveH3Failures = 0
-        state.tcpPreferredUntil = nil
-        states[origin] = state
-    }
-
-    func reset() {
-        states.removeAll()
-    }
-}
-
 nonisolated final class PixivURLSessionDelegate: NSObject, URLSessionDataDelegate {
     private let streams = OSAllocatedUnfairLock(initialState: [ObjectIdentifier: PixivURLSessionDataStream]())
 
@@ -64,14 +8,14 @@ nonisolated final class PixivURLSessionDelegate: NSObject, URLSessionDataDelegat
     func stream(
         session: URLSession,
         request: URLRequest,
-        destination: PixivURLSessionDataStream.Destination
-    ) async throws -> (Data, HTTPURLResponse) {
+        body: PixivTransferBody
+    ) async throws -> HTTPURLResponse {
         try Task.checkCancellation()
         let task = session.dataTask(with: request)
         let key = ObjectIdentifier(task)
-        return try await withTaskCancellationHandler {
+        let response = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                let stream = PixivURLSessionDataStream(destination: destination, continuation: continuation)
+                let stream = PixivURLSessionDataStream(body: body, continuation: continuation)
                 streams.withLock { $0[key] = stream }
                 if Task.isCancelled {
                     task.cancel()
@@ -80,10 +24,10 @@ nonisolated final class PixivURLSessionDelegate: NSObject, URLSessionDataDelegat
                 }
             }
         } onCancel: {
-            if self.streams.withLock({ $0[key] != nil }) {
-                task.cancel()
-            }
+            if self.streams.withLock({ $0[key] != nil }) { task.cancel() }
         }
+        try Task.checkCancellation()
+        return response
     }
 
     func urlSession(
@@ -125,6 +69,15 @@ nonisolated final class PixivURLSessionDelegate: NSObject, URLSessionDataDelegat
             $0 + $1.countOfResponseBodyBytesReceived
         }
         let durationMs = Int(metrics.taskInterval.duration * 1_000)
+        func milliseconds(_ start: Date?, _ end: Date?) -> Int {
+            guard let start, let end else { return -1 }
+            return Int(end.timeIntervalSince(start) * 1_000)
+        }
+        let transaction = metrics.transactionMetrics.last
+        let dns = milliseconds(transaction?.domainLookupStartDate, transaction?.domainLookupEndDate)
+        let connect = milliseconds(transaction?.connectStartDate, transaction?.connectEndDate)
+        let firstByte = milliseconds(transaction?.requestStartDate, transaction?.responseStartDate)
+        let transfer = milliseconds(transaction?.responseStartDate, transaction?.responseEndDate)
         let imageContext: String
         if PixivNetworkConfiguration.isPixivImageHost(host) {
             let imageKey = PixivImageRequestLogContext.key(for: requestURL)
@@ -134,7 +87,7 @@ nonisolated final class PixivURLSessionDelegate: NSObject, URLSessionDataDelegat
             imageContext = ""
         }
         AppLog.network.debug(
-            "URLSession metrics host=\(host, privacy: .public) status=\(statusCode) protocols=\(protocolDescription, privacy: .public) h3=\(didUseHTTP3) proxy=\(didUseProxy) durationMs=\(durationMs) responseBytes=\(responseBodyBytes) transactions=\(metrics.transactionMetrics.count)\(imageContext, privacy: .public)"
+            "URLSession metrics host=\(host, privacy: .public) status=\(statusCode) protocols=\(protocolDescription, privacy: .public) h3=\(didUseHTTP3) proxy=\(didUseProxy) durationMs=\(durationMs) responseBytes=\(responseBodyBytes) transactions=\(metrics.transactionMetrics.count)\(imageContext, privacy: .public) dnsMs=\(dns) connectMs=\(connect) ttfbMs=\(firstByte) transferMs=\(transfer) reused=\(transaction?.isReusedConnection ?? false)"
         )
     }
 }

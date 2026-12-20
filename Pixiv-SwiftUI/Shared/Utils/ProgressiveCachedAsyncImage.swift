@@ -26,6 +26,7 @@ struct ProgressiveCachedAsyncImage: View {
     @State private var loadedImageURL: String?
     @State private var targetProgress: Double?
     @State private var targetRequestID: UUID?
+    @State private var progressAttachmentID: UUID?
     @State private var hasCachedTarget = false
     @Environment(\.displayScale) private var displayScale
     @Environment(UserSettingStore.self) private var userSettingStore: UserSettingStore?
@@ -47,6 +48,10 @@ struct ProgressiveCachedAsyncImage: View {
     private struct TaskIdentifier: Hashable, Sendable {
         let targetURL: String
         let isFallbackEnabled: Bool
+    }
+    private struct ProgressAttachmentIdentifier: Hashable, Sendable {
+        let targetURL: String
+        let attachmentID: UUID?
     }
 
     init(
@@ -100,7 +105,10 @@ struct ProgressiveCachedAsyncImage: View {
         .aspectRatio(aspectRatio, contentMode: contentMode)
         .clipped()
         .onChange(of: priority) { previous, current in
-            guard current > previous, targetRequestID != nil, let url = URL(string: targetURL) else { return }
+            guard current > previous, let url = URL(string: targetURL) else { return }
+            if showsProgressRing, targetRequestID == nil, loadedImageURL != targetURL {
+                progressAttachmentID = UUID()
+            }
             Task { await DirectImageDataProvider.promote(url: url, to: current) }
         }
         .task(id: TaskIdentifier(targetURL: targetURL, isFallbackEnabled: isFallbackEnabled)) {
@@ -136,14 +144,45 @@ struct ProgressiveCachedAsyncImage: View {
             if animateDisplayedImage != !hasDisplayedImage {
                 animateDisplayedImage = !hasDisplayedImage
             }
-            await loadBestAvailableImage(cachedURL: cachedURL)
+            await loadBestAvailableImage(cachedURL: cachedURL, trackProgress: showsProgressRing)
+        }
+        .onChange(of: showsProgressRing) { _, isVisible in
+            if isVisible {
+                if targetRequestID == nil, loadedImageURL != targetURL {
+                    progressAttachmentID = UUID()
+                }
+                if let url = URL(string: targetURL) {
+                    Task {
+                        await DirectImageDataProvider.promote(
+                            url: url,
+                            to: max(priority, ImageRequestPriority.visible)
+                        )
+                    }
+                }
+            } else {
+                progressAttachmentID = nil
+                targetRequestID = nil
+                targetProgress = nil
+            }
+        }
+        .onChange(of: targetURL) { _, _ in
+            progressAttachmentID = showsProgressRing ? UUID() : nil
+            targetRequestID = nil
+            targetProgress = nil
+        }
+        .task(id: ProgressAttachmentIdentifier(targetURL: targetURL, attachmentID: progressAttachmentID)) {
+            guard progressAttachmentID != nil, showsProgressRing else { return }
+            await attachVisibleProgress()
         }
     }
 
-    private func loadImage(urlString: String) async -> KFCrossPlatformImage? {
+    private func loadImage(
+        urlString: String,
+        trackProgress: Bool
+    ) async -> KFCrossPlatformImage? {
         guard !Task.isCancelled, let url = URL(string: urlString), !urlString.isEmpty else { return nil }
 
-        let requestID = showsProgressRing && urlString == targetURL && !hasCachedTarget ? UUID() : nil
+        let requestID = trackProgress && urlString == targetURL && !hasCachedTarget ? UUID() : nil
         if let requestID {
             targetRequestID = requestID
             targetProgress = nil
@@ -158,7 +197,7 @@ struct ProgressiveCachedAsyncImage: View {
         let onProgress: (@MainActor @Sendable (Double?) -> Void)?
         if let requestID {
             onProgress = { @MainActor progress in
-                guard targetRequestID == requestID else { return }
+                guard showsProgressRing, targetRequestID == requestID else { return }
                 targetProgress = progress
             }
         } else {
@@ -171,6 +210,25 @@ struct ProgressiveCachedAsyncImage: View {
             expiration: expiration,
             priority: priority
         ).load(url, onProgress: onProgress)
+    }
+
+    private func attachVisibleProgress() async {
+        guard showsProgressRing,
+              progressAttachmentID != nil,
+              targetRequestID == nil,
+              loadedImageURL != targetURL,
+              !hasCachedTarget,
+              !Task.isCancelled
+        else {
+            return
+        }
+
+        let image = await loadImage(urlString: targetURL, trackProgress: true)
+        guard !Task.isCancelled, showsProgressRing, let image else { return }
+        applyLoadedImage(image, url: targetURL)
+        if displayedURL != targetURL {
+            displayedURL = targetURL
+        }
     }
 }
 
@@ -224,7 +282,7 @@ extension ProgressiveCachedAsyncImage {
             .aspectRatio(safeAspectRatio, contentMode: .fill)
     }
 
-    private func loadBestAvailableImage(cachedURL: String?) async {
+    private func loadBestAvailableImage(cachedURL: String?, trackProgress: Bool) async {
         let candidates = imageCandidates
         guard !candidates.isEmpty else { return }
         let hasDisplayedImage = loadedImage != nil
@@ -234,13 +292,13 @@ extension ProgressiveCachedAsyncImage {
                 return
             }
 
-            await loadFirstAvailableImage(from: candidates[...])
+            await loadFirstAvailableImage(from: candidates[...], trackProgress: trackProgress)
             return
         }
 
         if let cachedURL, let cachedIndex = candidates.firstIndex(of: cachedURL) {
-            guard let image = await loadImage(urlString: cachedURL) else {
-                await loadFirstAvailableImage(from: candidates[...])
+            guard let image = await loadImage(urlString: cachedURL, trackProgress: trackProgress) else {
+                await loadFirstAvailableImage(from: candidates[...], trackProgress: trackProgress)
                 return
             }
             guard !Task.isCancelled else { return }
@@ -257,7 +315,7 @@ extension ProgressiveCachedAsyncImage {
                 return
             }
 
-            await loadFirstAvailableImage(from: candidates[..<cachedIndex])
+            await loadFirstAvailableImage(from: candidates[..<cachedIndex], trackProgress: trackProgress)
             return
         }
 
@@ -265,7 +323,7 @@ extension ProgressiveCachedAsyncImage {
         if !animateDisplayedImage {
             animateDisplayedImage = true
         }
-        await loadFirstAvailableImage(from: candidates[...])
+        await loadFirstAvailableImage(from: candidates[...], trackProgress: trackProgress)
     }
 
     private func applyLoadedImage(_ image: KFCrossPlatformImage, url: String) {
@@ -283,11 +341,14 @@ extension ProgressiveCachedAsyncImage {
         }
     }
 
-    private func loadFirstAvailableImage(from candidates: ArraySlice<String>) async {
+    private func loadFirstAvailableImage(
+        from candidates: ArraySlice<String>,
+        trackProgress: Bool
+    ) async {
         for url in candidates {
             guard !Task.isCancelled else { return }
 
-            if let image = await loadImage(urlString: url) {
+            if let image = await loadImage(urlString: url, trackProgress: trackProgress) {
                 guard !Task.isCancelled else { return }
                 if animateDisplayedImage {
                     animateDisplayedImage = false

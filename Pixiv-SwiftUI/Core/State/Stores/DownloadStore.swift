@@ -250,6 +250,11 @@ final class DownloadStore {
         }
     }
 
+    private func ensureDownloadActive(generation: UInt, ownerId: String) throws {
+        try Task.checkCancellation()
+        guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { throw CancellationError() }
+    }
+
     private func executeImageDownload(task: DownloadTask, generation: UInt, ownerId: String) async {
         guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
         AppLog.download.debug("开始下载图片任务: \(task.title, privacy: .public), 页数: \(task.imageURLs.count)")
@@ -262,13 +267,6 @@ final class DownloadStore {
             AppLog.download.debug("下载第 \(index + 1)/\(task.imageURLs.count) 页")
 
             guard !Task.isCancelled else {
-                if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
-                    var taskItem = tasks[idx]
-                    taskItem.status = .waiting
-                    taskItem.progress = 0
-                    taskItem.currentPage = 0
-                    tasks[idx] = taskItem
-                }
                 return
             }
 
@@ -280,6 +278,8 @@ final class DownloadStore {
                 } else {
                     imageData = try await ImageSaver.downloadImage(from: urlString)
                 }
+
+                try ensureDownloadActive(generation: generation, ownerId: ownerId)
 
                 // 注入元数据
                 if settings.saveMetadata {
@@ -293,15 +293,17 @@ final class DownloadStore {
                 AppLog.download.info("第 \(index + 1) 页下载成功，扩展名: \(actualExt)")
 
                 #if os(iOS)
+                try ensureDownloadActive(generation: generation, ownerId: ownerId)
                 try await ImageSaver.saveToPhotosAlbum(data: imageData, fileExtension: actualExt)
+                try ensureDownloadActive(generation: generation, ownerId: ownerId)
                 AppLog.download.info("第 \(index + 1) 页保存到相册成功")
                 // swiftlint:disable:next force_unwrapping
                 savedPaths.append(URL(string: "photos://\(task.illustId)_\(index)")!)  // iOS 保存到相册，没有文件路径
                 #else
                 let saveURL: URL
+                let scoped = task.customSaveURL?.startAccessingSecurityScopedResource() == true
+                defer { if scoped { task.customSaveURL?.stopAccessingSecurityScopedResource() } }
                 if let customURL = task.customSaveURL {
-                    _ = customURL.startAccessingSecurityScopedResource()
-                    defer { customURL.stopAccessingSecurityScopedResource() }
 
                     if customURL.hasDirectoryPath {
                         let safeTitle = ImageSaver.sanitizeFilename(task.title)
@@ -357,7 +359,9 @@ final class DownloadStore {
                     }
                 }
 
+                try ensureDownloadActive(generation: generation, ownerId: ownerId)
                 try await ImageSaver.saveToFile(data: finalData, url: saveURL)
+                try ensureDownloadActive(generation: generation, ownerId: ownerId)
                 savedPaths.append(saveURL)
                 #endif
 
@@ -371,13 +375,18 @@ final class DownloadStore {
                 }
 
             } catch {
+                guard !Task.isCancelled, isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
                 AppLog.download.error("第 \(index + 1) 页下载/保存失败: \(error.localizedDescription)")
                 lastError = error.localizedDescription
                 failedPages.append(index)
             }
         }
 
-        guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
+        guard !Task.isCancelled,
+              isCurrentDownloadSession(generation: generation, ownerId: ownerId)
+        else {
+            return
+        }
 
         runningTasks.removeValue(forKey: task.id)
         AppLog.download.info("下载完成，成功: \(savedPaths.count)/\(task.imageURLs.count), 失败: \(failedPages.count)")
@@ -387,12 +396,7 @@ final class DownloadStore {
             taskItem.savedPaths = savedPaths
             taskItem.completedAt = Date()
 
-            if Task.isCancelled {
-                AppLog.download.debug("任务被取消，恢复等待状态")
-                taskItem.status = .waiting
-                taskItem.progress = 0
-                taskItem.currentPage = 0
-            } else if savedPaths.count == task.imageURLs.count {
+            if savedPaths.count == task.imageURLs.count {
                 AppLog.download.info("全部下载成功")
                 taskItem.status = .completed
             } else {
@@ -471,9 +475,10 @@ final class DownloadStore {
             let gifData = try await ImageMetadataProcessor.readGIF(
                 at: outputURL, metadata: settings.saveMetadata ? task : nil
             )
-            try Task.checkCancellation()
+            try ensureDownloadActive(generation: generation, ownerId: ownerId)
             #if os(iOS)
             try await ImageSaver.saveToPhotosAlbum(data: gifData, fileExtension: "gif")
+            try ensureDownloadActive(generation: generation, ownerId: ownerId)
             AppLog.download.info("GIF保存到相册成功")
             // swiftlint:disable:next force_unwrapping
             let savedURL = URL(string: "photos://\(task.illustId)_ugoira")!
@@ -505,12 +510,13 @@ final class DownloadStore {
                 saveURL = authorFolder.appendingPathComponent(filename)
             }
 
+            try ensureDownloadActive(generation: generation, ownerId: ownerId)
             try await ImageSaver.saveToFile(data: gifData, url: saveURL)
+            try ensureDownloadActive(generation: generation, ownerId: ownerId)
             AppLog.download.info("GIF保存到文件成功: \(saveURL, privacy: .public)")
             let savedURL = saveURL
             #endif
 
-            guard !Task.isCancelled, isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
             runningTasks.removeValue(forKey: task.id)
             if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
                 var taskItem = tasks[idx]
