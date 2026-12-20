@@ -15,8 +15,18 @@ final class NovelReaderSettingsCenter {
 
     var settings: NovelReaderSettings {
         didSet {
-            guard let data = try? JSONEncoder().encode(settings) else { return }
-            UserDefaults.standard.set(data, forKey: settingsKey)
+            if let data = try? JSONEncoder().encode(settings) {
+                UserDefaults.standard.set(data, forKey: settingsKey)
+            }
+            let fontChanged = oldValue.fontFamily != settings.fontFamily
+                || oldValue.customFontId != settings.customFontId
+            let sizeChanged = oldValue.fontSize != settings.fontSize
+            if fontChanged || sizeChanged {
+                let diag = NovelFontManager.shared.diagnostic(for: settings)
+                AppLog.novel.info(
+                    "[NovelFont] 设置变更 size=\(Int(oldValue.fontSize))->\(Int(settings.fontSize)) family=\(oldValue.fontFamily.rawValue)->\(settings.fontFamily.rawValue) customId=\(settings.customFontId ?? "nil") requested=\(diag.requestedName) actualFont=\(diag.actualFontName) actualFamily=\(diag.actualFamilyName) fallback=\(diag.didFallbackToSystem)"
+                )
+            }
         }
     }
 

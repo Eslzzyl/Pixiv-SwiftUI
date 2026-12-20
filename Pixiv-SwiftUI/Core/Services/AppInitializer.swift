@@ -40,6 +40,7 @@ final class AppInitializer {
         }
 
         // 2. 初始化核心 Store
+        _ = NovelFontManager.shared
         let aStore = AccountStore.shared
         let iStore = IllustStore.shared
         let uStore = UserSettingStore.shared

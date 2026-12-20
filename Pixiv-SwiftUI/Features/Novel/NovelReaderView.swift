@@ -120,6 +120,10 @@ struct NovelReaderView: View {
             }
         }
         .task {
+            let diag = NovelFontManager.shared.diagnostic(for: store.settings)
+            AppLog.novel.info(
+                "[NovelFont] 打开小说阅读器 novelId=\(novelId) size=\(Int(store.settings.fontSize)) family=\(store.settings.fontFamily.rawValue) customId=\(store.settings.customFontId ?? "nil") requested=\(diag.requestedName) actualFont=\(diag.actualFontName) actualFamily=\(diag.actualFamilyName) fallback=\(diag.didFallbackToSystem)"
+            )
             await store.fetch()
         }
         .onDisappear {

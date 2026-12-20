@@ -1039,6 +1039,34 @@
         }
       }
     },
+    "CoreText 注册字体失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to register font with CoreText"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CoreText でのフォント登録に失敗しました"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CoreText 注册字体失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CoreText 註冊字型失敗"
+          }
+        }
+      }
+    },
     "EPUB 电子书" : {
       "localizations" : {
         "en" : {
@@ -2925,6 +2953,34 @@
         }
       }
     },
+    "仅支持导入 .ttf、.otf 或 .ttc 字体文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only .ttf, .otf, or .ttc font files are supported"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".ttf、.otf、.ttc 形式のフォントファイルのみ対応しています"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅支持导入 .ttf、.otf 或 .ttc 字体文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅支援匯入 .ttf、.otf 或 .ttc 字型檔案"
+          }
+        }
+      }
+    },
     "仅显示AI作品" : {
       "localizations" : {
         "en" : {
@@ -4752,6 +4808,34 @@
         }
       }
     },
+    "删除字体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Font"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントを削除"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除字体"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除字型"
+          }
+        }
+      }
+    },
     "删除评论" : {
       "localizations" : {
         "en" : {
@@ -5737,6 +5821,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消收藏"
+          }
+        }
+      }
+    },
+    "可从「文件」导入自己喜欢的开源或个人字体文件，仅保存在本机应用目录中。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import your favorite open-source or personal font files from Files. They are stored locally inside this app."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「ファイル」からお好みのオープンソースまたは個人用フォントを読み込めます。アプリ内にのみ保存されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可从「文件」导入自己喜欢的开源或个人字体文件，仅保存在本机应用目录中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可從「檔案」匯入自己喜歡的開源或個人字型檔案，僅儲存在本機應用目錄中。"
           }
         }
       }
@@ -6942,6 +7054,34 @@
         }
       }
     },
+    "字体导入失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Font Import Failed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントの読み込みに失敗しました"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体导入失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字型匯入失敗"
+          }
+        }
+      }
+    },
     "字号" : {
       "localizations" : {
         "en" : {
@@ -6988,6 +7128,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "儲存空間資訊"
+          }
+        }
+      }
+    },
+    "宋体 / 衬线" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Songti / Serif"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "明朝体 / セリフ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "宋体 / 衬线"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "宋體 / 襯線"
           }
         }
       }
@@ -7132,6 +7300,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "匯入資料…"
+          }
+        }
+      }
+    },
+    "导入本地字体 (.ttf / .otf / .ttc)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Local Font (.ttf / .otf / .ttc)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルフォントを読み込む (.ttf / .otf / .ttc)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入本地字体 (.ttf / .otf / .ttc)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入本機字型 (.ttf / .otf / .ttc)"
           }
         }
       }
@@ -10428,6 +10624,34 @@
         }
       }
     },
+    "无法解析该字体文件，请确认文件未损坏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to parse this font file. Please make sure it is not corrupted."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このフォントファイルを解析できません。ファイルが破損していないか確認してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法解析该字体文件，请确认文件未损坏"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法解析該字型檔案，請確認檔案未損毀"
+          }
+        }
+      }
+    },
     "无过滤" : {
       "localizations" : {
         "en" : {
@@ -11199,6 +11423,34 @@
     "更新" : {
 
     },
+    "月色真美，风也温柔。文字在屏幕上舒展开来，适合安静地读完一个长篇故事。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The moonlight is lovely, and the breeze is gentle. Words unfold comfortably across the screen for quiet reading."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月が綺麗で、風もやさしい。画面に心地よく広がる文字で、静かに長編物語を楽しめます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月色真美，风也温柔。文字在屏幕上舒展开来，适合安静地读完一个长篇故事。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月色真美，風也溫柔。文字在螢幕上舒展開來，適合安靜地讀完一個長篇故事。"
+          }
+        }
+      }
+    },
     "服务设置" : {
       "localizations" : {
         "en" : {
@@ -11354,6 +11606,34 @@
     },
     "本向导将引导您完成基础配置：" : {
 
+    },
+    "本地导入字体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imported Fonts"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込んだフォント"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地导入字体"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本機匯入字型"
+          }
+        }
+      }
     },
     "本月排行榜" : {
       "localizations" : {
@@ -15256,6 +15536,62 @@
     "系统代理 / VPN" : {
 
     },
+    "系统字体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Fonts"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システムフォント"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统字体"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系統字型"
+          }
+        }
+      }
+    },
+    "系统衬线字体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System serif font"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システム標準のセリフフォント"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统衬线字体"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系統襯線字型"
+          }
+        }
+      }
+    },
     "系统语言" : {
       "localizations" : {
         "en" : {
@@ -15274,6 +15610,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "系統語言"
+          }
+        }
+      }
+    },
+    "系统默认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Default"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システムデフォルト"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统默认"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系統預設"
           }
         }
       }
@@ -16828,6 +17192,34 @@
         }
       }
     },
+    "跟随系统默认无衬线字体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow the system default sans-serif font"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システム標準のサンセリフフォントを使用"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟随系统默认无衬线字体"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟隨系統預設無襯線字型"
+          }
+        }
+      }
+    },
     "跳过" : {
       "localizations" : {
         "en" : {
@@ -17726,6 +18118,34 @@
         }
       }
     },
+    "阅读字体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading Font"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読書フォント"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阅读字体"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閱讀字型"
+          }
+        }
+      }
+    },
     "阅读设置" : {
       "localizations" : {
         "en" : {
@@ -17894,6 +18314,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "專案 ID"
+          }
+        }
+      }
+    },
+    "预览" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレビュー"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "預覽"
           }
         }
       }

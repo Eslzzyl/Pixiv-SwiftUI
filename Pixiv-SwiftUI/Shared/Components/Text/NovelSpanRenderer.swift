@@ -9,6 +9,7 @@ struct NovelSpanRenderer: View {
     let onImageTap: (Int) -> Void
     let onLinkTap: (String) -> Void
     @Environment(ThemeManager.self) var themeManager
+    private let fontManager = NovelFontManager.shared
 
     var body: some View {
         Group {
@@ -47,6 +48,7 @@ struct NovelSpanRenderer: View {
                 fontSize: store.settings.fontSize,
                 lineHeight: store.settings.lineHeight,
                 fontFamily: store.settings.fontFamily,
+                customFontId: store.settings.customFontId,
                 textColor: textColor,
                 displayMode: store.settings.translationDisplayMode,
                 firstLineIndent: store.settings.firstLineIndent
@@ -75,7 +77,7 @@ struct NovelSpanRenderer: View {
     @ViewBuilder
     private var chapterView: some View {
         Text(span.content)
-            .font(store.settings.fontFamily.font(size: store.settings.fontSize + 2, weight: .bold))
+            .font(fontManager.font(for: store.settings, size: store.settings.fontSize + 2, weight: .bold))
             .foregroundColor(textColor)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.vertical, 16)
@@ -197,7 +199,7 @@ struct NovelSpanRenderer: View {
             if let metadata = span.metadata,
                let url = metadata["url"] as? String {
                 Text(span.content)
-                    .font(.system(size: store.settings.fontSize))
+                    .font(fontManager.font(for: store.settings, size: store.settings.fontSize))
                     .foregroundColor(themeManager.currentColor)
                     .underline()
                     .onTapGesture {
@@ -205,7 +207,7 @@ struct NovelSpanRenderer: View {
                     }
             } else {
                 Text(span.content)
-                    .font(.system(size: store.settings.fontSize))
+                    .font(fontManager.font(for: store.settings, size: store.settings.fontSize))
                     .foregroundColor(textColor)
             }
         }
@@ -218,15 +220,15 @@ struct NovelSpanRenderer: View {
                let rubyText = metadata["rubyText"] as? String {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text(baseText)
-                        .font(store.settings.fontFamily.font(size: store.settings.fontSize))
+                        .font(fontManager.font(for: store.settings, size: store.settings.fontSize))
                     Text(rubyText)
-                        .font(store.settings.fontFamily.font(size: store.settings.fontSize * 0.6))
+                        .font(fontManager.font(for: store.settings, size: max(6, store.settings.fontSize * 0.6)))
                         .foregroundColor(.secondary)
                 }
                 .foregroundColor(textColor)
             } else {
                 Text(span.content)
-                    .font(store.settings.fontFamily.font(size: store.settings.fontSize))
+                    .font(fontManager.font(for: store.settings, size: store.settings.fontSize))
                     .foregroundColor(textColor)
             }
         }
