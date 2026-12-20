@@ -116,7 +116,7 @@ private struct UpdateDownloadCopyButton: View {
             ```
             """,
             releaseUrl: "https://github.com/Eslzzyl/Pixiv-SwiftUI/releases",
-            downloadUrl: nil
+            downloadUrl: "https://github.com/Eslzzyl/Pixiv-SwiftUI/releases/download/v0.17.0/Pixiv-SwiftUI.ipa"
         ),
         isPresented: .constant(true),
         onSkip: {}
