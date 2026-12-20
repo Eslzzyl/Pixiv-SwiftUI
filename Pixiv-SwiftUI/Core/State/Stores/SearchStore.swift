@@ -141,7 +141,8 @@ class SearchStore {
 
     func fetchTrendTags() async {
         let cacheKey = CacheManager.trendTagsKey()
-        let requestGeneration = authSession.accountGeneration
+        let requestGeneration = self.requestGeneration
+        let requestAccountGeneration = authSession.accountGeneration
         let requestUserId = authSession.currentUserId
 
         if let cached: [TrendTag] = cache.get(forKey: cacheKey) {
@@ -157,14 +158,14 @@ class SearchStore {
 
         isLoadingTrendTags = true
         defer {
-            if isCurrentRequest(generation: requestGeneration, userId: requestUserId) {
+            if isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) {
                 isLoadingTrendTags = false
             }
         }
 
         do {
             let tags = try await api.searchAPI.getIllustTrendTags()
-            guard isCurrentRequest(generation: requestGeneration, userId: requestUserId) else { return }
+            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.trendTags = tags
             cache.set(tags, forKey: cacheKey, expiration: trendTagsExpiration)
         } catch {
@@ -180,7 +181,8 @@ class SearchStore {
             return
         }
 
-        let requestGeneration = authSession.accountGeneration
+        let requestGeneration = self.requestGeneration
+        let requestAccountGeneration = authSession.accountGeneration
         let requestUserId = authSession.currentUserId
         let tagsKey = CacheManager.recommendedTagsKey(userId: requestUserId)
         let groupsKey = CacheManager.recommendByTagGroupsKey(userId: requestUserId)
@@ -197,14 +199,14 @@ class SearchStore {
         guard !isLoadingRecommendedTags else { return }
         isLoadingRecommendedTags = true
         defer {
-            if isCurrentRequest(generation: requestGeneration, userId: requestUserId) {
+            if isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) {
                 isLoadingRecommendedTags = false
             }
         }
 
         do {
             let response = try await api.getSearchSuggestion(mode: "all")
-            guard isCurrentRequest(generation: requestGeneration, userId: requestUserId) else { return }
+            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
 
             // 只展示“推荐标签”。热门标签由 App API 的趋势标签模块单独展示。
             let displayTags: [SuggestionTag] = response.body.recommendTags?.illust ?? []
@@ -313,9 +315,13 @@ class SearchStore {
         AppLog.search.debug("Memory cache cleared")
     }
 
-    private func isCurrentRequest(generation: UInt, userId: String) -> Bool {
-        requestGeneration == generation &&
-            authSession.accountGeneration == generation &&
+    private func isCurrentRequest(
+        generation: UInt,
+        accountGeneration: UInt,
+        userId: String
+    ) -> Bool {
+        self.requestGeneration == generation &&
+            authSession.accountGeneration == accountGeneration &&
             authSession.currentUserId == userId
     }
 }
