@@ -34,6 +34,10 @@ struct UpdateAvailableSheet: View {
             .frame(maxHeight: 200)
             #endif
 
+            if let downloadUrl = updateInfo.downloadUrl {
+                UpdateDownloadCopyButton(downloadUrl: downloadUrl)
+            }
+
             HStack(spacing: 12) {
                 Button("关闭") {
                     isPresented = false
@@ -60,9 +64,28 @@ struct UpdateAvailableSheet: View {
             }
         }
         .padding(30)
+        .withGlobalToast()
         #if os(macOS)
         .frame(width: 420, height: 450)
         #endif
+    }
+}
+
+private struct UpdateDownloadCopyButton: View {
+    @Environment(ToastPresenter.self) private var toast
+    let downloadUrl: String
+
+    var body: some View {
+        Button("复制下载链接", systemImage: "doc.on.doc") {
+            #if os(macOS)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(downloadUrl, forType: .string)
+            #else
+            UIPasteboard.general.string = downloadUrl
+            #endif
+            toast.show(String(localized: "下载链接已复制"))
+        }
+        .buttonStyle(.bordered)
     }
 }
 

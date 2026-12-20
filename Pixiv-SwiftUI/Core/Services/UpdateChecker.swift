@@ -1,5 +1,8 @@
 import Foundation
 import os.log
+#if os(macOS)
+import Darwin
+#endif
 
 struct GitHubRelease: Codable {
     let tagName: String
@@ -220,20 +223,17 @@ final class UpdateChecker {
 
     private func findDownloadUrl(for release: GitHubRelease) -> String? {
         #if os(macOS)
-        let preferredNames = ["Pixiv-SwiftUI-arm64.dmg", "Pixiv-SwiftUI-x86_64.dmg"]
+        var arm64: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        sysctlbyname("hw.optional.arm64", &arm64, &size, nil, 0)
+        let name = arm64 == 1 ? "Pixiv-SwiftUI-arm64.dmg" : "Pixiv-SwiftUI-x86_64.dmg"
         #elseif os(iOS)
-        let preferredNames = ["Pixiv-SwiftUI.ipa"]
+        let name = "Pixiv-SwiftUI.ipa"
         #else
-        let preferredNames: [String] = []
+        return nil
         #endif
 
-        for name in preferredNames {
-            if let asset = release.assets.first(where: { $0.name == name }) {
-                return asset.browserDownloadUrl
-            }
-        }
-
-        return release.assets.first?.browserDownloadUrl
+        return release.assets.first(where: { $0.name == name })?.browserDownloadUrl
     }
 
     var currentAppVersion: String? {
