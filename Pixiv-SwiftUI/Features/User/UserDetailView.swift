@@ -69,157 +69,28 @@ struct UserDetailView: View {
                         .padding()
                         .frame(maxWidth: .infinity)
 
-// Content
                         switch selectedTab {
                         case 0:
-                            if store.isLoadingIllusts && store.illusts.isEmpty {
-                                SkeletonIllustWaterfallGrid(
-                                    columnCount: 2,
-                                    itemCount: skeletonItemCount
-                                )
-                                .padding(.horizontal, 12)
-                                .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-                            } else if store.illusts.isEmpty {
-                                VStack(spacing: 12) {
-                                    Image(systemName: "paintbrush")
-                                        .font(.system(size: 48))
-                                        .foregroundColor(.secondary)
-                                    Text(String(localized: "暂无插画作品"))
-                                        .font(.headline)
-                                        .foregroundColor(.secondary)
-                                    Text(String(localized: "该作者还没有发布插画"))
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 200)
-                                .padding()
-                            } else {
-                                IllustWaterfallView(
-                                    illusts: store.illusts,
-                                    isLoadingMore: store.isLoadingMoreIllusts,
-                                    hasReachedEnd: store.isIllustsReachedEnd,
-                                    navigationContextProvider: { userSettingStore.filterIllusts(store.illusts) },
-                                    navigationHasMore: { !store.isIllustsReachedEnd },
-                                    navigationLoadMore: { await store.loadMoreIllusts() },
-                                    onLoadMore: {
-                                        Task {
-                                            await store.loadMoreIllusts()
-                                        }
-                                    },
-                                    width: proxy.size.width
-                                )
-                            }
+                            UserIllustFeed(illusts: store.illusts, pager: store.illustPager, width: viewportWidth,
+                                emptyTitle: String(localized: "暂无插画作品"), emptyDescription: String(localized: "该作者还没有发布插画"),
+                                context: { userSettingStore.filterIllusts(store.illusts) },
+                                load: { await store.loadMoreIllusts(manual: $0) })
                         case 1:
-                            if store.isLoadingMangas && store.mangas.isEmpty {
-                                SkeletonIllustWaterfallGrid(
-                                    columnCount: 2,
-                                    itemCount: skeletonItemCount
-                                )
-                                .padding(.horizontal, 12)
-                                .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-                            } else if store.mangas.isEmpty {
-                                VStack(spacing: 12) {
-                                    Image(systemName: "book.pages")
-                                        .font(.system(size: 48))
-                                        .foregroundColor(.secondary)
-                                    Text(String(localized: "暂无漫画作品"))
-                                        .font(.headline)
-                                        .foregroundColor(.secondary)
-                                    Text(String(localized: "该作者还没有发布漫画"))
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 200)
-                                .padding()
-                            } else {
-                                IllustWaterfallView(
-                                    illusts: store.mangas,
-                                    isLoadingMore: store.isLoadingMoreMangas,
-                                    hasReachedEnd: store.isMangasReachedEnd,
-                                    navigationContextProvider: { userSettingStore.filterIllusts(store.mangas) },
-                                    navigationHasMore: { !store.isMangasReachedEnd },
-                                    navigationLoadMore: { await store.loadMoreMangas() },
-                                    onLoadMore: {
-                                        Task {
-                                            await store.loadMoreMangas()
-                                        }
-                                    },
-                                    width: proxy.size.width
-                                )
-                            }
+                            UserIllustFeed(illusts: store.mangas, pager: store.mangaPager, width: viewportWidth,
+                                emptyTitle: String(localized: "暂无漫画作品"), emptyDescription: String(localized: "该作者还没有发布漫画"),
+                                context: { userSettingStore.filterIllusts(store.mangas) },
+                                load: { await store.loadMoreMangas(manual: $0) })
                         case 2:
-                        if store.isLoadingNovels && store.novels.isEmpty {
-                                SkeletonNovelWaterfallGrid(columnCount: 2, itemCount: 4)
-                                    .padding(.horizontal, 12)
-                                    .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-                        } else if store.novels.isEmpty {
- VStack(spacing: 12) {
-                                    Image(systemName: "book.closed")
-                                        .font(.system(size: 48))
-                                        .foregroundColor(.secondary)
-                                    Text(String(localized: "暂无小说作品"))
-                                        .font(.headline)
-                                        .foregroundColor(.secondary)
-                                    Text(String(localized: "该作者还没有发布小说"))
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                            .frame(maxWidth: .infinity, minHeight: 200)
-                            .padding()
-                        } else {
-                            NovelWaterfallView(
-                                novels: store.novels,
-                                isLoadingMore: store.isLoadingMoreNovels,
-                                hasReachedEnd: store.isNovelsReachedEnd,
-                                onLoadMore: {
-                                    Task {
-                                        await store.loadMoreNovels()
-                                    }
-                                }
-                            )
-                        }
+                            NovelWaterfallView(novels: store.novels, pager: store.novelPager,
+                                load: { await store.loadMoreNovels(manual: $0) })
                         case 3:
-                            if store.isLoadingBookmarks && store.bookmarks.isEmpty {
-                                SkeletonIllustWaterfallGrid(
-                                    columnCount: 2,
-                                    itemCount: skeletonItemCount
-                                )
-                                .padding(.horizontal, 12)
-                                .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-                            } else if store.bookmarks.isEmpty {
-                                VStack(spacing: 12) {
-                                    Image(systemName: "heart.slash")
-                                        .font(.system(size: 48))
-                                        .foregroundColor(.secondary)
-                                    Text(String(localized: "暂无收藏"))
-                                        .font(.headline)
-                                        .foregroundColor(.secondary)
-                                    Text(String(localized: "该用户还没有收藏任何作品"))
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 200)
-                                .padding()
-                            } else {
-                                IllustWaterfallView(
-                                    illusts: store.bookmarks,
-                                    isLoadingMore: store.isLoadingMoreBookmarks,
-                                    hasReachedEnd: store.isBookmarksReachedEnd,
-                                    navigationContextProvider: { userSettingStore.filterIllusts(store.bookmarks) },
-                                    navigationHasMore: { !store.isBookmarksReachedEnd },
-                                    navigationLoadMore: { await store.loadMoreBookmarks() },
-                                    onBookmarkChanged: userId == accountStore.currentUserId ? { changedIllust in
-                                        guard !changedIllust.isBookmarked else { return }
-                                        store.removeBookmark(illustId: changedIllust.id)
-                                    } : nil,
-                                    onLoadMore: {
-                                        Task {
-                                            await store.loadMoreBookmarks()
-                                        }
-                                    },
-                                    width: proxy.size.width
-                                )
-                            }
+                            UserIllustFeed(illusts: store.bookmarks, pager: store.bookmarkPager, width: viewportWidth,
+                                emptyTitle: String(localized: "暂无收藏"), emptyDescription: String(localized: "该用户还没有收藏任何作品"),
+                                context: { userSettingStore.filterIllusts(store.bookmarks) },
+                                onBookmarkChanged: userId == accountStore.currentUserId ? { changed in
+                                    if !changed.isBookmarked { store.removeBookmark(illustId: changed.id) }
+                                } : nil,
+                                load: { await store.loadMoreBookmarks(manual: $0) })
                         case 4:
                             UserProfileInfoView(profile: detail.profile, workspace: detail.workspace)
                         default:
@@ -245,10 +116,8 @@ struct UserDetailView: View {
                 #endif
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
+            .feedRefreshable { await store.refresh() }
             .illustDetailNavigationSourceScope()
-            .refreshable {
-                await store.refresh()
-            }
             .onReceive(NotificationCenter.default.publisher(for: .refreshCurrentPage)) { _ in
                 Task {
                     await store.refresh()
@@ -569,107 +438,47 @@ struct InfoRow: View {
     }
 }
 
-struct IllustWaterfallView: View {
+private struct UserIllustFeed: View {
     let illusts: [Illusts]
-    let isLoadingMore: Bool
-    let hasReachedEnd: Bool
-    let navigationContextProvider: IllustDetailNavigationContextProvider?
-    let navigationHasMore: IllustDetailNavigationLoadingState?
-    let navigationLoadMore: IllustDetailNavigationLoadMore?
+    let pager: FeedPagination<String>
+    let width: CGFloat
+    let emptyTitle: String
+    let emptyDescription: String
+    let context: @MainActor () -> [Illusts]
     var onBookmarkChanged: ((Illusts) -> Void)?
-    let onLoadMore: () -> Void
-    let width: CGFloat?
-    @Environment(UserSettingStore.self) var settingStore
-    @Environment(ThemeManager.self) var themeManager
+    let load: @MainActor (Bool) async -> Void
+    @Environment(UserSettingStore.self) private var settings
+    @State private var filtered: [Illusts] = []
 
-    @State private var dynamicColumnCount: Int = ResponsiveGrid.initialColumnCount(userSetting: UserSettingStore.shared.userSetting)
-    @State private var prefetchTracker = PrefetchTracker()
-    @State private var filteredIllusts: [Illusts] = []
-    @State private var shouldBlurFlags: [Bool] = []
-
-    private func recalculateFilteredIllusts() {
-        filteredIllusts = settingStore.filterIllusts(illusts)
-        shouldBlurFlags = filteredIllusts.map { settingStore.userSetting.shouldBlurIllust($0) }
-    }
-
-    private func shouldBlurFromCache(for illust: Illusts) -> Bool {
-        guard let index = filteredIllusts.firstIndex(where: { $0.id == illust.id }),
-              index < shouldBlurFlags.count
-        else { return false }
-        return shouldBlurFlags[index]
-    }
+    private func updateFiltered() { filtered = settings.filterIllusts(illusts) }
 
     var body: some View {
-        Group {
-            if filteredIllusts.isEmpty && !illusts.isEmpty {
+        let metrics = GridMetrics(containerWidth: width, userSetting: settings.userSetting)
+        VStack(spacing: 12) {
+            if pager.isLoading && illusts.isEmpty {
+                SkeletonIllustWaterfallGrid(columnCount: metrics.columnCount, itemCount: 6, width: metrics.contentWidth)
+                    .padding(.horizontal, metrics.horizontalInset)
+            } else if illusts.isEmpty && pager.next == nil && pager.error == nil {
                 VStack(spacing: 12) {
-                    Image(systemName: "eye.slash")
-                        .font(.system(size: 48))
-                        .foregroundColor(.secondary)
-                    Text(String(localized: "已根据您的设置过滤掉所有插画"))
-                        .font(.headline)
-                        .foregroundColor(.secondary)
-                    Text(String(localized: "尝试调整过滤设置以查看更多内容"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 200)
-                .padding()
+                    Text(emptyTitle).font(.headline).foregroundColor(.secondary)
+                    Text(emptyDescription).font(.caption).foregroundColor(.secondary)
+                }.frame(maxWidth: .infinity, minHeight: 200).padding()
+            } else if filtered.isEmpty && !illusts.isEmpty {
+                VStack(spacing: 12) {
+                    Image(systemName: "eye.slash").font(.system(size: 48)).foregroundColor(.secondary)
+                    Text(String(localized: "已根据您的设置过滤掉所有插画")).font(.headline).foregroundColor(.secondary)
+                    Text(String(localized: "尝试调整过滤设置以查看更多内容")).font(.caption).foregroundColor(.secondary)
+                }.frame(maxWidth: .infinity, minHeight: 200).padding()
             } else {
-                VStack(spacing: 12) {
-                    WaterfallGrid(data: filteredIllusts, columnCount: dynamicColumnCount, width: width.map { $0 - 24 }, aspectRatio: { $0.safeAspectRatio }) { illust, columnWidth in
-                        IllustDetailNavigationLink(
-                            illust: illust,
-                            context: filteredIllusts,
-                            contextProvider: navigationContextProvider ?? { filteredIllusts },
-                            hasMore: navigationHasMore,
-                            loadMore: navigationLoadMore
-                        ) {
-                            IllustCard(
-                                illust: illust,
-                                columnCount: dynamicColumnCount,
-                                columnWidth: columnWidth,
-                                feedPreviewQuality: settingStore.userSetting.feedPreviewQuality,
-                                shouldBlur: shouldBlurFromCache(for: illust),
-                                accentColor: themeManager.currentColor,
-                                onBookmarkChanged: onBookmarkChanged
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .onAppear {
-                            prefetchIllustsIfNeeded(from: illust, in: filteredIllusts, quality: settingStore.userSetting.feedPreviewQuality, multiPagePrefetchCount: settingStore.userSetting.listMultiPagePrefetchCount, tracker: prefetchTracker)
-                        }
-                    }
-
-                    if !hasReachedEnd {
-                        LazyVStack {
-                            ProgressView()
-                                #if os(macOS)
-                                .controlSize(.small)
-                                #endif
-                                .padding()
-                                .onAppear {
-                                    onLoadMore()
-                                }
-                        }
-                    } else {
-                        Text(String(localized: "已经到底了"))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .padding()
-                    }
-                }
-                .padding(.horizontal, 12)
-                .responsiveGridColumnCount(userSetting: settingStore.userSetting, columnCount: $dynamicColumnCount)
+                IllustFeedGrid(items: filtered, metrics: metrics, contextProvider: context,
+                    hasMore: { pager.next != nil }, loadMore: { await load(false) },
+                    shouldBlur: { settings.userSetting.shouldBlurIllust($0) }, onBookmarkChanged: onBookmarkChanged)
             }
+            FeedFooter(pager: pager, count: filtered.count, load: load)
         }
-        .onAppear {
-            recalculateFilteredIllusts()
-        }
-        .onChange(of: illusts) { _, _ in
-            recalculateFilteredIllusts()
-        }
-        .onFilterSettingsChange(from: settingStore, perform: recalculateFilteredIllusts)
+        .onAppear(perform: updateFiltered)
+        .onChange(of: illusts) { _, _ in updateFiltered() }
+        .onFilterSettingsChange(from: settings, perform: updateFiltered)
     }
 }
 

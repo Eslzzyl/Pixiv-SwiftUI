@@ -48,7 +48,10 @@ final class BookmarkCacheStore {
     private let authSession: AuthSessionProtocol
 
     /// 缓存列表
-    var cachedBookmarks: [BookmarkCache] = []
+    private(set) var recordsVersion: UInt = 0
+    var cachedBookmarks: [BookmarkCache] = [] {
+        didSet { recordsVersion &+= 1 }
+    }
 
     /// 当前过滤器
     var filter: BookmarkCacheFilter = .all

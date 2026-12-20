@@ -8,6 +8,7 @@ struct NovelSeriesView: View {
     let seriesId: Int
     @State private var store: NovelSeriesStore
     @State private var showExportToast = false
+    @State private var exportFailed = false
     @State private var showDocumentPicker = false
     @State private var exportTempURL: URL?
     @State private var exportFilename: String = ""
@@ -27,14 +28,14 @@ struct NovelSeriesView: View {
     var body: some View {
         ScrollView {
             Group {
-                if store.isLoading && store.seriesDetail == nil {
+                if store.pager.isLoading && store.seriesDetail == nil {
                     skeletonLoadingView
                         .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-                } else if let error = store.error {
-                    errorView(error.localizedDescription)
                 } else if let detail = store.seriesDetail {
                     content(detail)
                         .transition(.opacity.animation(.easeInOut(duration: 0.25)))
+                } else if let error = store.pager.error {
+                    errorView(error.localizedDescription)
                 }
             }
         }
@@ -43,7 +44,7 @@ struct NovelSeriesView: View {
         .onAppear {
             AppLog.novel.debug("onAppear - seriesId: \(seriesId)")
         }
-        .refreshable {
+        .feedRefreshable {
             await store.fetch()
         }
         .onReceive(NotificationCenter.default.publisher(for: .refreshCurrentPage)) { _ in
@@ -52,6 +53,7 @@ struct NovelSeriesView: View {
             }
         }
         .toast(isPresented: $showExportToast, message: String(localized: "已添加到下载队列"))
+        .toast(isPresented: $exportFailed, message: String(localized: "加载失败"))
         #if os(iOS)
         .sheet(isPresented: $showDocumentPicker) {
             if let tempURL = exportTempURL {
@@ -101,6 +103,7 @@ struct NovelSeriesView: View {
                     } label: {
                         Label(String(localized: "导出"), systemImage: "square.and.arrow.down")
                     }
+                    .disabled(isLoadingForExport || store.pager.isLoading)
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                 }
@@ -168,14 +171,12 @@ struct NovelSeriesView: View {
 
             Divider()
 
-            if !filteredNovels.isEmpty || store.nextUrl != nil || store.isLoadingMore {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("小说列表")
-                        .font(.headline)
-                        .foregroundColor(.secondary)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("小说列表")
+                    .font(.headline)
+                    .foregroundColor(.secondary)
 
-                    novelList
-                }
+                novelList
             }
         }
         .padding()
@@ -230,58 +231,23 @@ struct NovelSeriesView: View {
     }
 
     private var novelList: some View {
-        VStack(spacing: 12) {
-            ForEach(Array(filteredNovels.enumerated()), id: \.element.id) { index, novel in
-                NovelDetailNavigationLink(novel: novel) {
-                    NovelSeriesCard(novel: novel, index: index)
-                }
-                #if os(macOS)
-                .buttonStyle(.plain)
-                #endif
-
-                if index < filteredNovels.count - 1 {
-                    Divider()
-                }
-
-                if index == filteredNovels.count - 1 && store.nextUrl != nil && !store.isLoadingMore {
-                    Color.clear
-                        .frame(height: 1)
-                        .onAppear {
-                            Task {
-                                await store.loadMore()
-                            }
+        let visible = filteredNovels
+        return VStack(spacing: 12) {
+            LazyVStack(spacing: 12) {
+                ForEach(Array(visible.enumerated()), id: \.element.id) { index, novel in
+                    VStack(spacing: 12) {
+                        NovelDetailNavigationLink(novel: novel) {
+                            NovelSeriesCard(novel: novel, index: index)
                         }
+                        #if os(macOS)
+                        .buttonStyle(.plain)
+                        #endif
+                        if index < visible.count - 1 { Divider() }
+                    }
                 }
             }
-
-            if filteredNovels.isEmpty && store.nextUrl != nil && !store.isLoadingMore {
-                ProgressView()
-                    #if os(macOS)
-                    .controlSize(.small)
-                    #endif
-                    .padding()
-                    .onAppear {
-                        Task {
-                            await store.loadMore()
-                        }
-                    }
-            } else if store.isLoadingMore {
-                HStack {
-                    ProgressView()
-                        #if os(macOS)
-                        .controlSize(.small)
-                        #endif
-                    Text("加载中...")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding()
-            } else if store.nextUrl == nil && !filteredNovels.isEmpty {
-                Text(String(localized: "已经到底了"))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding()
+            FeedFooter(pager: store.pager, count: visible.count) { manual in
+                if store.pager.failedRefresh { await store.fetch() } else { await store.loadMore(manual: manual) }
             }
         }
     }
@@ -309,16 +275,20 @@ struct NovelSeriesView: View {
 
         Task {
             // 加载所有剩余章节（如果还有未加载的）
-            await loadAllSeriesPages()
+            guard let chapters = await loadAllSeriesPages() else {
+                isLoadingForExport = false
+                exportFailed = true
+                return
+            }
 
-            AppLog.novel.debug("已加载完整系列，共 \(store.novels.count) 章")
+            AppLog.novel.debug("已加载完整系列，共 \(chapters.count) 章")
 
             // 添加导出任务到下载队列
             await DownloadStore.shared.addNovelSeriesTask(
                 seriesId: seriesId,
                 seriesTitle: detail.title,
                 authorName: detail.user.name,
-                novels: store.novels,
+                novels: chapters,
                 format: selectedExportFormat,
                 customSaveURL: nil
             )
@@ -347,16 +317,20 @@ struct NovelSeriesView: View {
 
         Task {
             // 加载所有剩余章节（如果还有未加载的）
-            await loadAllSeriesPages()
+            guard let chapters = await loadAllSeriesPages() else {
+                isLoadingForExport = false
+                exportFailed = true
+                return
+            }
 
-            AppLog.novel.debug("已加载完整系列，共 \(store.novels.count) 章")
+            AppLog.novel.debug("已加载完整系列，共 \(chapters.count) 章")
 
             // 添加导出任务到下载队列（指定自定义保存位置）
             await DownloadStore.shared.addNovelSeriesTask(
                 seriesId: seriesId,
                 seriesTitle: detail.title,
                 authorName: detail.user.name,
-                novels: store.novels,
+                novels: chapters,
                 format: selectedExportFormat,
                 customSaveURL: url
             )
@@ -379,9 +353,13 @@ struct NovelSeriesView: View {
 
         Task {
             // 加载所有剩余章节（如果还有未加载的）
-            await loadAllSeriesPages()
+            guard let chapters = await loadAllSeriesPages() else {
+                isLoadingForExport = false
+                exportFailed = true
+                return
+            }
 
-            AppLog.novel.debug("已加载完整系列，共 \(store.novels.count) 章")
+            AppLog.novel.debug("已加载完整系列，共 \(chapters.count) 章")
 
             // 在 macOS 上，先显示保存对话框让用户选择位置
             let filename = NovelExporter.buildFilename(
@@ -416,7 +394,7 @@ struct NovelSeriesView: View {
                     seriesId: seriesId,
                     seriesTitle: detail.title,
                     authorName: detail.user.name,
-                    novels: store.novels,
+                    novels: chapters,
                     format: selectedExportFormat,
                     customSaveURL: url
                 )
@@ -434,18 +412,18 @@ struct NovelSeriesView: View {
         #endif
     }
 
-    private func loadAllSeriesPages() async {
-        var visitedURLs = Set<String>()
-
-        while let nextURL = store.nextUrl, visitedURLs.insert(nextURL).inserted {
-            let countBeforeLoad = store.novels.count
-            await store.loadMore()
-
-            guard store.novels.count > countBeforeLoad || store.nextUrl != nextURL else {
+    private func loadAllSeriesPages() async -> [Novel]? {
+        let generation = store.pager.generation
+        guard !store.pager.isLoading else { return nil }
+        while let cursor = store.pager.next {
+            await store.loadMore(manual: true)
+            guard !Task.isCancelled, generation == store.pager.generation, store.pager.next != cursor else {
                 AppLog.novel.warning("停止加载系列分页：分页没有前进")
-                break
+                return nil
             }
         }
+        guard !store.pager.repeatedCursor, store.pager.error == nil else { return nil }
+        return store.novels
     }
 }
 

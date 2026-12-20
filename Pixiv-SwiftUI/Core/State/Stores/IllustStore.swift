@@ -420,6 +420,22 @@ final class IllustStore {
         }
     }
 
+    func fetchRankingPage(mode: IllustRankingMode, date: Date?, url: String? = nil, forceRefresh: Bool = false) async throws -> (illusts: [Illusts], nextUrl: String?) {
+        if let url { return try await api.illustAPI.getIllustRankingByURL(url) }
+        let dateString = date.map { dateFormatter.string(from: $0) }
+        let key = cacheKey(for: mode, dateString: dateString)
+        if !forceRefresh, let cached: IllustRankingResponseDTO = cache.get(forKey: key) {
+            return (cached.illusts.map { $0.toDomain() }, cached.nextUrl)
+        }
+        let result = try await api.illustAPI.getIllustRanking(mode: mode.rawValue, date: dateString)
+        return result
+    }
+
+    func cacheRankingPage(_ result: (illusts: [Illusts], nextUrl: String?), mode: IllustRankingMode, date: Date?) {
+        let key = cacheKey(for: mode, dateString: date.map { dateFormatter.string(from: $0) })
+        cache.set(IllustRankingResponseDTO(illusts: result.illusts.map { IllustDTO.fromDomain($0) }, nextUrl: result.nextUrl), forKey: key, expiration: expiration)
+    }
+
     func loadDailyRanking(date: Date? = nil, forceRefresh: Bool = false) async {
         await loadRanking(mode: .day, date: date, forceRefresh: forceRefresh)
     }

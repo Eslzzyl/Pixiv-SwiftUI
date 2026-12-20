@@ -18,14 +18,7 @@ final class IllustDetailViewModel {
     var ugoiraStore: UgoiraStore?
     var detailFetched = false
 
-    var relatedIllusts: [Illusts] = []
-    var isLoadingRelated = false
-    var isFetchingMoreRelated = false
-    var relatedNextUrl: String?
-    var hasMoreRelated = true
-    var relatedIllustError: String?
-
-    var shouldLoadRelated = false
+    let relatedStore: RelatedIllustStore
 
     var authorLatestIllusts: [Illusts] = []
     var isLoadingAuthorLatestIllusts = false
@@ -54,6 +47,7 @@ final class IllustDetailViewModel {
         self.userSettingStore = userSettingStore
         self.cache = cache
         self.api = api
+        self.relatedStore = RelatedIllustStore(illustId: illust.id, accountStore: accountStore, settingStore: userSettingStore, api: api)
         self.isFollowed = illust.user.isFollowed ?? false
         self.isBookmarked = illust.isBookmarked
         self.totalComments = illust.totalComments
@@ -386,10 +380,7 @@ final class IllustDetailViewModel {
         requestGeneration &+= 1
         pagePreloader.cancelAll()
         detailFetched = false
-        relatedIllusts = []
-        relatedNextUrl = nil
-        hasMoreRelated = true
-        relatedIllustError = nil
+        relatedStore.reset()
         authorLatestIllusts = []
         isLoadingAuthorLatestIllusts = false
         authorLatestIllustsFetched = false

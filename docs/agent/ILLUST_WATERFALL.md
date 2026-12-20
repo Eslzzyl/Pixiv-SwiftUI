@@ -1,154 +1,25 @@
-# 插画瀑布流组件 (Illust Waterfall)
+# 插画瀑布流与信息流分页
 
-本文档分析了项目中的插画瀑布流组件 `WaterfallGrid` 的结构、实现原理及在各页面中的使用注意事项。
+推荐、动态、收藏共用 `FeedScrollView`。它在纵向滚动容器内读取可用宽度，承载页头、网格和页尾。插画详情的相关推荐沿用详情页的滚动容器，画师列表使用 `UserFeedGrid`。
 
-## 组件概览
+## 布局
 
-- **文件路径**: `Pixiv-SwiftUI/Shared/Components/Layout/WaterfallGrid.swift`
-- **核心功能**: 提供多列瀑布流布局，支持基于如图片长宽比（Aspect Ratio）的智能排版（最短列优先）。
-- **适用场景**: 插画推荐、搜索结果、收藏列表、用户作品集等。
+- `GridMetrics` 从同一个可用宽度计算左右内距、列数、列间距和列宽。`contentWidth` 已扣除两侧内距。`IllustFeedGrid` 自带水平内距；直接使用 `WaterfallGrid` 和骨架屏时，在外部各应用一次 `metrics.horizontalInset`。
+- `WaterfallGrid` 使用水平排列的 `LazyVStack`。`WaterfallPlacement` 保存每列的 ID、数据位置和累计高度，卡片从当前数据读取内容。追加时以最短列优先，已有作品保持原列。列数变化、数据缩短、顺序变更时重新排版。
+- `revision` 适用于已知追加语义的数据。替换、重排、删除或改变过滤条件时更新版本；纯追加时保持版本。省略版本时组件会检查已有前缀。
+- `IllustCard` 共用缩略图、模糊、收藏和上下文菜单。收藏页额外传入 `BookmarkPresentation`，提供缓存图片来源、离线状态和已删除标识。
+- `IllustDetailNavigationLink` 在进入详情时准备浏览上下文。通过 `contextProvider` 读取当前可见作品，详情翻页后按作品 ID 请求来源列表以最小位移显示目标。
 
-## 架构设计
+## 刷新与分页
 
-`WaterfallGrid` 本身不包含滚动容器，它设计为嵌入在外部的 `ScrollView` 中使用。
+`FeedPagination` 属于单个数据源。账号、可见范围、查询或排序变化时重置对应数据。刷新用 `beginRefresh()`，追加用 `beginAppend(manual:)`；异步返回后先验证令牌及账号，再写入内容并调用 `succeed` 或 `fail`。刷新可以取代正在进行的追加。追加失败保留原游标，重试沿用该页，刷新失败则重试第一页。
 
-### 视图层级
+`FeedFooter` 将滚动位置转换成远离、接近和可见三种状态。距视口底部 0.6 屏内开始预取，同一次接近最多自动请求两页。离开预取区后恢复额度。连续两次追加没有新增项时显示“继续加载”。游标重复或成环时结束分页。切换到后台或离开页面时，页尾停止发起请求。
 
-```swift
-ScrollView {         // 外部滚动容器
-    VStack {         // 外部普通容器（必须是 VStack，不能是 LazyVStack）
-        // 头部组件...
-        
-        WaterfallGrid(...) // 瀑布流组件本体
-        
-        // 底部加载更多...
-    }
-}
-```
+`feedRefreshable` 直接挂在滚动容器上。相同容器中的重叠刷新共享任务。首页手动刷新绕过缓存，并发请求当前作品和已登录账号的推荐画师；Web 登录有效时同步刷新推荐标签。iOS 18 及以上在刷新完成后检查顶部偏移，用户正在滚动时保持当前位置。
 
-### 内部结构
+## 接入与验收
 
-组件内部使用了 **HStack of LazyVStacks** 的结构来模拟瀑布流：
-
-```swift
-VStack {
-    // 1. 宽度测量器 (GeometryReader)
-    // 用于动态获取容器宽度，响应屏幕旋转或窗口缩放
-
-    // 2. 列布局
-    HStack(alignment: .top, spacing: spacing) {
-        ForEach(0..<columnCount) { columnIndex in
-            LazyVStack(spacing: spacing) {
-                // 当前列的数据项
-                ForEach(columns[columnIndex]) { item in
-                    content(item, safeColumnWidth)
-                }
-            }
-            .frame(width: safeColumnWidth)
-        }
-    }
-}
-```
-
-## 布局算法
-
-组件使用 **最短列优先 (Shortest Column First)** 的贪心算法来分配数据项，以保证瀑布流底部的相对平整。
-
-1.  **输入**: 数据集 `Data`，列数 `columnCount`，以及可选的 `aspectRatio` (提供者闭包)。
-2.  **高度计算**:
-    -   如果未提供 `aspectRatio`，退化为简单的 `index % columnCount` 取模分配。
-    -   如果提供了 `aspectRatio` (通常返回 `width / height` 长宽比)，则计算归一化高度 `itemHeight = 1.0 / aspectRatio`。
-3.  **分配逻辑**:
-    -   维护一个 `columnHeights` 数组记录每列当前高度。
-    -   遍历数据项，每次将新项追加到当前高度最小的那一列 (`minIndex`)。
-    -   更新该列高度。
-
-### 代码位置
-
-```swift
-// Pixiv-SwiftUI/Shared/Components/Layout/WaterfallGrid.swift
-
-// 使用 @State 缓存计算结果，并通过 .onChange(of: data) 更新
-@State private var columns: [[Data.Element]] = []
-
-private func recalculateColumns() {
-    // ... 初始化 ...
-    
-    // 智能分配
-    for item in data {
-        if let minIndex = columnHeights.indices.min(by: { columnHeights[$0] < columnHeights[$1] }) {
-            result[minIndex].append(item)
-            // ... 更新高度 ...
-        }
-    }
-    columns = result
-}
-```
-
-## 骨架屏 (Skeleton)
-
-- **文件路径**: `Pixiv-SwiftUI/Shared/Components/SkeletonIllustCard.swift`
-- **组件**: `SkeletonIllustWaterfallGrid`
-- **注意**: 骨架屏组件 **独立实现** 了类似的网格布局逻辑，并没有复用 `WaterfallGrid`。
-    -   **维护风险**: 如果修改了 `WaterfallGrid` 的 `spacing` 或宽度计算逻辑，必须同步修改 `SkeletonIllustWaterfallGrid`，否则会导致加载状态切换到内容状态时布局跳动（Layout Shift）。
-
-## 使用注意事项
-
-### 1. 外部容器（极其重要）
-
-由于 `WaterfallGrid` 内部已经使用了 `LazyVStack` 作为列容器，它本身就具备了懒加载渲染的能力。
-**绝对不要**将 `WaterfallGrid` 包裹在外部的 `LazyVStack` 中！
-在 SwiftUI 中，嵌套的 `LazyVStack` 会导致布局引擎在滚动时无法正确计算高度，从而引发严重的**滚动抽动（Jitter）**和**布局跳动**。
-
-**正确示例**:
-
-```swift
-ScrollView {
-    VStack { // 必须使用普通的 VStack
-        HeaderView()
-        
-        WaterfallGrid(...)
-        
-        // 加载更多触发器
-        if isLoading {
-            LazyVStack { // 仅将底部的 ProgressView 包裹在 LazyVStack 中，或使用 onAppear 触发
-                ProgressView()
-                    .onAppear { loadMore() }
-            }
-        }
-    }
-}
-```
-
-### 2. 加载更多 (Infinite Scroll)
-
-不要将 `loadMore` 触发器放在 `WaterfallGrid` 内部。应将其作为 `WaterfallGrid` 的兄弟视图放置在外部容器的底部。
-为了确保 `onAppear` 仅在滚动到底部时触发，你有两种选择：
-1. 将底部的 `ProgressView` 单独包裹在一个 `LazyVStack` 中。
-2. 在 `WaterfallGrid` 的 `content` 闭包中，为最后一个元素添加 `.onAppear` 触发器（推荐，更可靠）。
-
-### 3. macOS 与 iOS 的列数差异
-
-项目通常根据平台动态调整列数：
-- **iOS**: 通常 2 列。
-- **macOS/iPad**: 根据宽度动态调整，通常 4 列或更多。
-- 使用 `.responsiveGridColumnCount` 修饰符（如果存在）或在父视图中计算 `dynamicColumnCount`。
-
-### 4. 性能优化
-
-- `columns` 属性是计算属性 (Computed Property)。每当 `View` 刷新时都会重新计算布局。
-- 在数据量极大（如数千项）时，主线程计算布局可能会造成掉帧。但在本应用的分页场景（通常 < 200 项）下，性能是可以接受的。
-- 之前曾尝试使用 `@State` 缓存列数据，但为了保证数据一致性（Data Consistency）和响应式更新，目前回退到了实时计算。
-
-## Git 历史演变
-
-1.  **初始版本**: 简单的取模 (`index % columnCount`) 分配，不支持长宽比感知。
-2.  **性能优化尝试 (127c478)**: 引入 `@State` 缓存 `columns`，试图通过 `onChange` 更新。
-3.  **算法升级 (Latest)**: 引入 `heightProvider` 接口，实现最短列优先算法，实现了真正的参差不齐的瀑布流效果，更美观。
-
-## 常见问题排查
-
-- **布局跳动**: 检查 `SkeletonIllustWaterfallGrid` 的间距设置是否与 `WaterfallGrid` 一致。检查外部容器是否误用了 `LazyVStack`。
-- **加载更多不触发**: 检查外部是否误用了 `VStack` 代替 `LazyVStack` 包裹 `ProgressView`，导致底部视图被提前初始化。
-- **图片高度异常**: 确保 `heightProvider` 返回的 `aspectRatio` 不为 0 或 NaN。
-
+- 普通插画流使用 `IllustFeedGrid`，向详情提供最新的已过滤列表及同一分页器的加载动作。页尾使用 `FeedFooter(pager:count:load:)`，保留过滤后为空时的继续加载入口。
+- 依次检查窄窗口、横竖屏、侧栏变化、同一作品返回和详情横向翻页后返回。卡片应位于可用宽度内，左右留白相等，骨架屏与内容列数一致。
+- 检查缓存有效期内手动刷新、快速松手、刷新中切换账号、网络失败后重试、重复游标、空页和整页被过滤。搜索页首次进入相应标签时请求数据，返回已加载的标签时保留结果。

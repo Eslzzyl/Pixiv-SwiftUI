@@ -3,6 +3,45 @@ import SwiftUI
 struct NovelRankingPage: View {
     @State private var store = NovelStore()
     @State private var selectedMode: NovelRankingMode = .day
+    @State private var pager = FeedPagination<String>()
+    @State private var results: [Novel] = []
+    @Environment(AccountStore.self) private var accountStore
+    @Environment(UserSettingStore.self) private var settings
+
+    private var filtered: [Novel] { settings.filterNovels(results) }
+
+    private func refresh(forceRefresh: Bool = false) async {
+        let token = pager.beginRefresh()
+        let mode = selectedMode
+        let account = accountStore.accountGeneration
+        do {
+            let result = try await store.fetchRankingPage(mode: mode, forceRefresh: forceRefresh)
+            guard pager.isCurrent(token), mode == selectedMode, account == accountStore.accountGeneration else { return }
+            results = result.novels.uniqueFeedItems()
+            store.cacheRankingPage(result, mode: mode)
+            pager.succeed(token, next: result.nextUrl, added: results.count)
+        } catch {
+            guard pager.isCurrent(token), mode == selectedMode, account == accountStore.accountGeneration else { return }
+            pager.fail(token, error: error)
+        }
+    }
+
+    private func loadMore(manual: Bool) async {
+        guard let url = pager.next, let token = pager.beginAppend(manual: manual) else { return }
+        let mode = selectedMode
+        let account = accountStore.accountGeneration
+        do {
+            let result = try await store.fetchRankingPage(mode: mode, url: url)
+            guard pager.isCurrent(token), mode == selectedMode, account == accountStore.accountGeneration else { return }
+            var seen = Set(results.map(\.id))
+            let added = result.novels.filter { seen.insert($0.id).inserted }
+            results.append(contentsOf: added)
+            pager.succeed(token, next: result.nextUrl, added: added.count)
+        } catch {
+            guard pager.isCurrent(token), mode == selectedMode, account == accountStore.accountGeneration else { return }
+            pager.fail(token, error: error)
+        }
+    }
 
     init(initialMode: NovelRankingMode? = nil) {
         _selectedMode = State(initialValue: initialMode ?? .day)
@@ -20,7 +59,17 @@ struct NovelRankingPage: View {
                 .pickerStyle(.segmented)
                 .padding()
 
-                NovelRankingList(store: store, mode: selectedMode)
+                if pager.isLoading && results.isEmpty {
+                    ForEach(0..<5, id: \.self) { _ in SkeletonNovelListCard() }
+                } else {
+                    ForEach(filtered) { novel in
+                        NovelDetailNavigationLink(novel: novel) { NovelRankingListRow(novel: novel) }
+                            .buttonStyle(.plain)
+                    }
+                    FeedFooter(pager: pager, count: filtered.count) { manual in
+                        if pager.failedRefresh || pager.next == nil { await refresh(forceRefresh: true) } else { await loadMore(manual: manual) }
+                    }
+                }
             }
         }
         .navigationTitle(String(localized: "小说排行"))
@@ -28,116 +77,31 @@ struct NovelRankingPage: View {
         .navigationBarTitleDisplayMode(.large)
         #endif
         .task {
-            await store.loadAllRankings()
+            if !pager.hasLoaded && !pager.isLoading && pager.error == nil { await refresh() }
         }
-        .refreshable {
-            await store.loadAllRankings(forceRefresh: true)
+        .feedRefreshable {
+            await refresh(forceRefresh: true)
+        }
+        .onChange(of: selectedMode) { _, _ in
+            pager.reset()
+            results = []
+            Task { await refresh() }
+        }
+        .onChange(of: accountStore.accountGeneration) { _, _ in
+            results = []
+            pager.reset()
+            Task { await refresh() }
         }
         .toolbar {
             #if os(macOS)
             ToolbarItem {
-                RefreshButton(refreshAction: { await store.loadAllRankings(forceRefresh: true) })
+                RefreshButton(refreshAction: { await refresh(forceRefresh: true) })
             }
             #endif
         }
         .onReceive(NotificationCenter.default.publisher(for: .refreshCurrentPage)) { _ in
             Task {
-                await store.loadAllRankings(forceRefresh: true)
-            }
-        }
-    }
-}
-
-struct NovelRankingList: View {
-    @Environment(UserSettingStore.self) private var userSettingStore
-    var store: NovelStore
-    let mode: NovelRankingMode
-
-    private var allNovels: [Novel] {
-        store.novels(for: mode)
-    }
-
-    private var novels: [Novel] {
-        userSettingStore.filterNovels(allNovels)
-    }
-
-    private var nextUrl: String? {
-        switch mode {
-        case .day:
-            return store.nextUrlDailyRanking
-        case .dayMale:
-            return store.nextUrlDailyMaleRanking
-        case .dayFemale:
-            return store.nextUrlDailyFemaleRanking
-        case .week:
-            return store.nextUrlWeeklyRanking
-        }
-    }
-
-    private var hasMoreData: Bool {
-        nextUrl != nil
-    }
-
-    var body: some View {
-        LazyVStack(spacing: 0) {
-            if store.isLoadingRanking && allNovels.isEmpty {
-                LazyVStack(spacing: 0) {
-                    ForEach(0..<5, id: \.self) { _ in
-                        SkeletonNovelListCard()
-                    }
-                }
-                .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-            } else if novels.isEmpty {
-                if hasMoreData {
-                    ProgressView()
-                        #if os(macOS)
-                        .controlSize(.small)
-                        #endif
-                        .padding()
-                        .onAppear {
-                            Task {
-                                await store.loadMoreRanking(mode: mode)
-                            }
-                        }
-                } else {
-                    HStack {
-                        Spacer()
-                        Text(String(localized: "暂无排行数据"))
-                            .foregroundColor(.secondary)
-                        Spacer()
-                    }
-                    .frame(height: 200)
-                }
-            } else {
-                Group {
-                    ForEach(novels) { novel in
-                        NovelDetailNavigationLink(novel: novel) {
-                            NovelRankingListRow(novel: novel)
-                        }
-                        .buttonStyle(.plain)
-                        .onAppear {
-                            if novel.id == novels.last?.id && hasMoreData {
-                                Task {
-                                    await store.loadMoreRanking(mode: mode)
-                                }
-                            }
-                        }
-                    }
-
-                    if store.isLoadingRanking && !novels.isEmpty {
-                        ProgressView()
-                            #if os(macOS)
-                            .controlSize(.small)
-                            #endif
-                            .padding()
-                    } else if !hasMoreData && !novels.isEmpty {
-                        Text(String(localized: "已经到底了"))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .padding()
-                    }
-                }
-                .transition(.opacity.animation(.easeInOut(duration: 0.25)))
+                await refresh(forceRefresh: true)
             }
         }
     }

@@ -2,9 +2,8 @@ import SwiftUI
 
 struct NovelWaterfallView: View {
     let novels: [Novel]
-    let isLoadingMore: Bool
-    let hasReachedEnd: Bool
-    let onLoadMore: () -> Void
+    let pager: FeedPagination<String>
+    let load: @MainActor (Bool) async -> Void
     @Environment(UserSettingStore.self) var settingStore
 
     private var filteredNovels: [Novel] {
@@ -12,26 +11,23 @@ struct NovelWaterfallView: View {
     }
 
     var body: some View {
-        LazyVStack(spacing: 12) {
-            ForEach(filteredNovels) { novel in
-                NovelRowView(novel: novel)
-            }
-
-            if !hasReachedEnd {
-                ProgressView()
-                    #if os(macOS)
-                    .controlSize(.small)
-                    #endif
-                    .padding()
-                    .onAppear {
-                        onLoadMore()
-                    }
+        VStack(spacing: 12) {
+            if pager.isLoading && novels.isEmpty {
+                SkeletonNovelWaterfallGrid(columnCount: 2, itemCount: 4)
+            } else if novels.isEmpty && pager.next == nil && pager.error == nil {
+                VStack(spacing: 12) {
+                    Image(systemName: "book.closed").font(.system(size: 48)).foregroundColor(.secondary)
+                    Text(String(localized: "暂无小说作品")).font(.headline).foregroundColor(.secondary)
+                    Text(String(localized: "该作者还没有发布小说")).font(.caption).foregroundColor(.secondary)
+                }.frame(maxWidth: .infinity, minHeight: 200).padding()
             } else {
-                Text("已经到底了")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding()
+                LazyVStack(spacing: 12) {
+                    ForEach(filteredNovels) { novel in
+                        NovelRowView(novel: novel)
+                    }
+                }
             }
+            FeedFooter(pager: pager, count: filteredNovels.count, load: load)
         }
         .padding(.horizontal, 12)
     }
@@ -101,9 +97,8 @@ struct NovelRowView: View {
                         novelAIType: 0
                     )
                 ],
-                isLoadingMore: false,
-                hasReachedEnd: false,
-                onLoadMore: {}
+                pager: FeedPagination<String>(),
+                load: { _ in }
             )
         }
     }

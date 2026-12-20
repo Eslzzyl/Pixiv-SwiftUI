@@ -1,201 +1,66 @@
 import SwiftUI
-import Combine
 
-/// 瀑布流网格视图
-///
-/// 使用 HStack + 多列 LazyVStack 实现瀑布流布局。
-/// 采用增量式列更新：当 data 追加新元素时，仅将新元素分配到最短列，
-/// 避免全量重算导致已渲染视图的 identity 变化。
-struct WaterfallGrid<Data, Content>: View where Data: RandomAccessCollection, Data.Element: Identifiable, Data: Equatable, Content: View {
-    let data: Data
-    let columnCount: Int
-    let spacing: CGFloat
-    let width: CGFloat?
-    let aspectRatio: ((Data.Element) -> CGFloat)?
-    let isLazy: Bool
-    let content: (Data.Element, CGFloat) -> Content
+struct WaterfallGrid<Data, Content>: View where Data: RandomAccessCollection, Data.Element: Identifiable, Content: View {
+    private let data: Data
+    private let metrics: GridMetrics
+    private let aspectRatio: ((Data.Element) -> CGFloat)?
+    private let isLazy: Bool
+    private let revision: UInt?
+    private let content: (Data.Element, CGFloat, Int) -> Content
+    @StateObject private var placement = WaterfallPlacement<Data.Element.ID>()
+    @ScaledMetric(relativeTo: .caption) private var metadataHeight: CGFloat = 48
 
-    @StateObject private var placementModel: PlacementModel
-
-    @MainActor
-    private final class PlacementModel: ObservableObject {
-        @Published private(set) var columns: [[Data.Element]]
-        private var processedIDs: [Data.Element.ID]
-        private var processedHeights: [CGFloat]
-        private var memberships: [Int]
-        private var columnHeights: [CGFloat]
-        private var processedColumnCount: Int
-
-        init(data: Data, columnCount: Int, aspectRatio: ((Data.Element) -> CGFloat)?) {
-            self.columns = []
-            self.processedIDs = []
-            self.processedHeights = []
-            self.memberships = []
-            self.columnHeights = []
-            self.processedColumnCount = columnCount
-            applyFull(data: data, columnCount: columnCount, aspectRatio: aspectRatio)
-        }
-
-        func update(data: Data, columnCount: Int, aspectRatio: ((Data.Element) -> CGFloat)?) {
-            let oldCount = processedIDs.count
-            guard columnCount == processedColumnCount, data.count >= oldCount else {
-                applyFull(data: data, columnCount: columnCount, aspectRatio: aspectRatio)
-                return
-            }
-
-            for (index, item) in data.prefix(oldCount).enumerated() {
-                guard item.id == processedIDs[index] else {
-                    applyFull(data: data, columnCount: columnCount, aspectRatio: aspectRatio)
-                    return
-                }
-                let height = normalizedHeight(for: item, aspectRatio: aspectRatio)
-                if height != processedHeights[index] {
-                    if columnCount > 0 {
-                        columnHeights[memberships[index]] += height - processedHeights[index]
-                    }
-                    processedHeights[index] = height
-                }
-            }
-
-            guard data.count > oldCount else { return }
-            guard columnCount > 0 else {
-                applyFull(data: data, columnCount: columnCount, aspectRatio: aspectRatio)
-                return
-            }
-
-            var nextColumns = columns
-            processedIDs.reserveCapacity(data.count)
-            processedHeights.reserveCapacity(data.count)
-            memberships.reserveCapacity(data.count)
-            for item in data.dropFirst(oldCount) {
-                let height = normalizedHeight(for: item, aspectRatio: aspectRatio)
-                let column = shortestColumn(in: columnHeights)
-                nextColumns[column].append(item)
-                columnHeights[column] += height
-                processedIDs.append(item.id)
-                processedHeights.append(height)
-                memberships.append(column)
-            }
-            columns = nextColumns
-        }
-
-        private func applyFull(data: Data, columnCount: Int, aspectRatio: ((Data.Element) -> CGFloat)?) {
-            var nextIDs: [Data.Element.ID] = []
-            var nextHeights: [CGFloat] = []
-            var nextMemberships: [Int] = []
-            nextIDs.reserveCapacity(data.count)
-            nextHeights.reserveCapacity(data.count)
-            nextMemberships.reserveCapacity(data.count)
-            var nextColumns = Array(repeating: [Data.Element](), count: max(columnCount, 0))
-            var nextColumnHeights = Array(repeating: CGFloat(0), count: max(columnCount, 0))
-
-            for (index, item) in data.enumerated() {
-                let height = normalizedHeight(for: item, aspectRatio: aspectRatio)
-                nextIDs.append(item.id)
-                nextHeights.append(height)
-                guard columnCount > 0 else {
-                    nextMemberships.append(0)
-                    continue
-                }
-                let column = aspectRatio == nil ? index % columnCount : shortestColumn(in: nextColumnHeights)
-                nextColumns[column].append(item)
-                nextMemberships.append(column)
-                nextColumnHeights[column] += height
-            }
-
-            processedIDs = nextIDs
-            processedHeights = nextHeights
-            memberships = nextMemberships
-            columnHeights = nextColumnHeights
-            processedColumnCount = columnCount
-            columns = nextColumns
-        }
-
-        private func normalizedHeight(for item: Data.Element, aspectRatio: ((Data.Element) -> CGFloat)?) -> CGFloat {
-            guard let ratio = aspectRatio?(item) else { return 1 }
-            return ratio > 0 ? 1 / ratio : 1
-        }
-
-        private func shortestColumn(in heights: [CGFloat]) -> Int {
-            var shortest = 0
-            for index in heights.indices.dropFirst() where heights[index] < heights[shortest] {
-                shortest = index
-            }
-            return shortest
+    init(data: Data, columnCount: Int, spacing: CGFloat = 12, width: CGFloat?,
+         aspectRatio: ((Data.Element) -> CGFloat)? = nil, isLazy: Bool = true,
+         @ViewBuilder content: @escaping (Data.Element, CGFloat) -> Content) {
+        self.init(data: data, metrics: GridMetrics(contentWidth: width ?? 0, columns: columnCount, spacing: spacing),
+                  aspectRatio: aspectRatio, isLazy: isLazy, revision: nil) { item, width, _ in
+            content(item, width)
         }
     }
 
-    init(
-        data: Data,
-        columnCount: Int,
-        spacing: CGFloat = 12,
-        width: CGFloat? = nil,
-        aspectRatio: ((Data.Element) -> CGFloat)? = nil,
-        isLazy: Bool = true,
-        @ViewBuilder content: @escaping (Data.Element, CGFloat) -> Content
-    ) {
+    init(data: Data, metrics: GridMetrics, aspectRatio: ((Data.Element) -> CGFloat)?, isLazy: Bool = true,
+         revision: UInt? = nil, @ViewBuilder content: @escaping (Data.Element, CGFloat, Int) -> Content) {
         self.data = data
-        self.columnCount = columnCount
-        self.spacing = spacing
-        self.width = width
+        self.metrics = metrics
         self.aspectRatio = aspectRatio
         self.isLazy = isLazy
+        self.revision = revision
         self.content = content
-        _placementModel = StateObject(wrappedValue: PlacementModel(data: data, columnCount: columnCount, aspectRatio: aspectRatio))
-    }
-
-    private var safeColumnWidth: CGFloat {
-        if columnCount > 0, let width, width > 0 {
-            return max((width - spacing * CGFloat(columnCount - 1)) / CGFloat(columnCount), 50)
-        }
-        #if os(iOS)
-        return 150
-        #else
-        return 170
-        #endif
     }
 
     var body: some View {
-        Group {
-            if let width, width > 0 || !placementModel.columns.isEmpty {
-                HStack(alignment: .top, spacing: spacing) {
-                    ForEach(0..<max(columnCount, 0), id: \.self) { columnIndex in
-                        if columnIndex < placementModel.columns.count {
-                            if isLazy {
-                                LazyVStack(spacing: spacing) {
-                                    ForEach(placementModel.columns[columnIndex]) { item in
-                                        content(item, safeColumnWidth)
-                                    }
-                                }
-                                .frame(width: safeColumnWidth)
-                            } else {
-                                VStack(spacing: spacing) {
-                                    ForEach(placementModel.columns[columnIndex]) { item in
-                                        content(item, safeColumnWidth)
-                                    }
-                                }
-                                .frame(width: safeColumnWidth)
-                            }
+        if metrics.columnWidth > 0 {
+            let columns = placement.arrange(
+                data, columns: metrics.columnCount, overhead: (metadataHeight + metrics.spacing) / metrics.columnWidth,
+                revision: revision, aspectRatio: aspectRatio
+            )
+            HStack(alignment: .top, spacing: metrics.spacing) {
+                ForEach(0..<columns.count, id: \.self) { index in
+                    Group {
+                        if isLazy {
+                            LazyVStack(spacing: metrics.spacing) { rows(columns[index]) }
+                        } else {
+                            VStack(spacing: metrics.spacing) { rows(columns[index]) }
                         }
                     }
+                    .frame(width: metrics.columnWidth)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(width: metrics.contentWidth, alignment: .top)
+            .frame(maxWidth: .infinity, alignment: .top)
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .onAppear {
-            placementModel.update(data: data, columnCount: columnCount, aspectRatio: aspectRatio)
-        }
-        .onChange(of: data) {
-            placementModel.update(data: data, columnCount: columnCount, aspectRatio: aspectRatio)
-        }
-        .onChange(of: columnCount) {
-            placementModel.update(data: data, columnCount: columnCount, aspectRatio: aspectRatio)
+    }
+
+    private func rows(_ slots: [WaterfallPlacement<Data.Element.ID>.Slot]) -> some View {
+        ForEach(slots) { slot in
+            let item = data[data.index(data.startIndex, offsetBy: slot.offset)]
+            content(item, metrics.columnWidth, slot.offset)
         }
     }
 }
 
-private struct WaterfallPreviewItem: Identifiable, Equatable {
+private struct WaterfallPreviewItem: Identifiable {
     let id: Int
     let ratio: CGFloat
 }

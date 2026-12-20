@@ -1,14 +1,16 @@
 import SwiftUI
 
 struct FollowingListView: View {
-    @State var store: FollowingListStore
-    @State private var isRefreshing: Bool = false
+    @State private var store: FollowingListStore
+    @State private var isRefreshing = false
     let userId: String
-    @Environment(AccountStore.self) var accountStore
-    @Environment(ThemeManager.self) var themeManager
-
-    @State private var columnCount: Int = 1
+    @Environment(AccountStore.self) private var accountStore
     @State private var selectedRestrict: TypeFilterButton.RestrictType? = .publicAccess
+
+    init(store: FollowingListStore, userId: String) {
+        _store = State(initialValue: store)
+        self.userId = userId
+    }
 
     private var restrictString: String {
         selectedRestrict == .privateAccess ? "private" : "public"
@@ -19,122 +21,63 @@ struct FollowingListView: View {
     }
 
     var body: some View {
-        ScrollView {
-            Group {
-                if store.isLoadingFollowing && store.following.isEmpty {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: columnCount), spacing: 16) {
-                        ForEach(0..<skeletonItemCount, id: \.self) { _ in
-                            SkeletonUserCard()
+        GeometryReader { proxy in
+            let columns = GridMetrics.users(containerWidth: proxy.size.width).columnCount
+            ScrollView {
+                VStack {
+                    if store.pager.isLoading && store.following.isEmpty {
+                        skeleton(columns: columns)
+                    } else if store.following.isEmpty && store.pager.error == nil {
+                        VStack(spacing: 16) {
+                            Image(systemName: "person.slash")
+                                .font(.system(size: 48))
+                                .foregroundStyle(.secondary)
+                            Text(String(localized: "暂无关注用户"))
+                                .foregroundStyle(.secondary)
                         }
-                    }
-                    .padding()
-                    .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-                } else if let error = store.error, store.following.isEmpty {
-                    ErrorStateView(message: error.localizedDescription, retryAction: {
-                        Task {
-                            await store.fetchFollowing(userId: effectiveUserId, restrict: restrictString)
-                        }
-                    })
-                    .frame(maxWidth: .infinity, minHeight: 200)
-                } else if store.following.isEmpty {
-                    VStack(spacing: 16) {
-                        Image(systemName: "person.slash")
-                            .font(.system(size: 48))
-                            .foregroundColor(.gray)
-                        Text(String(localized: "暂无关注用户"))
-                            .foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 50)
-                    .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-                } else {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: columnCount), spacing: 16) {
-                        ForEach(store.following) { preview in
-                            NavigationLink(value: PixivNavigationRoute.user(id: preview.user.id.stringValue)) {
-                                UserPreviewCard(userPreview: preview, accentColor: themeManager.currentColor)
-                            }
-                            .buttonStyle(.plain)
-                            .onAppear {
-                                if preview.id == store.following.last?.id && store.nextUrlFollowing != nil {
-                                    Task {
-                                        await store.loadMoreFollowing()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .padding()
-                    .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-
-                    if store.nextUrlFollowing != nil {
-                        ProgressView()
-                            #if os(macOS)
-                            .controlSize(.small)
-                            #endif
-                            .padding()
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 50)
                     } else if !store.following.isEmpty {
-                        HStack {
-                            Spacer()
-                            Text(String(localized: "已经到底了"))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            Spacer()
-                        }
-                        .padding()
+                        UserFeedGrid(users: store.following, columnCount: columns)
+                    }
+                    FeedFooter(pager: store.pager, count: store.following.count) { manual in
+                        await store.loadMoreFollowing(manual: manual)
                     }
                 }
             }
-        }
-        .refreshable {
-            isRefreshing = true
-            await store.refreshFollowing(userId: effectiveUserId, restrict: restrictString)
-            isRefreshing = false
-        }
-        .responsiveUserGridColumnCount(columnCount: $columnCount)
-        .onReceive(NotificationCenter.default.publisher(for: .refreshCurrentPage)) { _ in
-            Task { @MainActor in
-                isRefreshing = true
-                await store.refreshFollowing(userId: effectiveUserId, restrict: restrictString)
-                isRefreshing = false
-            }
+            .feedRefreshable { await refresh() }
         }
         .navigationTitle(String(localized: "关注"))
         .sensoryFeedback(.impact(weight: .medium), trigger: isRefreshing)
         .toolbar {
             ToolbarItem {
-                BookmarkVisibilityToggle(
-                    selectedRestrict: $selectedRestrict,
-                    isAvailable: true
-                )
+                BookmarkVisibilityToggle(selectedRestrict: $selectedRestrict, isAvailable: true)
             }
             #if os(macOS)
             ToolbarItem {
-                RefreshButton(refreshAction: {
-                    isRefreshing = true
-                    await store.refreshFollowing(userId: effectiveUserId, restrict: restrictString)
-                    isRefreshing = false
-                })
+                RefreshButton(refreshAction: { await refresh() })
             }
             #endif
         }
-        .onChange(of: selectedRestrict) { _, _ in
-            Task {
-                await store.refreshFollowing(userId: effectiveUserId, restrict: restrictString)
-            }
+        .task(id: "\(accountStore.accountGeneration):\(effectiveUserId):\(restrictString)") {
+            await store.fetchFollowing(userId: effectiveUserId, restrict: restrictString)
         }
-        .onChange(of: accountStore.accountGeneration) { _, _ in
-            guard !effectiveUserId.isEmpty else { return }
-            Task {
-                await store.fetchFollowing(userId: effectiveUserId, restrict: restrictString, forceRefresh: true)
-            }
+        .onReceive(NotificationCenter.default.publisher(for: .refreshCurrentPage)) { _ in
+            Task { await refresh() }
         }
-        .onAppear {
-            if store.following.isEmpty {
-                Task {
-                    await store.fetchFollowing(userId: effectiveUserId, restrict: restrictString)
-                }
-            }
+    }
+
+    private func refresh() async {
+        isRefreshing = true
+        await store.refreshFollowing(userId: effectiveUserId, restrict: restrictString)
+        isRefreshing = false
+    }
+
+    private func skeleton(columns: Int) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: columns), spacing: 16) {
+            ForEach(0..<skeletonItemCount, id: \.self) { _ in SkeletonUserCard() }
         }
+        .padding(16)
     }
 
     private var skeletonItemCount: Int {

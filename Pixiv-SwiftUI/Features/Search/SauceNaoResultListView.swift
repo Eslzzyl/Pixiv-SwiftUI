@@ -25,10 +25,11 @@ struct SauceNaoResultListView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let dynamicColumnCount = ResponsiveGrid.columnCount(for: proxy.size.width, userSetting: settingStore.userSetting)
-            let horizontalPadding: CGFloat = 24
-            let availableWidth = proxy.size.width - horizontalPadding
-            let waterfallWidth = availableWidth > 0 ? availableWidth : nil
+            let metrics = GridMetrics(containerWidth: proxy.size.width, userSetting: settingStore.userSetting)
+            let dynamicColumnCount = metrics.columnCount
+            let waterfallWidth = metrics.contentWidth
+            let filteredItems = self.filteredItems
+            let context = filteredItems.map(\.illust)
 
             ZStack {
                 if let error = store.error {
@@ -66,10 +67,9 @@ struct SauceNaoResultListView: View {
                     ScrollView {
                         VStack(spacing: 12) {
                             WaterfallGrid(data: filteredItems, columnCount: dynamicColumnCount, width: waterfallWidth, aspectRatio: { $0.illust.safeAspectRatio }) { item, columnWidth in
-                                IllustDetailNavigationLink(illust: item.illust, context: filteredItems.map(\.illust)) {
+                                IllustDetailNavigationLink(illust: item.illust, context: context) {
                                     SauceNaoResultWaterfallCard(
                                         item: item,
-                                        columnCount: dynamicColumnCount,
                                         columnWidth: columnWidth,
                                         feedPreviewQuality: settingStore.userSetting.feedPreviewQuality,
                                         shouldBlur: settingStore.userSetting.shouldBlurIllust(item.illust),
@@ -104,7 +104,6 @@ struct SauceNaoResultListView: View {
 
 private struct SauceNaoResultWaterfallCard: View {
     let item: SauceNaoResultItem
-    let columnCount: Int
     let columnWidth: CGFloat
     let feedPreviewQuality: Int
     let shouldBlur: Bool
@@ -113,7 +112,6 @@ private struct SauceNaoResultWaterfallCard: View {
     var body: some View {
         IllustCard(
             illust: item.illust,
-            columnCount: columnCount,
             columnWidth: columnWidth,
             feedPreviewQuality: feedPreviewQuality,
             shouldBlur: shouldBlur,

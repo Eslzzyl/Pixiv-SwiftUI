@@ -4,7 +4,6 @@ struct IllustSeriesView: View {
     @Environment(ThemeManager.self) var themeManager
     let seriesId: Int
     @State private var store: IllustSeriesStore
-    @State private var dynamicColumnCount: Int = ResponsiveGrid.initialColumnCount(userSetting: UserSettingStore.shared.userSetting)
     @Environment(UserSettingStore.self) var settingStore
 
     init(seriesId: Int) {
@@ -21,31 +20,29 @@ struct IllustSeriesView: View {
             let viewportWidth = max(proxy.size.width, 1)
             ScrollView {
                 Group {
-                    if store.isLoading && store.seriesDetail == nil {
-                        loadingView
+                    if store.pager.isLoading && store.seriesDetail == nil {
+                        loadingView(viewportWidth: viewportWidth)
                             .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-                    } else if let error = store.error {
-                        errorView(error.localizedDescription)
                     } else if let detail = store.seriesDetail {
                         content(detail, viewportWidth: viewportWidth)
                             .transition(.opacity.animation(.easeInOut(duration: 0.25)))
+                    } else if let error = store.pager.error {
+                        errorView(error.localizedDescription)
                     }
                 }
             }
+            .feedRefreshable { await store.fetch() }
             .illustDetailNavigationSourceScope()
             .navigationTitle(store.seriesDetail?.title ?? String(localized: "系列详情"))
             .task {
                 guard store.seriesDetail == nil else { return }
                 await store.fetch()
             }
-            .refreshable {
-                await store.fetch()
-            }
         }
     }
 
     @ViewBuilder
-    private var loadingView: some View {
+    private func loadingView(viewportWidth: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             // Cover image skeleton
             SkeletonRoundedRectangle(height: 200, cornerRadius: 12)
@@ -71,7 +68,7 @@ struct IllustSeriesView: View {
 
             // Waterfall grid skeleton
             SkeletonIllustWaterfallGrid(
-                columnCount: dynamicColumnCount,
+                columnCount: GridMetrics(containerWidth: viewportWidth, userSetting: settingStore.userSetting).columnCount,
                 itemCount: 12
             )
             .padding(.horizontal, 12)
@@ -99,58 +96,44 @@ struct IllustSeriesView: View {
             Divider()
                 .padding(.vertical, 8)
 
-            // Illust grid
-            if filteredIllusts.isEmpty && !store.illusts.isEmpty {
+            let visible = filteredIllusts
+            let metrics = GridMetrics(containerWidth: viewportWidth, userSetting: settingStore.userSetting)
+            let numbers = Dictionary(uniqueKeysWithValues: store.illusts.enumerated().map { ($0.element.id, $0.offset + 1) })
+            if visible.isEmpty && !store.illusts.isEmpty {
                 emptyFilterView
-            } else {
+            } else if !visible.isEmpty {
                 WaterfallGrid(
-                    data: filteredIllusts,
-                    columnCount: dynamicColumnCount,
-                    width: viewportWidth - 24,
+                    data: visible,
+                    columnCount: metrics.columnCount,
+                    spacing: metrics.spacing,
+                    width: metrics.contentWidth,
                     aspectRatio: { $0.safeAspectRatio }
                 ) { illust, columnWidth in
-                    let index = filteredIllusts.firstIndex(where: { $0.id == illust.id }) ?? 0
                     IllustDetailNavigationLink(
                         illust: illust,
-                        context: filteredIllusts,
-                        contextProvider: { filteredIllusts },
-                        hasMore: { store.nextUrl != nil },
+                        context: visible,
+                        contextProvider: { settingStore.filterIllusts(store.illusts) },
+                        hasMore: { store.pager.next != nil },
                         loadMore: { await store.loadMore() }
                     ) {
                         IllustCard(
                             illust: illust,
-                            columnCount: dynamicColumnCount,
                             columnWidth: columnWidth,
                             feedPreviewQuality: settingStore.userSetting.feedPreviewQuality,
+                            shouldBlur: settingStore.userSetting.shouldBlurIllust(illust),
                             accentColor: themeManager.currentColor,
-                            seriesNumber: index + 1
+                            seriesNumber: numbers[illust.id]
                         )
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 12)
-                .responsiveGridColumnCount(userSetting: settingStore.userSetting, columnCount: $dynamicColumnCount)
-
-                // Load more
-                if store.nextUrl != nil {
-                    LazyVStack {
-                        ProgressView()
-                            #if os(macOS)
-                            .controlSize(.small)
-                            #endif
-                            .padding()
-                            .onAppear {
-                                Task {
-                                    await store.loadMore()
-                                }
-                            }
-                    }
-                } else if !store.illusts.isEmpty {
-                    Text(String(localized: "已经到底了"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding()
+                .padding(.horizontal, metrics.horizontalInset)
+            }
+            FeedFooter(pager: store.pager, count: visible.count) { manual in
+                if store.pager.failedRefresh {
+                    await store.fetch()
+                } else {
+                    await store.loadMore(manual: manual)
                 }
             }
         }
@@ -222,7 +205,7 @@ struct IllustSeriesView: View {
                     illust: latestIllust,
                     context: filteredIllusts,
                     contextProvider: { filteredIllusts },
-                    hasMore: { store.nextUrl != nil },
+                    hasMore: { store.pager.next != nil },
                     loadMore: { await store.loadMore() }
                 ) {
                     Label("查看最新作品", systemImage: "arrow.right.circle.fill")

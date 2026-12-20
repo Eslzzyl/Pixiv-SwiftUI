@@ -29,14 +29,12 @@ final class SearchResultViewModel {
     var sortOption: SearchSortOption
     var novelSortOption: SearchSortOption
     var filterState = SearchFilterState()
-    var cachedShouldBlurFlags: [Bool] = []
-
-    var isResolvingNovelLoadMore = false
-    var isNovelLoadMorePaused = false
-    var isResolvingIllustLoadMore = false
-    var isIllustLoadMorePaused = false
-
-    private let novelAutoLoadBurstLimit = 5
+    private(set) var filteredIllusts: [Illusts] = []
+    private(set) var filteredUsers: [UserPreviews] = []
+    private(set) var filteredNovels: [Novel] = []
+    private var cachedShouldBlurFlags: [Int: Bool] = [:]
+    let illustPager = FeedPagination<String>()
+    let novelPager = FeedPagination<String>()
     @ObservationIgnored let store: SearchResultStore
     @ObservationIgnored private let settingStore: UserSettingStore
     @ObservationIgnored private let accountStore: AccountStore
@@ -60,16 +58,13 @@ final class SearchResultViewModel {
 
     // MARK: - Filtered Results
 
-    var filteredIllusts: [Illusts] {
-        settingStore.filterIllusts(store.illustResults)
-    }
-
-    var filteredUsers: [UserPreviews] {
-        settingStore.filterUserPreviews(store.userResults)
-    }
-
-    var filteredNovels: [Novel] {
-        settingStore.filterNovels(store.novelResults)
+    func recalculateFilteredResults() {
+        filteredIllusts = settingStore.filterIllusts(store.illustResults)
+        filteredUsers = settingStore.filterUserPreviews(store.userResults)
+        filteredNovels = settingStore.filterNovels(store.novelResults)
+        cachedShouldBlurFlags = filteredIllusts.reduce(into: [:]) { flags, illust in
+            flags[illust.id] = settingStore.userSetting.shouldBlurIllust(illust)
+        }
     }
 
     var shouldShowIllustBookmarkCount: Bool {
@@ -82,40 +77,43 @@ final class SearchResultViewModel {
 
     // MARK: - Blur Cache
 
-    func recalculateShouldBlurFlags() {
-        cachedShouldBlurFlags = filteredIllusts.map { settingStore.userSetting.shouldBlurIllust($0) }
-    }
-
     func shouldBlurFromCache(for illust: Illusts) -> Bool {
-        guard let index = filteredIllusts.firstIndex(where: { $0.id == illust.id }),
-              index < cachedShouldBlurFlags.count
-        else { return false }
-        return cachedShouldBlurFlags[index]
+        cachedShouldBlurFlags[illust.id] ?? false
     }
 
     // MARK: - Search Orchestration
 
     func performIllustSearch() async {
+        let token = illustPager.beginRefresh()
+        defer { if illustPager.isCurrent(token) && illustPager.isLoading { illustPager.fail(token, error: CancellationError()) } }
+        let accountGeneration = accountStore.accountGeneration
         await store.search(
             word: word,
             sort: sortOption.rawValue,
             preferLocalPopularSort: sortOption == .popularDesc && accountStore.currentAccount?.isPremium != 1,
-            prefetchNovelSort: novelSortOption.rawValue,
-            prefetchNovelPreferLocalPopularSort: novelSortOption == .popularDesc && accountStore.currentAccount?.isPremium != 1,
             allowsPseudoPopularPreload: accountStore.currentAccount?.isPremium != 1,
             preloadToken: preloadToken,
             showsAIGenerated: filterState.showsAIGeneratedWorks,
             bookmarkFilter: filterState.bookmarkFilter,
             searchTarget: filterState.searchTarget,
             startDate: filterState.startDate,
-            endDate: filterState.endDate
+            endDate: filterState.endDate,
+            isCurrent: { self.illustPager.isCurrent(token) && self.accountStore.accountGeneration == accountGeneration }
         )
+        guard illustPager.isCurrent(token), accountStore.accountGeneration == accountGeneration else { return }
+        if Task.isCancelled { illustPager.fail(token, error: CancellationError()); return }
+        if let error = store.error { illustPager.fail(token, error: error); return }
+        recalculateFilteredResults()
+        illustPager.succeed(token, next: store.illustPaginationCursor, added: filteredIllusts.count)
     }
 
-    func performNovelSearch() async {
-        isNovelLoadMorePaused = false
+    func performNovelSearch(force: Bool = false) async {
+        let token = novelPager.beginRefresh()
+        defer { if novelPager.isCurrent(token) && novelPager.isLoading { novelPager.fail(token, error: CancellationError()) } }
+        let accountGeneration = accountStore.accountGeneration
         await store.searchNovels(
             word: word,
+            force: force,
             sort: novelSortOption.rawValue,
             preferLocalPopularSort: novelSortOption == .popularDesc && accountStore.currentAccount?.isPremium != 1,
             allowsPseudoPopularPreload: accountStore.currentAccount?.isPremium != 1,
@@ -123,21 +121,47 @@ final class SearchResultViewModel {
             bookmarkFilter: filterState.bookmarkFilter,
             searchTarget: filterState.searchTarget,
             startDate: filterState.startDate,
-            endDate: filterState.endDate
+            endDate: filterState.endDate,
+            isCurrent: { self.novelPager.isCurrent(token) && self.accountStore.accountGeneration == accountGeneration }
         )
+        guard novelPager.isCurrent(token), accountStore.accountGeneration == accountGeneration else { return }
+        if Task.isCancelled { novelPager.fail(token, error: CancellationError()); return }
+        if let error = store.error { novelPager.fail(token, error: error); return }
+        recalculateFilteredResults()
+        novelPager.succeed(token, next: store.novelPaginationCursor, added: filteredNovels.count)
     }
 
-    func performCurrentTabSearch(selectedTab: Int) async {
-        if selectedTab == 0 {
-            await performIllustSearch()
-        } else if selectedTab == 1 {
-            await performNovelSearch()
+    func cancelRequests() {
+        illustPager.cancel()
+        novelPager.cancel()
+        store.cancelBackgroundTasks()
+    }
+
+    func resetResults(accountChanged: Bool) {
+        illustPager.reset()
+        novelPager.reset()
+        store.resetResults(accountChanged: accountChanged)
+        recalculateFilteredResults()
+    }
+
+    func performCurrentTabSearch(selectedTab: Int, force: Bool = false) async {
+        switch selectedTab {
+        case 0:
+            if force || !illustPager.hasLoaded { await performIllustSearch() }
+        case 1:
+            if force || !novelPager.hasLoaded { await performNovelSearch(force: force) }
+        default:
+            if force || !store.userPager.hasLoaded { await store.refreshUsers(word: word) }
         }
     }
 
     // MARK: - Load More
 
-    func loadMoreIllustResults() async {
+    func loadMoreIllustResults(manual: Bool = false) async {
+        guard let token = illustPager.beginAppend(manual: manual) else { return }
+        defer { if illustPager.isCurrent(token) && illustPager.isLoading { illustPager.fail(token, error: CancellationError()) } }
+        let accountGeneration = accountStore.accountGeneration
+        let oldCount = filteredIllusts.count
         await store.loadMoreIllusts(
             word: word,
             sort: sortOption.rawValue,
@@ -146,11 +170,21 @@ final class SearchResultViewModel {
             bookmarkFilter: filterState.bookmarkFilter,
             searchTarget: filterState.searchTarget,
             startDate: filterState.startDate,
-            endDate: filterState.endDate
+            endDate: filterState.endDate,
+            isCurrent: { self.illustPager.isCurrent(token) && self.accountStore.accountGeneration == accountGeneration }
         )
+        guard illustPager.isCurrent(token), accountStore.accountGeneration == accountGeneration else { return }
+        if Task.isCancelled { illustPager.fail(token, error: CancellationError()); return }
+        if let error = store.illustLoadMoreError { illustPager.fail(token, error: error); return }
+        recalculateFilteredResults()
+        illustPager.succeed(token, next: store.illustPaginationCursor, added: max(0, filteredIllusts.count - oldCount))
     }
 
-    func loadMoreNovelResults() async {
+    func loadMoreNovelResults(manual: Bool = false) async {
+        guard let token = novelPager.beginAppend(manual: manual) else { return }
+        defer { if novelPager.isCurrent(token) && novelPager.isLoading { novelPager.fail(token, error: CancellationError()) } }
+        let accountGeneration = accountStore.accountGeneration
+        let oldCount = filteredNovels.count
         await store.loadMoreNovels(
             word: word,
             sort: novelSortOption.rawValue,
@@ -159,62 +193,13 @@ final class SearchResultViewModel {
             bookmarkFilter: filterState.bookmarkFilter,
             searchTarget: filterState.searchTarget,
             startDate: filterState.startDate,
-            endDate: filterState.endDate
+            endDate: filterState.endDate,
+            isCurrent: { self.novelPager.isCurrent(token) && self.accountStore.accountGeneration == accountGeneration }
         )
-    }
-
-    @MainActor
-    func loadMoreNovelResultsRespectingFilters(forceManualContinuation: Bool = false) async {
-        if forceManualContinuation {
-            isNovelLoadMorePaused = false
-        }
-
-        guard !isResolvingNovelLoadMore else { return }
-        isResolvingNovelLoadMore = true
-        defer { isResolvingNovelLoadMore = false }
-
-        var burstCount = 0
-
-        while burstCount < novelAutoLoadBurstLimit {
-            let initialStoreCount = store.novelResults.count
-            let initialVisibleCount = filteredNovels.count
-
-            await loadMoreNovelResults()
-
-            let totalFetched = store.novelResults.count - initialStoreCount
-            if totalFetched == 0 || store.novelLoadMoreError != nil {
-                break
-            }
-
-            burstCount += 1
-
-            let visibleGain = filteredNovels.count - initialVisibleCount
-            if store.novelHasMore && visibleGain * 2 < totalFetched {
-                isNovelLoadMorePaused = true
-                break
-            }
-        }
-    }
-
-    @MainActor
-    func loadMoreIllustResultsRespectingFilters(forceManualContinuation: Bool = false) async {
-        if forceManualContinuation {
-            isIllustLoadMorePaused = false
-        }
-
-        guard !isResolvingIllustLoadMore else { return }
-        isResolvingIllustLoadMore = true
-        defer { isResolvingIllustLoadMore = false }
-
-        let initialStoreCount = store.illustResults.count
-        let initialVisibleCount = filteredIllusts.count
-
-        await loadMoreIllustResults()
-
-        let totalFetched = store.illustResults.count - initialStoreCount
-        let visibleGain = filteredIllusts.count - initialVisibleCount
-        if store.illustHasMore && visibleGain * 10 < totalFetched && store.illustLoadMoreError == nil {
-            isIllustLoadMorePaused = true
-        }
+        guard novelPager.isCurrent(token), accountStore.accountGeneration == accountGeneration else { return }
+        if Task.isCancelled { novelPager.fail(token, error: CancellationError()); return }
+        if let error = store.novelLoadMoreError { novelPager.fail(token, error: error); return }
+        recalculateFilteredResults()
+        novelPager.succeed(token, next: store.novelPaginationCursor, added: max(0, filteredNovels.count - oldCount))
     }
 }

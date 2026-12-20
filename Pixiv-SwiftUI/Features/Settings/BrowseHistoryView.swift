@@ -10,7 +10,6 @@ enum BrowseHistoryType: String, CaseIterable {
 struct BrowseHistoryView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(UserSettingStore.self) var userSettingStore
-    @Environment(ThemeManager.self) var themeManager
     @Environment(AccountStore.self) var accountStore
     @State private var illustStore = IllustStore()
     @State private var novelStore = NovelStore()
@@ -22,6 +21,7 @@ struct BrowseHistoryView: View {
     @State private var error: Error?
     @State private var allHistoryIds: [Int] = []
     @State private var loadedCount = 0
+    @State private var generation: UInt = 0
     @State private var showingClearAlert = false
     private let batchSize = 20
 
@@ -90,10 +90,7 @@ struct BrowseHistoryView: View {
     @ViewBuilder
     private var contentView: some View {
         GeometryReader { proxy in
-            let dynamicColumnCount = ResponsiveGrid.columnCount(for: proxy.size.width, userSetting: userSettingStore.userSetting)
-            let horizontalPadding: CGFloat = 24
-            let availableWidth = proxy.size.width - horizontalPadding
-            let waterfallWidth = availableWidth > 0 ? availableWidth : nil
+            let metrics = GridMetrics(containerWidth: proxy.size.width, userSetting: userSettingStore.userSetting)
 
             ScrollView {
                 VStack(spacing: 0) {
@@ -109,16 +106,23 @@ struct BrowseHistoryView: View {
                     if let error = error {
                         errorContent(error)
                     } else if selectedType == .illust {
-                        illustGridContent(columnCount: dynamicColumnCount, waterfallWidth: waterfallWidth)
+                        illustGridContent(metrics: metrics)
                     } else {
                         novelListContent
                     }
+                    if error == nil {
+                        FeedFooter(cursor: loadedCount < allHistoryIds.count ? loadedCount : nil, count: selectedType == .illust ? filteredIllusts.count : filteredNovels.count, isLoading: isLoadingMore, generation: generation) { _ in
+                            await loadMore()
+                        }
+                    }
                 }
             }
+            .feedRefreshable { await loadHistory() }
             .illustDetailNavigationSourceScope()
         }
     }
-        @ViewBuilder
+
+    @ViewBuilder
     private func errorContent(_ error: Error) -> some View {
         VStack(spacing: 12) {
             Spacer()
@@ -142,13 +146,16 @@ struct BrowseHistoryView: View {
     }
 
     @ViewBuilder
-    private func illustGridContent(columnCount: Int, waterfallWidth: CGFloat?) -> some View {
+    private func illustGridContent(metrics: GridMetrics) -> some View {
         if isLoading && filteredIllusts.isEmpty {
-            illustLoadingContent(columnCount: columnCount, waterfallWidth: waterfallWidth)
+            illustLoadingContent(columnCount: metrics.columnCount, waterfallWidth: metrics.contentWidth)
         } else if filteredIllusts.isEmpty && loadedCount >= allHistoryIds.count {
             emptyContent(type: "插画")
         } else {
-            illustGrid(columnCount: columnCount, waterfallWidth: waterfallWidth)
+            IllustFeedGrid(items: filteredIllusts, metrics: metrics, expiration: nil,
+                           contextProvider: { filteredIllusts }, hasMore: { loadedCount < allHistoryIds.count },
+                           loadMore: { await loadMore() }, shouldBlur: { userSettingStore.userSetting.shouldBlurIllust($0) })
+                .padding(.vertical, 8)
         }
     }
 
@@ -197,84 +204,25 @@ struct BrowseHistoryView: View {
         .frame(minHeight: 300)
     }
 
-    private func illustGrid(columnCount: Int, waterfallWidth: CGFloat?) -> some View {
-        VStack(spacing: 12) {
-            WaterfallGrid(data: filteredIllusts, columnCount: columnCount, width: waterfallWidth, aspectRatio: { $0.safeAspectRatio }) { illust, columnWidth in
-                IllustDetailNavigationLink(
-                    illust: illust,
-                    context: filteredIllusts,
-                    contextProvider: { filteredIllusts },
-                    hasMore: { loadedCount < allHistoryIds.count },
-                    loadMore: { await loadMore() }
-                ) {
-                    IllustCard(
-                        illust: illust,
-                        columnCount: columnCount,
-                        columnWidth: columnWidth,
-                        feedPreviewQuality: userSettingStore.userSetting.feedPreviewQuality,
-                        shouldBlur: userSettingStore.userSetting.shouldBlurIllust(illust),
-                        accentColor: themeManager.currentColor
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-
-            if loadedCount < allHistoryIds.count {
-                LazyVStack {
-                    ProgressView()
-                        #if os(macOS)
-                        .controlSize(.small)
-                        #endif
-                        .padding()
-                        .onAppear {
-                            Task { await loadMore() }
-                        }
-                }
-            } else if !filteredIllusts.isEmpty {
-                Text(String(localized: "已经到底了"))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding()
-            }
-        }
-        .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-    }
-
     private var novelList: some View {
-        Group {
-            ForEach(filteredNovels, id: \.id) { novel in
-                NovelDetailNavigationLink(novel: novel) {
-                    NovelListCard(novel: novel)
-                }
-                .buttonStyle(.plain)
-
-                if novel.id != filteredNovels.last?.id {
-                    Divider()
-                        .padding(.leading, 12)
-                }
-            }
-
-            if loadedCount < allHistoryIds.count {
-                ProgressView()
-                    #if os(macOS)
-                    .controlSize(.small)
-                    #endif
-                    .padding()
-                    .onAppear {
-                        Task { await loadMore() }
+        let visible = filteredNovels
+        return LazyVStack(spacing: 0) {
+            ForEach(visible) { novel in
+                VStack(spacing: 0) {
+                    NovelDetailNavigationLink(novel: novel) {
+                        NovelListCard(novel: novel)
                     }
-            } else if !filteredNovels.isEmpty {
-                Text(String(localized: "已经到底了"))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding()
+                    .buttonStyle(.plain)
+                    if novel.id != visible.last?.id {
+                        Divider().padding(.leading, 12)
+                    }
+                }
             }
         }
     }
 
     private func loadHistory() async {
+        generation &+= 1
         AppLog.general.debug("loadHistory: selectedType=\(String(describing: selectedType))")
         isLoading = true
         error = nil
@@ -285,13 +233,13 @@ struct BrowseHistoryView: View {
                 AppLog.general.debug("loadHistory: illustIds=\(String(describing: allHistoryIds))")
                 loadedCount = 0
                 illusts = []
-                await loadBatch()
+                loadBatch()
             } else {
                 allHistoryIds = try novelStore.getGlanceHistoryIds(limit: 100)
                 AppLog.general.debug("loadHistory: novelIds=\(String(describing: allHistoryIds))")
                 loadedCount = 0
                 novels = []
-                await loadBatch()
+                loadBatch()
             }
         } catch {
             AppLog.general.error("loadHistory error: \(error.localizedDescription, privacy: .public)")
@@ -301,57 +249,49 @@ struct BrowseHistoryView: View {
         isLoading = false
     }
 
-    private func loadBatch() async {
+    private func loadBatch() {
         guard loadedCount < allHistoryIds.count else { return }
 
         let endIndex = min(loadedCount + batchSize, allHistoryIds.count)
         let idsToLoad = Array(allHistoryIds[loadedCount..<endIndex])
 
         if selectedType == .illust {
-            await loadIllustBatch(idsToLoad: idsToLoad, endIndex: endIndex)
+            loadIllustBatch(idsToLoad: idsToLoad, endIndex: endIndex)
         } else {
-            await loadNovelBatch(idsToLoad: idsToLoad, endIndex: endIndex)
+            loadNovelBatch(idsToLoad: idsToLoad, endIndex: endIndex)
         }
     }
 
-    private func loadIllustBatch(idsToLoad: [Int], endIndex: Int) async {
+    private func loadIllustBatch(idsToLoad: [Int], endIndex: Int) {
         do {
             let cachedIllusts = try illustStore.getCachedIllusts(idsToLoad)
             let idToIllust = Dictionary(uniqueKeysWithValues: cachedIllusts.map { ($0.id, $0) })
             let newIllusts = idsToLoad.compactMap { idToIllust[$0] }
 
-            await MainActor.run {
-                illusts.append(contentsOf: newIllusts)
-                loadedCount = endIndex
-            }
+            illusts.append(contentsOf: newIllusts)
+            loadedCount = endIndex
         } catch {
-            await MainActor.run {
-                self.error = error
-            }
+            self.error = error
         }
     }
 
-    private func loadNovelBatch(idsToLoad: [Int], endIndex: Int) async {
+    private func loadNovelBatch(idsToLoad: [Int], endIndex: Int) {
         do {
             let cachedNovels = try novelStore.getNovels(idsToLoad)
             let idToNovel = Dictionary(uniqueKeysWithValues: cachedNovels.map { ($0.id, $0) })
             let newNovels = idsToLoad.compactMap { idToNovel[$0] }
 
-            await MainActor.run {
-                novels.append(contentsOf: newNovels)
-                loadedCount = endIndex
-            }
+            novels.append(contentsOf: newNovels)
+            loadedCount = endIndex
         } catch {
-            await MainActor.run {
-                self.error = error
-            }
+            self.error = error
         }
     }
 
     private func loadMore() async {
         guard !isLoadingMore && loadedCount < allHistoryIds.count else { return }
         isLoadingMore = true
-        await loadBatch()
+        loadBatch()
         isLoadingMore = false
     }
 
@@ -359,8 +299,10 @@ struct BrowseHistoryView: View {
         do {
             try illustStore.clearGlanceHistory()
             illusts = []
-            allHistoryIds = []
-            loadedCount = 0
+            if selectedType == .illust {
+                allHistoryIds = []
+                loadedCount = 0
+            }
         } catch {
             self.error = error
         }
@@ -371,8 +313,10 @@ struct BrowseHistoryView: View {
         do {
             try store.clearGlanceHistory()
             novels = []
-            allHistoryIds = []
-            loadedCount = 0
+            if selectedType == .novel {
+                allHistoryIds = []
+                loadedCount = 0
+            }
         } catch {
             self.error = error
         }

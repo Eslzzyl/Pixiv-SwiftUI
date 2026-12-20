@@ -17,9 +17,9 @@ private final class UpdatesFeedProjection {
         case .manga:
             filteredUpdates = base.filter { $0.type == "manga" }
         }
-        shouldBlurMap = Dictionary(uniqueKeysWithValues: filteredUpdates.map {
-            ($0.id, settingStore.userSetting.shouldBlurIllust($0))
-        })
+        shouldBlurMap = filteredUpdates.reduce(into: [:]) { flags, item in
+            flags[item.id] = settingStore.userSetting.shouldBlurIllust(item)
+        }
     }
 
     func shouldBlur(for illust: Illusts) -> Bool {
@@ -35,10 +35,8 @@ struct UpdatesPage: View {
     @State private var selectedRestrict: TypeFilterButton.RestrictType? = .publicAccess
     @State private var feedProjection = UpdatesFeedProjection()
     @Environment(UserSettingStore.self) var settingStore
-    @Environment(ThemeManager.self) var themeManager
     @Environment(\.scenePhase) private var scenePhase
     var accountStore: AccountStore = AccountStore.shared
-    @State private var prefetchTracker = PrefetchTracker()
 
     private var restrictString: String {
         selectedRestrict == .privateAccess ? "private" : "public"
@@ -60,11 +58,7 @@ struct UpdatesPage: View {
         @Bindable var navigationRouter = navigationRouter
 
         return NavigationStack(path: $navigationRouter.path) {
-            GeometryReader { proxy in
-                let dynamicColumnCount = ResponsiveGrid.columnCount(for: proxy.size.width, userSetting: settingStore.userSetting)
-                let horizontalPadding: CGFloat = 24
-                let availableWidth = proxy.size.width - horizontalPadding
-                let waterfallWidth = availableWidth > 0 ? availableWidth : nil
+            Group {
 
                 if !isLoggedIn {
                     NotLoggedInView {
@@ -75,16 +69,11 @@ struct UpdatesPage: View {
                         store: store,
                         projection: feedProjection,
                         settingStore: settingStore,
-                        themeManager: themeManager,
                         accountStore: accountStore,
                         restrict: restrictString,
-                        prefetchTracker: prefetchTracker,
-                        contentType: $contentType,
-                        dynamicColumnCount: dynamicColumnCount,
-                        waterfallWidth: waterfallWidth,
+                        contentType: contentType,
                         skeletonItemCount: skeletonItemCount
                     )
-                    .illustDetailNavigationSourceScope()
                     .navigationTitle("动态")
                     .pixivNavigationDestinations(using: navigationRouter)
                 }
@@ -144,7 +133,10 @@ struct UpdatesPage: View {
                                 context: feedProjection.filteredUpdates,
                                 contextProvider: { feedProjection.filteredUpdates },
                                 hasMore: { store.nextUrlUpdates != nil },
-                                loadMore: { await store.loadMoreUpdates() }
+                                loadMore: {
+                                    await store.loadMoreUpdates()
+                                    feedProjection.recalculate(store: store, settingStore: settingStore, contentType: contentType)
+                                }
                             )
                         )
                     }
@@ -171,10 +163,11 @@ struct UpdatesPage: View {
                 }
             }
             .task {
-                guard isLoggedIn, store.updates.isEmpty else { return }
+                guard isLoggedIn, !store.updatesPager.hasLoaded, !store.updatesPager.isLoading, store.error == nil else { return }
                 let userId = accountStore.currentAccount?.userId ?? ""
-                await store.fetchFollowing(userId: userId)
-                await store.fetchUpdates(restrict: restrictString)
+                async let people: Void = store.fetchFollowing(userId: userId)
+                async let works: Void = store.fetchUpdates(restrict: restrictString)
+                _ = await (people, works)
             }
             .environment(\.pixivNavigationRouter, navigationRouter)
         }
@@ -185,59 +178,68 @@ private struct UpdatesFeedContent: View {
     let store: UpdatesStore
     let projection: UpdatesFeedProjection
     let settingStore: UserSettingStore
-    let themeManager: ThemeManager
     let accountStore: AccountStore
     let restrict: String
-    let prefetchTracker: PrefetchTracker
-    @Binding var contentType: TypeFilterButton.ContentType
-    let dynamicColumnCount: Int
-    let waterfallWidth: CGFloat?
+    let contentType: TypeFilterButton.ContentType
     let skeletonItemCount: Int
 
+    private func refresh() async {
+        async let people: Void = store.refreshFollowing(userId: accountStore.currentUserId)
+        async let works: Void = store.refreshUpdates(restrict: restrict)
+        _ = await (people, works)
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
+        FeedScrollView(refresh: refresh) { metrics in
                 FollowingHorizontalList(store: store)
                     .padding(.vertical, 8)
+                if let error = store.followingPager.error {
+                    Button {
+                        Task {
+                            if store.followingPager.failedRefresh {
+                                await store.refreshFollowing(userId: accountStore.currentUserId)
+                            } else {
+                                await store.loadMoreFollowing(manual: true)
+                            }
+                        }
+                    } label: {
+                        Text(error.localizedDescription + " · " + String(localized: "重试"))
+                            .font(.caption)
+                    }
+                    .padding(.bottom, 8)
+                }
 
                 if (store.isLoadingUpdates || !store.hasFetchedUpdates) && store.updates.isEmpty {
                     SkeletonIllustWaterfallGrid(
-                        columnCount: dynamicColumnCount,
+                        columnCount: metrics.columnCount,
                         itemCount: skeletonItemCount,
-                        width: waterfallWidth
+                        width: metrics.contentWidth
                     )
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, metrics.horizontalInset)
                     .frame(minHeight: 400)
                     .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-                } else if let error = store.error, store.updates.isEmpty {
+                } else if let error = store.error, store.updates.isEmpty, store.nextUrlUpdates == nil {
                     ErrorStateView(message: error.localizedDescription, retryAction: {
                         Task { await store.refreshUpdates(restrict: restrict) }
                     })
                     .frame(maxWidth: .infinity, minHeight: 200)
-                } else if store.updates.isEmpty {
-                    UpdatesEmptyState()
                 } else {
-                    UpdatesIllustGrid(
-                        store: store,
-                        projection: projection,
-                        settingStore: settingStore,
-                        themeManager: themeManager,
-                        prefetchTracker: prefetchTracker,
-                        dynamicColumnCount: dynamicColumnCount,
-                        waterfallWidth: waterfallWidth
-                    )
+                    if projection.filteredUpdates.isEmpty && store.nextUrlUpdates == nil {
+                        UpdatesEmptyState()
+                    }
+                    IllustFeedGrid(items: projection.filteredUpdates, metrics: metrics, expiration: DefaultCacheExpiration.updates,
+                                   contextProvider: { projection.filteredUpdates }, hasMore: { store.nextUrlUpdates != nil },
+                                   loadMore: {
+                                       await store.loadMoreUpdates()
+                                       projection.recalculate(store: store, settingStore: settingStore, contentType: contentType)
+                                   }, shouldBlur: projection.shouldBlur)
+                    UpdatesPaginationFooter(store: store, projection: projection)
                 }
-            }
-        }
-        .refreshable {
-            let userId = accountStore.currentAccount?.userId ?? ""
-            await store.refreshFollowing(userId: userId)
-            await store.refreshUpdates(restrict: restrict)
         }
         .onChange(of: contentType) { _, _ in
             projection.recalculate(store: store, settingStore: settingStore, contentType: contentType)
         }
-        .onChange(of: store.updates) { _, _ in
+        .onChange(of: store.updatesRevision) { _, _ in
             projection.recalculate(store: store, settingStore: settingStore, contentType: contentType)
         }
         .onFilterSettingsChange(from: settingStore) {
@@ -249,79 +251,17 @@ private struct UpdatesFeedContent: View {
     }
 }
 
-private struct UpdatesIllustGrid: View {
-    let store: UpdatesStore
-    let projection: UpdatesFeedProjection
-    let settingStore: UserSettingStore
-    let themeManager: ThemeManager
-    let prefetchTracker: PrefetchTracker
-    let dynamicColumnCount: Int
-    let waterfallWidth: CGFloat?
-
-    var body: some View {
-        WaterfallGrid(
-            data: projection.filteredUpdates,
-            columnCount: dynamicColumnCount,
-            width: waterfallWidth,
-            aspectRatio: { $0.safeAspectRatio }
-        ) { illust, columnWidth in
-            IllustDetailNavigationLink(
-                illust: illust,
-                context: projection.filteredUpdates,
-                contextProvider: { projection.filteredUpdates },
-                hasMore: { store.nextUrlUpdates != nil },
-                loadMore: { await store.loadMoreUpdates() }
-            ) {
-                IllustCard(
-                    illust: illust,
-                    columnCount: dynamicColumnCount,
-                    columnWidth: columnWidth,
-                    expiration: DefaultCacheExpiration.updates,
-                    feedPreviewQuality: settingStore.userSetting.feedPreviewQuality,
-                    shouldBlur: projection.shouldBlur(for: illust),
-                    accentColor: themeManager.currentColor
-                )
-            }
-            .buttonStyle(.plain)
-            .onAppear {
-                prefetchIllustsIfNeeded(
-                    from: illust,
-                    in: projection.filteredUpdates,
-                    quality: settingStore.userSetting.feedPreviewQuality,
-                    multiPagePrefetchCount: settingStore.userSetting.listMultiPagePrefetchCount,
-                    tracker: prefetchTracker
-                )
-            }
-        }
-        .padding(.horizontal, 12)
-        .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-
-        UpdatesPaginationFooter(store: store, projection: projection)
-    }
-}
-
 private struct UpdatesPaginationFooter: View {
     let store: UpdatesStore
     let projection: UpdatesFeedProjection
 
     var body: some View {
-        if let nextURL = store.nextUrlUpdates {
-            LazyVStack {
-                ProgressView()
-                    #if os(macOS)
-                    .controlSize(.small)
-                    #endif
-                    .padding()
-                    .id(nextURL)
-                    .onAppear {
-                        Task { await store.loadMoreUpdates() }
-                    }
+        FeedFooter(pager: store.updatesPager, count: projection.filteredUpdates.count) { manual in
+            if store.updatesPager.failedRefresh {
+                await store.refreshUpdates(restrict: store.currentRestrict)
+            } else {
+                await store.loadMoreUpdates(manual: manual)
             }
-        } else if !projection.filteredUpdates.isEmpty {
-            Text(String(localized: "已经到底了"))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .padding()
         }
     }
 }
@@ -393,26 +333,10 @@ struct NotLoggedInView: View {
         store: UpdatesStore(),
         projection: UpdatesFeedProjection(),
         settingStore: settings,
-        themeManager: ThemeManager(userSettingStore: settings),
         accountStore: AccountStore.shared,
         restrict: "public",
-        prefetchTracker: PrefetchTracker(),
-        contentType: .constant(.all),
-        dynamicColumnCount: 2,
-        waterfallWidth: 320,
+        contentType: .all,
         skeletonItemCount: 4
     )
-}
-
-#Preview("Updates grid") {
-    let settings = UserSettingStore()
-    return UpdatesIllustGrid(
-        store: UpdatesStore(),
-        projection: UpdatesFeedProjection(),
-        settingStore: settings,
-        themeManager: ThemeManager(userSettingStore: settings),
-        prefetchTracker: PrefetchTracker(),
-        dynamicColumnCount: 2,
-        waterfallWidth: 320
-    )
+    .environment(settings)
 }

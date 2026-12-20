@@ -13,7 +13,7 @@ struct SearchSuggestionView: View {
     var body: some View {
         Group {
             // ID 快捷跳转部分
-            if let number = extractedNumber, accountStore.isLoggedIn {
+            if let number = store.suggestedID, accountStore.isLoggedIn {
                 Section("ID 快捷跳转") {
                     // 跳转至插画详情
                     Button {
@@ -106,17 +106,6 @@ struct SearchSuggestionView: View {
                 }
             }
         }
-
-        // 增加底部留白，防止 iOS 键盘及输入框遮挡
-            #if os(iOS)
-            if !store.suggestions.isEmpty || extractedNumber != nil {
-                Section {
-                    Color.clear
-                        .frame(height: 60)
-                        .listRowBackground(Color.clear)
-                }
-            }
-            #endif
         }
     }
 
@@ -136,15 +125,5 @@ struct SearchSuggestionView: View {
             completedTokens[completedTokens.count - 1] = tagName
         }
         return completedTokens.joined(separator: " ") + " "
-    }
-
-    private var extractedNumber: Int? {
-        let pattern = #"\b(\d+)\b"#
-        if let regex = try? NSRegularExpression(pattern: pattern),
-           let match = regex.firstMatch(in: store.searchText, range: NSRange(store.searchText.startIndex..., in: store.searchText)),
-           let range = Range(match.range(at: 1), in: store.searchText) {
-            return Int(store.searchText[range])
-        }
-        return nil
     }
 }

@@ -39,7 +39,18 @@ final class IllustDetailNavigationSession: Hashable {
     let hasMore: IllustDetailNavigationLoadingState?
     let loadMore: IllustDetailNavigationLoadMore?
 
-    private(set) lazy var initialContext = IllustDetailNavigationContext(contextSnapshot, selected: selectedIllust)
+    private var cachedContext: IllustDetailNavigationContext?
+
+    var initialContext: IllustDetailNavigationContext {
+        if let cachedContext { return cachedContext }
+        let context = IllustDetailNavigationContext(contextProvider?() ?? contextSnapshot, selected: selectedIllust)
+        cachedContext = context
+        return context
+    }
+
+    func releaseContext() {
+        cachedContext = nil
+    }
 
     init(
         selectedIllust: Illusts,
@@ -49,7 +60,7 @@ final class IllustDetailNavigationSession: Hashable {
         loadMore: IllustDetailNavigationLoadMore? = nil
     ) {
         self.selectedIllust = selectedIllust
-        self.contextSnapshot = context
+        self.contextSnapshot = contextProvider == nil ? context : []
         self.contextProvider = contextProvider
         self.hasMore = hasMore
         self.loadMore = loadMore
@@ -227,6 +238,7 @@ struct IllustDetailNavigationLink<Label: View>: View {
             sourceLabel
         }
         .id(scrollID)
+        .onAppear { target.session.releaseContext() }
     }
 
     private var activeTransitionSource: IllustDetailTransitionSource? {
@@ -453,7 +465,7 @@ struct IllustDetailBrowserView: View {
                 isInspectorPresented = true
             }
             .task(id: loadMoreRequestID) {
-                guard loadMoreRequestID > 0 else { return }
+                guard isLoadingMore else { return }
                 await loadMoreContext()
             }
             #if os(macOS)
@@ -808,7 +820,6 @@ struct IllustDetailBrowserView: View {
         let destinationID = context[destinationIndex].id
         horizontalNeighbor = direction
         horizontalTransitionDestinationID = destinationID
-        prepareReturnSource(for: destinationID)
 
         let targetOffset = direction == .next ? -pageWidth : pageWidth
         horizontalTransitionToken += 1
@@ -886,7 +897,6 @@ struct IllustDetailBrowserView: View {
 
     private func move(to index: Int) {
         guard context.indices.contains(index) else { return }
-        prepareReturnSource(for: context[index].id)
         withAnimation(.easeInOut(duration: 0.25)) {
             selectCurrentIllust(context[index], at: index)
         }

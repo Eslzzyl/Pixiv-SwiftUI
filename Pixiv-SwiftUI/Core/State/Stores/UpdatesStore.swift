@@ -7,235 +7,163 @@ import os.log
 @MainActor
 @Observable
 class UpdatesStore {
-    var updates: [Illusts] = []
+    private(set) var updatesRevision: UInt = 0
+    var updates: [Illusts] = [] {
+        didSet { updatesRevision &+= 1 }
+    }
     var following: [UserPreviews] = []
-
-    var isLoadingUpdates = false
-    var isLoadingFollowing = false
+    let updatesPager = FeedPagination<String>()
+    let followingPager = FeedPagination<String>()
+    var isLoadingUpdates: Bool { updatesPager.isLoading }
+    var isLoadingFollowing: Bool { followingPager.isLoading }
+    var nextUrlUpdates: String? { updatesPager.next }
+    var nextUrlFollowing: String? { followingPager.next }
+    var error: AppError? { updatesPager.error }
     var hasFetchedUpdates = false
     var hasFetchedFollowing = false
-    var error: AppError?
-
     var currentRestrict: String = "public"
-
-    var nextUrlUpdates: String?
-    var nextUrlFollowing: String?
-
-    private var loadingNextUrlUpdates: String?
-    private var loadingNextUrlFollowing: String?
 
     private let api = PixivAPI.shared
     private let authSession: AuthSessionProtocol
     private let cache: CacheStorageProtocol = CacheManager.shared
-    private var requestGeneration: UInt = 0
-
     private let expiration: CacheExpiration = .minutes(5)
 
     init(authSession: AuthSessionProtocol = AccountStore.shared) {
         self.authSession = authSession
-        NotificationCenter.default.addObserver(
-            forName: .accountDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.invalidateForAccountChange()
-            }
+        NotificationCenter.default.addObserver(forName: .accountDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.invalidateForAccountChange() }
         }
     }
 
     func fetchUpdates(forceRefresh: Bool = false, restrict: String? = nil) async {
-        let requestGeneration = self.requestGeneration
-        let requestAccountGeneration = authSession.accountGeneration
-        let requestUserId = authSession.currentUserId
+        let userId = authSession.currentUserId
+        let accountGeneration = authSession.accountGeneration
         let effectiveRestrict = restrict ?? currentRestrict
-        let requestCacheKey = cacheKeyUpdates(restrict: effectiveRestrict, userId: requestUserId)
-
-        guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-
-        if !forceRefresh {
-            if let cached: ([Illusts], String?) = cache.get(forKey: requestCacheKey) {
-                self.updates = cached.0
-                self.nextUrlUpdates = cached.1
-                hasFetchedUpdates = true
-                return
-            }
-            guard !isLoadingUpdates else { return }
-        } else if isLoadingUpdates {
-            self.requestGeneration &+= 1
+        let key = cacheKeyUpdates(restrict: effectiveRestrict, userId: userId)
+        if effectiveRestrict != currentRestrict {
+            updatesPager.reset()
+            updates = []
+            hasFetchedUpdates = false
+        } else if !forceRefresh && updatesPager.isLoading {
+            return
         }
-        isLoadingUpdates = true
-        error = nil
-        defer {
-            if isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) {
-                isLoadingUpdates = false
-                hasFetchedUpdates = true
-            }
+        currentRestrict = effectiveRestrict
+        let token = updatesPager.beginRefresh()
+        if !forceRefresh, let cached: ([Illusts], String?) = cache.get(forKey: key) {
+            var seen = Set<Int>()
+            updates = cached.0.filter { seen.insert($0.id).inserted }
+            hasFetchedUpdates = true
+            updatesPager.succeed(token, next: cached.1, added: updates.count)
+            return
         }
-
         do {
-            let (illusts, nextUrl) = try await api.userAPI.getFollowIllusts(restrict: effectiveRestrict)
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-            self.updates = illusts
-            self.nextUrlUpdates = nextUrl
-            cache.set((illusts, nextUrl), forKey: requestCacheKey, expiration: expiration)
+            let (items, next) = try await api.userAPI.getFollowIllusts(restrict: effectiveRestrict)
+            guard updatesPager.isCurrent(token), isCurrentAccount(userId, accountGeneration), currentRestrict == effectiveRestrict else { return }
+            try Task.checkCancellation()
+            var seen = Set<Int>()
+            updates = items.filter { seen.insert($0.id).inserted }
+            hasFetchedUpdates = true
+            updatesPager.succeed(token, next: next, added: updates.count)
+            cache.set((updates, next), forKey: key, expiration: expiration)
         } catch {
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-            self.error = AppError.unknown(error)
-            AppLog.general.error("Failed to fetch updates: \(error.localizedDescription, privacy: .public)")
+            guard updatesPager.isCurrent(token), isCurrentAccount(userId, accountGeneration) else { return }
+            hasFetchedUpdates = true
+            updatesPager.fail(token, error: error)
         }
     }
 
     func refreshUpdates(restrict: String? = nil) async {
-        let effectiveRestrict = restrict ?? currentRestrict
-        currentRestrict = effectiveRestrict
-        async let fetch: Void = fetchUpdates(forceRefresh: true, restrict: effectiveRestrict)
-        async let minDuration: Void = Task.sleep(for: .milliseconds(500))
-        _ = try? await (fetch, minDuration)
+        async let fetch: Void = fetchUpdates(forceRefresh: true, restrict: restrict)
+        async let delay: Void = Task.sleep(for: .milliseconds(500))
+        _ = try? await (fetch, delay)
     }
 
-    func loadMoreUpdates() async {
-        guard let nextUrl = nextUrlUpdates, !isLoadingUpdates else { return }
-        if nextUrl == loadingNextUrlUpdates { return }
-
-        let requestGeneration = self.requestGeneration
-        let requestAccountGeneration = authSession.accountGeneration
-        let requestUserId = authSession.currentUserId
-
-        loadingNextUrlUpdates = nextUrl
-        isLoadingUpdates = true
-        defer {
-            if isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) {
-                isLoadingUpdates = false
-            }
-        }
-
+    func loadMoreUpdates(manual: Bool = false) async {
+        guard let next = updatesPager.next, let token = updatesPager.beginAppend(manual: manual) else { return }
+        let userId = authSession.currentUserId
+        let generation = authSession.accountGeneration
+        let restrict = currentRestrict
         do {
-            let response: IllustsResponseDTO = try await api.fetchNext(urlString: nextUrl)
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else {
-                loadingNextUrlUpdates = nil
-                return
-            }
-            self.updates.append(contentsOf: response.illusts.map { $0.toDomain() })
-            self.nextUrlUpdates = response.nextUrl
-            loadingNextUrlUpdates = nil
+            let response: IllustsResponseDTO = try await api.fetchNext(urlString: next)
+            guard updatesPager.isCurrent(token), isCurrentAccount(userId, generation), currentRestrict == restrict else { return }
+            try Task.checkCancellation()
+            var seen = Set(updates.map(\.id))
+            let added = response.illusts.map { $0.toDomain() }.filter { seen.insert($0.id).inserted }
+            updates.append(contentsOf: added)
+            updatesPager.succeed(token, next: response.nextUrl, added: added.count)
         } catch {
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-            self.error = AppError.unknown(error)
-            AppLog.general.error("Failed to load more updates: \(error.localizedDescription, privacy: .public)")
-            loadingNextUrlUpdates = nil
+            guard updatesPager.isCurrent(token), isCurrentAccount(userId, generation) else { return }
+            updatesPager.fail(token, error: error)
         }
     }
 
     func fetchFollowing(userId: String, forceRefresh: Bool = false) async {
-        let requestGeneration = self.requestGeneration
-        let requestAccountGeneration = authSession.accountGeneration
-        let requestUserId = userId
-        let cacheKey = cacheKeyFollowing(userId: userId)
-        guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-        if !forceRefresh {
-            if let cached: ([UserPreviews], String?) = cache.get(forKey: cacheKey) {
-                self.following = cached.0
-                self.nextUrlFollowing = cached.1
-                hasFetchedFollowing = true
-                return
-            }
-            guard !isLoadingFollowing else { return }
-        } else if isLoadingFollowing {
-            self.requestGeneration &+= 1
+        let generation = authSession.accountGeneration
+        guard isCurrentAccount(userId, generation), forceRefresh || !followingPager.isLoading else { return }
+        let token = followingPager.beginRefresh()
+        let key = cacheKeyFollowing(userId: userId)
+        if !forceRefresh, let cached: ([UserPreviews], String?) = cache.get(forKey: key) {
+            var seen = Set<String>()
+            following = cached.0.filter { seen.insert($0.id).inserted }
+            hasFetchedFollowing = true
+            followingPager.succeed(token, next: cached.1, added: following.count)
+            return
         }
-        isLoadingFollowing = true
-        error = nil
-        defer {
-            if isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) {
-                isLoadingFollowing = false
-                hasFetchedFollowing = true
-            }
-        }
-
         do {
-            let (users, nextUrl) = try await api.userAPI.getUserFollowing(userId: userId)
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-            self.following = users
-            self.nextUrlFollowing = nextUrl
-            cache.set((users, nextUrl), forKey: cacheKeyFollowing(userId: userId), expiration: expiration)
+            let (items, next) = try await api.userAPI.getUserFollowing(userId: userId)
+            guard followingPager.isCurrent(token), isCurrentAccount(userId, generation) else { return }
+            try Task.checkCancellation()
+            var seen = Set<String>()
+            following = items.filter { seen.insert($0.id).inserted }
+            hasFetchedFollowing = true
+            followingPager.succeed(token, next: next, added: following.count)
+            cache.set((following, next), forKey: key, expiration: expiration)
         } catch {
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-            self.error = AppError.unknown(error)
-            AppLog.general.error("Failed to fetch following: \(error.localizedDescription, privacy: .public)")
+            guard followingPager.isCurrent(token), isCurrentAccount(userId, generation) else { return }
+            hasFetchedFollowing = true
+            followingPager.fail(token, error: error)
         }
     }
 
     func refreshFollowing(userId: String) async {
         async let fetch: Void = fetchFollowing(userId: userId, forceRefresh: true)
-        async let minDuration: Void = Task.sleep(for: .milliseconds(500))
-        _ = try? await (fetch, minDuration)
+        async let delay: Void = Task.sleep(for: .milliseconds(500))
+        _ = try? await (fetch, delay)
     }
 
-    func loadMoreFollowing() async {
-        guard let nextUrl = nextUrlFollowing, !isLoadingFollowing else { return }
-        if nextUrl == loadingNextUrlFollowing { return }
-
-        let requestGeneration = self.requestGeneration
-        let requestAccountGeneration = authSession.accountGeneration
-        let requestUserId = authSession.currentUserId
-
-        loadingNextUrlFollowing = nextUrl
-        isLoadingFollowing = true
-        defer {
-            if isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) {
-                isLoadingFollowing = false
-            }
-        }
-
+    func loadMoreFollowing(manual: Bool = false) async {
+        guard let next = followingPager.next, let token = followingPager.beginAppend(manual: manual) else { return }
+        let userId = authSession.currentUserId
+        let generation = authSession.accountGeneration
         do {
-            let response: UserPreviewsResponse = try await api.fetchNext(urlString: nextUrl)
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else {
-                loadingNextUrlFollowing = nil
-                return
-            }
-            self.following.append(contentsOf: response.userPreviews)
-            self.nextUrlFollowing = response.nextUrl
-            loadingNextUrlFollowing = nil
+            let response: UserPreviewsResponse = try await api.fetchNext(urlString: next)
+            guard followingPager.isCurrent(token), isCurrentAccount(userId, generation) else { return }
+            try Task.checkCancellation()
+            var seen = Set(following.map(\.id))
+            let added = response.userPreviews.filter { seen.insert($0.id).inserted }
+            following.append(contentsOf: added)
+            followingPager.succeed(token, next: response.nextUrl, added: added.count)
         } catch {
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-            self.error = AppError.unknown(error)
-            AppLog.general.error("Failed to load more following: \(error.localizedDescription, privacy: .public)")
-            loadingNextUrlFollowing = nil
+            guard followingPager.isCurrent(token), isCurrentAccount(userId, generation) else { return }
+            followingPager.fail(token, error: error)
         }
     }
 
-    var cacheKeyUpdates: String {
-        cacheKeyUpdates(restrict: currentRestrict)
-    }
-
+    var cacheKeyUpdates: String { cacheKeyUpdates(restrict: currentRestrict) }
     func cacheKeyUpdates(restrict: String, userId: String? = nil) -> String {
-        let ownerId = userId ?? authSession.currentUserId
-        return CacheManager.updatesKey(userId: "\(ownerId)_follow_\(restrict)")
+        CacheManager.updatesKey(userId: "\(userId ?? authSession.currentUserId)_follow_\(restrict)")
     }
-
-    func cacheKeyFollowing(userId: String) -> String {
-        CacheManager.updatesKey(userId: userId)
-    }
+    func cacheKeyFollowing(userId: String) -> String { CacheManager.updatesKey(userId: userId) }
 
     private func invalidateForAccountChange() {
-        requestGeneration &+= 1
+        updatesPager.reset()
+        followingPager.reset()
         updates = []
         following = []
-        nextUrlUpdates = nil
-        nextUrlFollowing = nil
-        loadingNextUrlUpdates = nil
-        loadingNextUrlFollowing = nil
-        isLoadingUpdates = false
-        isLoadingFollowing = false
         hasFetchedUpdates = false
         hasFetchedFollowing = false
-        error = nil
     }
-
-    private func isCurrentRequest(generation: UInt, accountGeneration: UInt, userId: String) -> Bool {
-        self.requestGeneration == generation &&
-            authSession.accountGeneration == accountGeneration &&
-            authSession.currentUserId == userId
+    private func isCurrentAccount(_ userId: String, _ generation: UInt) -> Bool {
+        authSession.accountGeneration == generation && authSession.currentUserId == userId
     }
 }

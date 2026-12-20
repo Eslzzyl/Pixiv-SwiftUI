@@ -448,7 +448,9 @@ func prefetchIllustsIfNeeded(
     quality: Int,
     multiPagePrefetchCount: Int,
     tracker: PrefetchTracker,
-    ahead: Int = 6
+    ahead: Int = 6,
+    index: Int? = nil,
+    revision: UInt? = nil
 ) {
     ImageURLHelper.prefetchPageImages(
         from: currentIllust,
@@ -456,16 +458,12 @@ func prefetchIllustsIfNeeded(
         pageCount: multiPagePrefetchCount
     )
 
-    guard tracker.nextPrefetchIndex < illusts.count else { return }
-    let currentID = currentIllust.id
-    guard let index = illusts.firstIndex(where: { $0.id == currentID }) else { return }
-    let desiredStartIndex = index + ahead
-    let startIndex = max(tracker.nextPrefetchIndex, desiredStartIndex)
-    guard startIndex < illusts.count else { return }
-
-    let count = min(ahead, illusts.count - startIndex)
-    tracker.nextPrefetchIndex = startIndex + count
-    ImageURLHelper.prefetchImages(from: illusts, quality: quality, maxCount: count, offset: startIndex)
+    guard let first = illusts.first,
+          let index = index ?? illusts.firstIndex(where: { $0.id == currentIllust.id }) else { return }
+    let window = tracker.window(first: ObjectIdentifier(first), revision: revision, quality: quality,
+                                index: index, count: illusts.count, ahead: ahead)
+    guard !window.isEmpty else { return }
+    ImageURLHelper.prefetchImages(from: illusts, quality: quality, maxCount: window.count, offset: window.lowerBound)
 }
 
 struct ImageQualityHelper {

@@ -17,19 +17,6 @@ struct SkeletonWaterfallGrid: View {
 
     @State private var containerWidth: CGFloat = 0
 
-    private var safeColumnWidth: CGFloat {
-        let currentWidth = width ?? containerWidth
-        if currentWidth > 0 {
-            return max((currentWidth - spacing * CGFloat(columnCount - 1)) / CGFloat(columnCount), 50)
-        } else {
-            #if os(iOS)
-            return 150
-            #else
-            return 170
-            #endif
-        }
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             if width == nil {
@@ -47,8 +34,10 @@ struct SkeletonWaterfallGrid: View {
                 .frame(height: 0)
             }
 
-            if width != nil || containerWidth > 0 {
-                let columnWidth = safeColumnWidth
+            if (width ?? containerWidth) > 0 {
+                let metrics = GridMetrics(contentWidth: width ?? containerWidth, columns: columnCount, spacing: spacing)
+                let columnWidth = metrics.columnWidth
+                let columnCount = metrics.columnCount
 
                 HStack(alignment: .top, spacing: spacing) {
                     ForEach(0..<columnCount, id: \.self) { columnIndex in
@@ -65,10 +54,10 @@ struct SkeletonWaterfallGrid: View {
                         .frame(width: columnWidth)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(width: metrics.contentWidth)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .top)
     }
 }
 

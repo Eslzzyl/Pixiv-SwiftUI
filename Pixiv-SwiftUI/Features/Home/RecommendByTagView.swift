@@ -4,30 +4,17 @@ import os.log
 struct RecommendByTagView: View {
     let target: RecommendByTagTarget
     @State private var illusts: [Illusts] = []
-    @State private var isLoading = true
-    @State private var fetchIndex: Int = 0
-    @State private var hasMoreData = true
-    @State private var errorMessage: String?
-    @Environment(UserSettingStore.self) var settingStore
-    @Environment(ThemeManager.self) var themeManager
-    @Environment(\.dismiss) private var dismiss
-    @State private var prefetchTracker = PrefetchTracker()
     @State private var filteredIllusts: [Illusts] = []
-    @State private var shouldBlurFlags: [Bool] = []
+    @State private var pager = FeedPagination<Int>()
+    @Environment(UserSettingStore.self) private var settingStore
+    @Environment(AccountStore.self) private var accountStore
 
     private func recalculateFilteredIllusts() {
         filteredIllusts = settingStore.filterIllusts(illusts)
-        shouldBlurFlags = filteredIllusts.map { settingStore.userSetting.shouldBlurIllust($0) }
     }
 
-    private func shouldBlurFromCache(for illust: Illusts) -> Bool {
-        guard let index = filteredIllusts.firstIndex(where: { $0.id == illust.id }),
-              index < shouldBlurFlags.count
-        else { return false }
-        return shouldBlurFlags[index]
-    }
-
-    private var skeletonItemCount: Int {        #if os(macOS)
+    private var skeletonItemCount: Int {
+        #if os(macOS)
         32
         #else
         12
@@ -36,96 +23,34 @@ struct RecommendByTagView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let dynamicColumnCount = ResponsiveGrid.columnCount(for: proxy.size.width, userSetting: settingStore.userSetting)
-            let horizontalPadding: CGFloat = 24
-            let availableWidth = proxy.size.width - horizontalPadding
-            let waterfallWidth = availableWidth > 0 ? availableWidth : nil
-
+            let metrics = GridMetrics(containerWidth: proxy.size.width, userSetting: settingStore.userSetting)
             ScrollView {
                 VStack(spacing: 0) {
-                    if isLoading && illusts.isEmpty {
-                        SkeletonIllustWaterfallGrid(
-                            columnCount: dynamicColumnCount,
-                            itemCount: skeletonItemCount,
-                            width: waterfallWidth
-                        )
-                        .padding(.horizontal, 12)
-                        .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-                    } else if let error = errorMessage, illusts.isEmpty {
-                        VStack(spacing: 16) {
-                            Image(systemName: "exclamationmark.triangle")
-                                .font(.system(size: 48))
-                                .foregroundColor(.gray)
-                            Text(error)
-                                .foregroundColor(.gray)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal)
-                            Button(action: {
-                                Task {
-                                    await fetchIllusts(refresh: true)
-                                }
-                            }) {
-                                Text(String(localized: "重试"))
-                            }
-                            .buttonStyle(.bordered)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 64)
+                    if !pager.hasLoaded && pager.error == nil {
+                        SkeletonIllustWaterfallGrid(columnCount: metrics.columnCount, itemCount: skeletonItemCount, width: metrics.contentWidth)
+                            .padding(.horizontal, metrics.horizontalInset)
                     } else {
-                        WaterfallGrid(data: filteredIllusts, columnCount: dynamicColumnCount, width: waterfallWidth, aspectRatio: { $0.safeAspectRatio }) { illust, columnWidth in
-                            IllustDetailNavigationLink(
-                                illust: illust,
-                                context: filteredIllusts,
-                                contextProvider: { filteredIllusts },
-                                hasMore: { hasMoreData },
-                                loadMore: { await loadMoreData() }
-                            ) {
-                                IllustCard(
-                                    illust: illust,
-                                    columnCount: dynamicColumnCount,
-                                    columnWidth: columnWidth,
-                                    feedPreviewQuality: settingStore.userSetting.feedPreviewQuality,
-                                    shouldBlur: shouldBlurFromCache(for: illust),
-                                    accentColor: themeManager.currentColor
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .onAppear {
-                                prefetchIllustsIfNeeded(from: illust, in: filteredIllusts, quality: settingStore.userSetting.feedPreviewQuality, multiPagePrefetchCount: settingStore.userSetting.listMultiPagePrefetchCount, tracker: prefetchTracker)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                    .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-
-                        if hasMoreData && !isLoading {
-                            LazyVStack {
-                                ProgressView()
-                                    #if os(macOS)
-                                    .controlSize(.small)
-                                    #endif
-                                    .padding()
-                                    .id(fetchIndex)
-                                    .onAppear {
-                                        Task {
-                                            await loadMoreData()
-                                        }
-                                    }
-                            }
-                        } else if !filteredIllusts.isEmpty {
-                            Text(String(localized: "已经到底了"))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                                .padding()
-                        }
+                        IllustFeedGrid(items: filteredIllusts, metrics: metrics,
+                            contextProvider: { filteredIllusts }, hasMore: { pager.next != nil },
+                            loadMore: { await loadMore() },
+                            shouldBlur: { settingStore.userSetting.shouldBlurIllust($0) })
+                    }
+                    FeedFooter(pager: pager, count: filteredIllusts.count) { manual in
+                        if manual && (pager.next == nil || pager.failedRefresh) { await refresh() } else { await loadMore(manual: manual) }
                     }
                 }
             }
+            .feedRefreshable { await refresh() }
             .illustDetailNavigationSourceScope()
         }
         .task {
-            if illusts.isEmpty {
-                await fetchIllusts(refresh: true)
-            }
+            if !pager.hasLoaded && !pager.isLoading && pager.error == nil { await refresh() }
+        }
+        .onChange(of: accountStore.accountGeneration) { _, _ in
+            illusts = []
+            filteredIllusts = []
+            pager.reset()
+            Task { await refresh() }
         }
         .onFilterSettingsChange(from: settingStore, perform: recalculateFilteredIllusts)
         .navigationTitle(target.tag)
@@ -143,78 +68,45 @@ struct RecommendByTagView: View {
                 }
             }
             #if os(macOS)
-            ToolbarItem {
-                RefreshButton(refreshAction: { await fetchIllusts(refresh: true) })
-            }
+            ToolbarItem { RefreshButton(refreshAction: { await refresh() }) }
             #endif
         }
-        .task {
-            if illusts.isEmpty {
-                await fetchIllusts(refresh: true)
-            }
-        }
     }
 
-    private func fetchIllusts(refresh: Bool = false) async {
-        if refresh {
-            illusts = []
-            recalculateFilteredIllusts()
-            fetchIndex = 0
-            hasMoreData = true
-            errorMessage = nil
-            isLoading = true
-        } else if isLoading {
-            return
-        }
+    private func refresh() async {
+        let token = pager.beginRefresh()
+        await fetchPage(start: 0, token: token, refresh: true)
+    }
 
-        isLoading = true
-        defer { isLoading = false }
+    private func loadMore(manual: Bool = false) async {
+        guard let start = pager.next, let token = pager.beginAppend(manual: manual) else { return }
+        await fetchPage(start: start, token: token, refresh: false)
+    }
 
-        let idsToFetch = Array(target.illustIds.prefix(10))
-        if idsToFetch.isEmpty {
-            hasMoreData = false
-            return
-        }
-
-// Fetch sequentially since SwiftData models aren't Sendable
-        var results: [Illusts] = []
-        for id in idsToFetch {
-            if let detail = try? await PixivAPI.shared.illustAPI.getIllustDetail(illustId: id) {
+    private func fetchPage(start: Int, token: UInt, refresh: Bool) async {
+        let accountGeneration = accountStore.accountGeneration
+        let owner = accountStore.currentUserId
+        let end = min(start + 10, target.illustIds.count)
+        do {
+            var results: [Illusts] = []
+            for index in start..<end {
+                guard pager.isCurrent(token), accountStore.accountGeneration == accountGeneration else { return }
+                try Task.checkCancellation()
+                let detail = try await PixivAPI.shared.illustAPI.getIllustDetail(illustId: target.illustIds[index])
                 results.append(detail)
             }
+            try Task.checkCancellation()
+            guard pager.isCurrent(token), accountStore.accountGeneration == accountGeneration,
+                  accountStore.currentUserId == owner else { return }
+            var ids = Set(refresh ? [] : illusts.map(\.id))
+            let unique = results.filter { ids.insert($0.id).inserted }
+            if refresh { illusts = unique } else { illusts.append(contentsOf: unique) }
+            recalculateFilteredIllusts()
+            pager.succeed(token, next: end < target.illustIds.count ? end : nil, added: unique.count)
+        } catch {
+            guard pager.isCurrent(token), accountStore.accountGeneration == accountGeneration,
+                  accountStore.currentUserId == owner else { return }
+            pager.fail(token, error: error)
         }
-        illusts = results
-        recalculateFilteredIllusts()
-
-        fetchIndex = idsToFetch.count
-        hasMoreData = fetchIndex < target.illustIds.count
-    }
-
-    private func loadMoreData() async {
-        guard !isLoading && hasMoreData else { return }
-
-        isLoading = true
-        defer { isLoading = false }
-
-        let nextIndex = min(fetchIndex + 10, target.illustIds.count)
-        let idsToFetch = Array(target.illustIds[fetchIndex..<nextIndex])
-
-        if idsToFetch.isEmpty {
-            hasMoreData = false
-            return
-        }
-
-        // Fetch sequentially
-        var newIllusts: [Illusts] = []
-        for id in idsToFetch {
-            if let detail = try? await PixivAPI.shared.illustAPI.getIllustDetail(illustId: id) {
-                newIllusts.append(detail)
-            }
-        }
-
-        illusts.append(contentsOf: newIllusts)
-        recalculateFilteredIllusts()
-        fetchIndex = nextIndex
-        hasMoreData = fetchIndex < target.illustIds.count
     }
 }

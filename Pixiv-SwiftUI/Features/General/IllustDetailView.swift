@@ -29,6 +29,7 @@ struct IllustDetailView: View {
     @State private var showRelatedIllustDetail = false
     #if os(macOS)
     @State private var currentImageAspectRatio: CGFloat = 0
+    @State private var scrollContentWidth: CGFloat = 0
     #endif
     @State private var showAuthView = false
     @State private var pendingSaveURL: URL?
@@ -48,16 +49,16 @@ struct IllustDetailView: View {
             Group {
                 #if os(macOS)
                 GeometryReader { proxy in
-                    let scrollBarWidth = NSScroller.scrollerWidth(
-                        for: .regular,
-                        scrollerStyle: NSScroller.preferredScrollerStyle
-                    )
-                    let contentWidth = max(0, proxy.size.width - scrollBarWidth)
+                    let contentWidth = max(1, scrollContentWidth > 0 ? scrollContentWidth : proxy.size.width)
                     let isStripMode = userSettingStore.userSetting.multiPageBrowseMode == 1
 
                     ScrollViewReader { scrollProxy in
                         ScrollView {
                             VStack(alignment: .leading, spacing: 0) {
+                                Color.clear.frame(height: 0)
+                                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                                        if width > 0 { scrollContentWidth = width }
+                                    }
                                 IllustDetailImageSection(
                                     illust: illust,
                                     userSettingStore: userSettingStore,
@@ -75,10 +76,9 @@ struct IllustDetailView: View {
 
                                 if let viewModel {
                                     relatedSection(for: viewModel, width: contentWidth)
-                                        .frame(width: contentWidth, alignment: .leading)
                                 }
                             }
-                            .frame(width: contentWidth, alignment: .leading)
+                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .top)
                         }
                         .illustDetailNavigationSourceScope()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -255,18 +255,7 @@ struct IllustDetailView: View {
     }
 
     private func relatedSection(for model: IllustDetailViewModel, width: CGFloat) -> some View {
-        @Bindable var vm = model
-        return IllustDetailRelatedSection(
-            illustId: illust.id,
-            isLoggedIn: vm.isLoggedIn,
-            relatedIllusts: $vm.relatedIllusts,
-            isLoadingRelated: $vm.isLoadingRelated,
-            isFetchingMoreRelated: $vm.isFetchingMoreRelated,
-            relatedNextUrl: $vm.relatedNextUrl,
-            hasMoreRelated: $vm.hasMoreRelated,
-            relatedIllustError: $vm.relatedIllustError,
-            width: width
-        )
+        IllustDetailRelatedSection(isLoggedIn: model.isLoggedIn, store: model.relatedStore, width: width)
     }
 
     private func copyToClipboard(_ text: String) {
@@ -414,8 +403,7 @@ private extension IllustDetailView {
             .padding()
             .frame(width: containerWidth, alignment: .leading)
 
-            relatedSection(for: vm, width: max((containerWidth ?? 1) - 16, 1))
-                .padding(.trailing, 16)
+            relatedSection(for: vm, width: max(containerWidth ?? 1, 1))
         }
         .frame(width: containerWidth, alignment: .leading)
     }

@@ -649,11 +649,6 @@ extension SearchResultStore {
         novelPseudoPopularPreloadTask = nil
     }
 
-    func cancelSupplementalSearch() {
-        supplementalSearchTask?.cancel()
-        supplementalSearchTask = nil
-    }
-
     // MARK: - 预加载与吸收
 
     func adoptSearchEntryPseudoPopularPreloadIfAvailable(
@@ -784,59 +779,6 @@ extension SearchResultStore {
     }
 
     // MARK: - 后台调度
-
-    func scheduleSupplementalSearch(
-        searchSessionID: UUID,
-        word: String,
-        showsAIGenerated: Bool,
-        bookmarkFilter: BookmarkFilterOption,
-        searchTarget: SearchTargetOption,
-        minimumBookmarkCount: Int,
-        startDate: Date?,
-        endDate: Date?
-    ) {
-        cancelSupplementalSearch()
-        supplementalSearchTask = Task(priority: .utility) { [weak self] in
-            guard let self else { return }
-
-            do {
-                try await Task.sleep(for: .milliseconds(self.pseudoPopularPreloadWarmupDelayMilliseconds))
-                guard !Task.isCancelled, searchSessionID == self.activeSearchSessionID else { return }
-
-                let usesUsersTagPseudoPopularSort = searchTarget != .titleAndCaption
-                let targetCount = self.illustLimit
-                let samplePageCount = self.pseudoPopularInitialSamplePageCount
-
-                if usesUsersTagPseudoPopularSort {
-                    _ = try await self.searchIllustsByPseudoPopularTags(
-                        word: word,
-                        showsAIGenerated: showsAIGenerated,
-                        bookmarkFilter: bookmarkFilter,
-                        searchTarget: searchTarget,
-                        minimumBookmarkCount: minimumBookmarkCount,
-                        startDate: startDate,
-                        endDate: endDate,
-                        targetCount: targetCount,
-                        samplePageCount: samplePageCount
-                    )
-                } else {
-                    _ = try await self.searchIllustsByBookmarkCount(
-                        word: word,
-                        showsAIGenerated: showsAIGenerated,
-                        searchTarget: searchTarget,
-                        startDate: startDate,
-                        endDate: endDate,
-                        targetCount: targetCount,
-                        minimumBookmarkCount: minimumBookmarkCount,
-                        samplePageCount: samplePageCount
-                    )
-                }
-            } catch is CancellationError {
-            } catch {
-                AppLog.search.error("Failed to supplemental search: \(error.localizedDescription, privacy: .public)")
-            }
-        }
-    }
 
     func scheduleIllustPseudoPopularPreload(
         searchSessionID: UUID,
@@ -1122,6 +1064,7 @@ extension SearchResultStore {
         )
         let usesUsersTagPseudoPopularSort = searchTarget != .titleAndCaption
 
+        let accountGeneration = AccountStore.shared.accountGeneration
         cancelIllustPseudoPopularEnrichment()
         illustPseudoPopularEnrichmentTask = Task(priority: .utility) { [weak self] in
             guard let self else { return }
@@ -1153,7 +1096,7 @@ extension SearchResultStore {
                     )
                 }
 
-                guard !Task.isCancelled, sessionID == self.illustPseudoPopularSessionID else { return }
+                guard !Task.isCancelled, sessionID == self.illustPseudoPopularSessionID, accountGeneration == AccountStore.shared.accountGeneration else { return }
 
                 self.illustResults = self.appendNewResultsPreservingOrder(existing: self.illustResults, fetched: batch.items)
                 self.illustPseudoPopularTargetCount = nextTargetCount
@@ -1186,6 +1129,7 @@ extension SearchResultStore {
         )
         let usesUsersTagPseudoPopularSort = searchTarget != .titleAndCaption
 
+        let accountGeneration = AccountStore.shared.accountGeneration
         cancelNovelPseudoPopularEnrichment()
         novelPseudoPopularEnrichmentTask = Task(priority: .utility) { [weak self] in
             guard let self else { return }
@@ -1217,7 +1161,7 @@ extension SearchResultStore {
                     )
                 }
 
-                guard !Task.isCancelled, sessionID == self.novelPseudoPopularSessionID else { return }
+                guard !Task.isCancelled, sessionID == self.novelPseudoPopularSessionID, accountGeneration == AccountStore.shared.accountGeneration else { return }
 
                 self.novelResults = self.appendNewResultsPreservingOrder(existing: self.novelResults, fetched: batch.items)
                 self.novelPseudoPopularTargetCount = nextTargetCount

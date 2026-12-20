@@ -1,10 +1,9 @@
 import SwiftUI
 
 struct RecommendedArtistsList: View {
-    @Binding var recommendedUsers: [UserPreviews]
-    @Binding var isLoadingRecommended: Bool
+    let recommendedUsers: [UserPreviews]
+    let isLoadingRecommended: Bool
     @Environment(\.pixivNavigationRouter) private var navigationRouter
-    var onRefresh: (() async -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -82,7 +81,7 @@ struct RecommendedArtistsList: View {
 #Preview {
     NavigationStack {
         RecommendedArtistsList(
-            recommendedUsers: .constant([
+            recommendedUsers: [
                 UserPreviews(
                     user: UserDTO(
                         profileImageUrls: ProfileImageUrlsDTO(px16x16: "", px50x50: "", px170x170: "", medium: "https://i.pixiv.cat/img/user-img/1/1.jpg"),
@@ -101,8 +100,8 @@ struct RecommendedArtistsList: View {
                     novels: [],
                     isMuted: false
                 )
-            ]),
-            isLoadingRecommended: .constant(false)
+            ],
+            isLoadingRecommended: false
         )
     }
 }

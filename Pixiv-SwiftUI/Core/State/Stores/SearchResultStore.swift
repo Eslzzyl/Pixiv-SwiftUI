@@ -43,13 +43,26 @@ final class SearchResultStore {
     }
 
     var illustResults: [Illusts] = []
-    var userResults: [UserPreviews] = []
+    var userResults: [UserPreviews] = [] {
+        didSet { userResultsRevision &+= 1 }
+    }
+    private(set) var userResultsRevision: UInt = 0
     var novelResults: [Novel] = []
 
     var isLoading: Bool = false
     var error: AppError?
     @ObservationIgnored private var illustNextURL: String?
     @ObservationIgnored private var novelNextURL: String?
+
+    var illustPaginationCursor: String? {
+        guard illustHasMore else { return nil }
+        return illustNextURL ?? "pseudo:\(illustPseudoPopularTargetCount):\(illustPseudoPopularSamplePageCount)"
+    }
+
+    var novelPaginationCursor: String? {
+        guard novelHasMore else { return nil }
+        return novelNextURL ?? "pseudo:\(novelPseudoPopularTargetCount):\(novelPseudoPopularSamplePageCount)"
+    }
 
     // 分页状态
     var illustOffset: Int = 0
@@ -58,9 +71,7 @@ final class SearchResultStore {
     var isLoadingMoreIllusts: Bool = false
     var illustLoadMoreError: AppError?
 
-    var userOffset: Int = 0
-    var userHasMore: Bool = false
-    var isLoadingMoreUsers: Bool = false
+    let userPager = FeedPagination<String>()
 
     var novelOffset: Int = 0
     var novelLimit: Int = 30
@@ -89,34 +100,35 @@ final class SearchResultStore {
     @ObservationIgnored var novelPseudoPopularEnrichmentTask: Task<Void, Never>?
     @ObservationIgnored var illustPseudoPopularPreloadTask: Task<Void, Never>?
     @ObservationIgnored var novelPseudoPopularPreloadTask: Task<Void, Never>?
-    @ObservationIgnored var supplementalSearchTask: Task<Void, Never>?
     @ObservationIgnored var illustPseudoPopularSession: IllustPseudoPopularSessionState?
     @ObservationIgnored var novelPseudoPopularSession: NovelPseudoPopularSessionState?
     @ObservationIgnored var novelSearchSignature: SearchRequestSignature?
     @ObservationIgnored var activeSearchSessionID = UUID()
+    @ObservationIgnored private var activeAccountGeneration: UInt = 0
     static let searchEntryPreheater = SearchResultStore()
     static var searchEntryPreloadToken: UUID?
     static var searchEntryPreloadTask: Task<Void, Never>?
 
     private func isActiveSearchSession(_ sessionID: UUID) -> Bool {
-        !Task.isCancelled && activeSearchSessionID == sessionID
+        !Task.isCancelled && activeSearchSessionID == sessionID && activeAccountGeneration == AccountStore.shared.accountGeneration
     }
 
     func search(
         word: String,
         sort: String = "date_desc",
         preferLocalPopularSort: Bool = false,
-        prefetchNovelSort: String = SearchSortOption.dateDesc.rawValue,
-        prefetchNovelPreferLocalPopularSort: Bool = false,
         allowsPseudoPopularPreload: Bool = false,
         preloadToken: UUID? = nil,
         showsAIGenerated: Bool = true,
         bookmarkFilter: BookmarkFilterOption = .none,
         searchTarget: SearchTargetOption = .partialMatchForTags,
         startDate: Date? = nil,
-        endDate: Date? = nil
+        endDate: Date? = nil,
+        isCurrent: @escaping @MainActor () -> Bool = { true }
     ) async {
         let searchSessionID = UUID()
+        let accountGeneration = AccountStore.shared.accountGeneration
+        activeAccountGeneration = accountGeneration
         self.activeSearchSessionID = searchSessionID
         self.isLoading = true
         error = nil
@@ -129,25 +141,13 @@ final class SearchResultStore {
         }
 
         self.illustOffset = 0
-        self.userOffset = 0
-        self.novelOffset = 0
         self.illustNextURL = nil
-        self.novelNextURL = nil
         self.illustHasMore = false
-        self.userHasMore = false
-        self.novelHasMore = false
         self.illustPseudoPopularTargetCount = 0
-        self.novelPseudoPopularTargetCount = 0
         self.illustPseudoPopularSamplePageCount = 0
-        self.novelPseudoPopularSamplePageCount = 0
         self.illustPseudoPopularSessionID = UUID()
-        self.novelPseudoPopularSessionID = UUID()
-        self.novelSearchSignature = nil
         cancelIllustPseudoPopularEnrichment()
-        cancelNovelPseudoPopularEnrichment()
         cancelIllustPseudoPopularPreload()
-        cancelNovelPseudoPopularPreload()
-        cancelSupplementalSearch()
 
         let baseWord = normalizeSearchWord(word)
         let usesPseudoPopularSort = preferLocalPopularSort && sort == SearchSortOption.popularDesc.rawValue
@@ -168,7 +168,7 @@ final class SearchResultStore {
                 endDate: endDate,
                 usesUsersTagBuckets: usesUsersTagPseudoPopularSort
             )
-            guard isActiveSearchSession(searchSessionID) else { return }
+            guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
         }
         let finalWord = baseWord + bookmarkFilter.suffix
         let illustSessionID = illustPseudoPopularSessionID
@@ -187,17 +187,6 @@ final class SearchResultStore {
                 limit: illustLimit
             )
             : illustLimit
-        let prefetchedNovelSignature = makeSearchRequestSignature(
-            word: word,
-            sort: prefetchNovelSort,
-            preferLocalPopularSort: prefetchNovelPreferLocalPopularSort,
-            showsAIGenerated: showsAIGenerated,
-            bookmarkFilter: bookmarkFilter,
-            searchTarget: searchTarget,
-            startDate: startDate,
-            endDate: endDate
-        )
-
         do {
             let fetchedIllusts: [Illusts]
 
@@ -213,6 +202,7 @@ final class SearchResultStore {
                     targetCount: illustInitialTargetCount,
                     samplePageCount: pseudoPopularInitialSamplePageCount
                 )
+                guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
                 fetchedIllusts = illustBatch.items
                 self.illustPseudoPopularTargetCount = illustInitialTargetCount
                 self.illustPseudoPopularSamplePageCount = pseudoPopularInitialSamplePageCount
@@ -229,6 +219,7 @@ final class SearchResultStore {
                     minimumBookmarkCount: pseudoPopularMinimumBookmarkCount,
                     samplePageCount: pseudoPopularInitialSamplePageCount
                 )
+                guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
                 fetchedIllusts = illustBatch.items
                 self.illustPseudoPopularTargetCount = illustInitialTargetCount
                 self.illustPseudoPopularSamplePageCount = pseudoPopularInitialSamplePageCount
@@ -245,14 +236,15 @@ final class SearchResultStore {
                     offset: 0,
                     limit: illustLimit
                 )
+                guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
                 fetchedIllusts = response.illusts
                 self.illustNextURL = response.nextUrl
                 self.illustOffset = nextOffset(from: response.nextUrl) ?? fetchedIllusts.count
                 self.illustHasMore = response.nextUrl != nil
             }
 
-            guard isActiveSearchSession(searchSessionID) else { return }
-            self.illustResults = fetchedIllusts
+            guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
+            self.illustResults = fetchedIllusts.uniqueFeedItems()
 
             if !usesPseudoPopularSort {
                 seedIllustPseudoPopularSessionFromRegularResults(
@@ -281,9 +273,6 @@ final class SearchResultStore {
             }
 
             if usesPseudoPopularSort {
-                self.userResults = []
-                self.novelResults = []
-                self.isLoading = false
                 scheduleIllustPseudoPopularEnrichment(
                     sessionID: illustSessionID,
                     word: baseWord,
@@ -294,63 +283,9 @@ final class SearchResultStore {
                     startDate: startDate,
                     endDate: endDate
                 )
-                scheduleSupplementalSearch(
-                    sessionID: searchSessionID,
-                    context: SearchExecutionContext(
-                        word: word,
-                        sort: prefetchNovelSort,
-                        preferLocalPopularSort: prefetchNovelPreferLocalPopularSort,
-                        showsAIGenerated: showsAIGenerated,
-                        bookmarkFilter: bookmarkFilter,
-                        searchTarget: searchTarget,
-                        startDate: startDate,
-                        endDate: endDate
-                    ),
-                    prefetchNovelSignature: prefetchedNovelSignature,
-                )
-                return
-            }
-
-            let fetchedNovels = try await fetchNovelResults(
-                    context: SearchExecutionContext(
-                        word: word,
-                        sort: prefetchNovelSort,
-                        preferLocalPopularSort: prefetchNovelPreferLocalPopularSort,
-                        showsAIGenerated: showsAIGenerated,
-                        bookmarkFilter: bookmarkFilter,
-                        searchTarget: searchTarget,
-                        startDate: startDate,
-                    endDate: endDate
-                ),
-                targetCount: novelLimit,
-                samplePageCount: pseudoPopularInitialSamplePageCount,
-                updatePseudoPopularState: true
-            )
-
-            let fetchedUsers = try await api.searchAPI.getSearchUser(word: word, offset: 0)
-
-            guard isActiveSearchSession(searchSessionID) else { return }
-            self.userResults = fetchedUsers
-            self.novelResults = fetchedNovels
-            self.userOffset = fetchedUsers.count
-            self.userHasMore = !fetchedUsers.isEmpty
-            self.novelSearchSignature = prefetchedNovelSignature
-
-            if !(prefetchNovelPreferLocalPopularSort && prefetchNovelSort == SearchSortOption.popularDesc.rawValue) {
-                seedNovelPseudoPopularSessionFromRegularResults(
-                    items: fetchedNovels,
-                    sourceSort: prefetchNovelSort,
-                    word: baseWord,
-                    showsAIGenerated: showsAIGenerated,
-                    bookmarkFilter: bookmarkFilter,
-                    searchTarget: searchTarget,
-                    minimumBookmarkCount: pseudoPopularMinimumBookmarkCount,
-                    startDate: startDate,
-                    endDate: endDate
-                )
             }
         } catch {
-            guard isActiveSearchSession(searchSessionID) else { return }
+            guard isActiveSearchSession(searchSessionID), isCurrent(), AccountStore.shared.accountGeneration == accountGeneration else { return }
             self.error = AppError.unknown(error)
         }
     }
@@ -364,10 +299,11 @@ final class SearchResultStore {
         bookmarkFilter: BookmarkFilterOption = .none,
         searchTarget: SearchTargetOption = .partialMatchForTags,
         startDate: Date? = nil,
-        endDate: Date? = nil
+        endDate: Date? = nil,
+        isCurrent: @escaping @MainActor () -> Bool = { true }
     ) async {
         let searchSessionID = activeSearchSessionID
-        guard isActiveSearchSession(searchSessionID), !isLoading, !isLoadingMoreIllusts, illustHasMore else { return }
+        guard isActiveSearchSession(searchSessionID), isCurrent(), !isLoading, !isLoadingMoreIllusts, illustHasMore else { return }
         isLoadingMoreIllusts = true
         illustLoadMoreError = nil
         defer {
@@ -401,7 +337,7 @@ final class SearchResultStore {
                     targetCount: nextTargetCount,
                     samplePageCount: nextSamplePageCount
                 )
-                guard isActiveSearchSession(searchSessionID) else { return }
+                guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
                 self.illustResults = appendNewResultsPreservingOrder(existing: self.illustResults, fetched: batch.items)
                 self.illustPseudoPopularTargetCount = nextTargetCount
                 self.illustPseudoPopularSamplePageCount = nextSamplePageCount
@@ -433,7 +369,7 @@ final class SearchResultStore {
                     minimumBookmarkCount: pseudoPopularMinimumBookmarkCount,
                     samplePageCount: nextSamplePageCount
                 )
-                guard isActiveSearchSession(searchSessionID) else { return }
+                guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
                 self.illustResults = appendNewResultsPreservingOrder(existing: self.illustResults, fetched: batch.items)
                 self.illustPseudoPopularTargetCount = nextTargetCount
                 self.illustPseudoPopularSamplePageCount = nextSamplePageCount
@@ -455,44 +391,57 @@ final class SearchResultStore {
                     return
                 }
                 let response: IllustsResponseDTO = try await api.fetchNext(urlString: nextURL)
-                guard isActiveSearchSession(searchSessionID) else { return }
+                guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
                 self.illustResults = mergeUniqueResults(self.illustResults, with: response.illusts.map { $0.toDomain() })
                 self.illustNextURL = response.nextUrl
                 self.illustOffset = nextOffset(from: response.nextUrl) ?? self.illustResults.count
                 self.illustHasMore = response.nextUrl != nil
             }
         } catch {
-            guard isActiveSearchSession(searchSessionID) else { return }
+            guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
             AppLog.search.error("Failed to load more illusts: \(error.localizedDescription, privacy: .public)")
             illustLoadMoreError = AppError.unknown(error)
         }
     }
 
-    /// 加载更多用户
-    func loadMoreUsers(word: String) async {
-        let searchSessionID = activeSearchSessionID
-        guard isActiveSearchSession(searchSessionID), !isLoading, !isLoadingMoreUsers, userHasMore else { return }
-        isLoadingMoreUsers = true
-        defer {
-            if activeSearchSessionID == searchSessionID {
-                isLoadingMoreUsers = false
-            }
-        }
+    func refreshUsers(word: String) async {
+        let sessionID = activeSearchSessionID
+        let accountGeneration = AccountStore.shared.accountGeneration
+        let token = userPager.beginRefresh()
+        defer { if userPager.isCurrent(token) && userPager.isLoading { userPager.fail(token, error: CancellationError()) } }
         do {
-            let more = try await api.searchAPI.getSearchUser(word: word, offset: self.userOffset)
-            guard isActiveSearchSession(searchSessionID) else { return }
-            self.userResults += more
-            self.userOffset += more.count
-            self.userHasMore = !more.isEmpty
+            let response = try await api.searchAPI.getSearchUser(word: word)
+            guard isActiveSearchSession(sessionID), userPager.isCurrent(token), AccountStore.shared.accountGeneration == accountGeneration else { return }
+            userResults = response.userPreviews.uniqueFeedItems()
+            userPager.succeed(token, next: response.nextUrl, added: UserSettingStore.shared.filterUserPreviews(userResults).count)
         } catch {
-            guard isActiveSearchSession(searchSessionID) else { return }
-            AppLog.search.error("Failed to load more users: \(error.localizedDescription, privacy: .public)")
+            userPager.fail(token, error: error)
+        }
+    }
+
+    /// 加载更多用户
+    func loadMoreUsers(word: String, manual: Bool = false) async {
+        let searchSessionID = activeSearchSessionID
+        let accountGeneration = AccountStore.shared.accountGeneration
+        guard isActiveSearchSession(searchSessionID), !isLoading,
+              let next = userPager.next, let token = userPager.beginAppend(manual: manual) else { return }
+        defer { if userPager.isCurrent(token) && userPager.isLoading { userPager.fail(token, error: CancellationError()) } }
+        do {
+            let response: UserPreviewsResponse = try await api.fetchNext(urlString: next)
+            guard isActiveSearchSession(searchSessionID), userPager.isCurrent(token), AccountStore.shared.accountGeneration == accountGeneration else { return }
+            var ids = Set(userResults.map(\.id))
+            let added = response.userPreviews.filter { ids.insert($0.id).inserted }
+            userResults.append(contentsOf: added)
+            userPager.succeed(token, next: response.nextUrl, added: UserSettingStore.shared.filterUserPreviews(added).count)
+        } catch {
+            userPager.fail(token, error: error)
         }
     }
 
     /// 搜索小说 (带独立状态但目前都合并在一起)
     func searchNovels(
         word: String,
+        force: Bool = false,
         sort: String = "date_desc",
         preferLocalPopularSort: Bool = false,
         allowsPseudoPopularPreload: Bool = false,
@@ -500,7 +449,8 @@ final class SearchResultStore {
         bookmarkFilter: BookmarkFilterOption = .none,
         searchTarget: SearchTargetOption = .partialMatchForTags,
         startDate: Date? = nil,
-        endDate: Date? = nil
+        endDate: Date? = nil,
+        isCurrent: @escaping @MainActor () -> Bool = { true }
     ) async {
         let searchSessionID = activeSearchSessionID
         let baseWord = normalizeSearchWord(word)
@@ -536,7 +486,8 @@ final class SearchResultStore {
             endDate: endDate
         )
 
-        if novelSearchSignature == requestSignature {
+        if !force && novelSearchSignature == requestSignature {
+            error = nil
             if preferLocalPopularSort && sort == SearchSortOption.popularDesc.rawValue {
                 scheduleNovelPseudoPopularEnrichment(
                     sessionID: novelPseudoPopularSessionID,
@@ -569,7 +520,7 @@ final class SearchResultStore {
             return
         }
 
-        guard isActiveSearchSession(searchSessionID), !isLoading else { return }
+        guard isActiveSearchSession(searchSessionID), isCurrent(), !isLoading else { return }
         isLoading = true
         error = nil
         novelLoadMoreError = nil
@@ -602,10 +553,10 @@ final class SearchResultStore {
                 ),
                 targetCount: novelInitialTargetCount,
                 samplePageCount: pseudoPopularInitialSamplePageCount,
-                updatePseudoPopularState: true
+                isCurrent: isCurrent
             )
-            guard isActiveSearchSession(searchSessionID) else { return }
-            self.novelResults = fetchedNovels
+            guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
+            self.novelResults = fetchedNovels.uniqueFeedItems()
             self.novelSearchSignature = requestSignature
 
             if !usesPseudoPopularSort {
@@ -652,7 +603,7 @@ final class SearchResultStore {
                 )
             }
         } catch {
-            guard isActiveSearchSession(searchSessionID) else { return }
+            guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
             self.error = AppError.unknown(error)
         }
     }
@@ -666,10 +617,11 @@ final class SearchResultStore {
         bookmarkFilter: BookmarkFilterOption = .none,
         searchTarget: SearchTargetOption = .partialMatchForTags,
         startDate: Date? = nil,
-        endDate: Date? = nil
+        endDate: Date? = nil,
+        isCurrent: @escaping @MainActor () -> Bool = { true }
     ) async {
         let searchSessionID = activeSearchSessionID
-        guard isActiveSearchSession(searchSessionID), !isLoading, !isLoadingMoreNovels, novelHasMore else { return }
+        guard isActiveSearchSession(searchSessionID), isCurrent(), !isLoading, !isLoadingMoreNovels, novelHasMore else { return }
         isLoadingMoreNovels = true
         novelLoadMoreError = nil
         defer {
@@ -704,7 +656,7 @@ final class SearchResultStore {
                     targetCount: nextTargetCount,
                     samplePageCount: nextSamplePageCount
                 )
-                guard isActiveSearchSession(searchSessionID) else { return }
+                guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
                 self.novelResults = appendNewResultsPreservingOrder(existing: self.novelResults, fetched: batch.items)
                 self.novelPseudoPopularTargetCount = nextTargetCount
                 self.novelPseudoPopularSamplePageCount = nextSamplePageCount
@@ -736,7 +688,7 @@ final class SearchResultStore {
                     minimumBookmarkCount: pseudoPopularMinimumBookmarkCount,
                     samplePageCount: nextSamplePageCount
                 )
-                guard isActiveSearchSession(searchSessionID) else { return }
+                guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
                 self.novelResults = appendNewResultsPreservingOrder(existing: self.novelResults, fetched: batch.items)
                 self.novelPseudoPopularTargetCount = nextTargetCount
                 self.novelPseudoPopularSamplePageCount = nextSamplePageCount
@@ -758,14 +710,14 @@ final class SearchResultStore {
                     return
                 }
                 let response: NovelResponse = try await api.fetchNext(urlString: nextURL)
-                guard isActiveSearchSession(searchSessionID) else { return }
+                guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
                 self.novelResults = mergeUniqueResults(self.novelResults, with: response.novels)
                 self.novelNextURL = response.nextUrl
                 self.novelOffset = nextOffset(from: response.nextUrl) ?? self.novelResults.count
                 self.novelHasMore = response.nextUrl != nil
             }
         } catch {
-            guard isActiveSearchSession(searchSessionID) else { return }
+            guard isActiveSearchSession(searchSessionID), isCurrent() else { return }
             AppLog.search.error("Failed to load more novels: \(error.localizedDescription, privacy: .public)")
             novelLoadMoreError = AppError.unknown(error)
         }
@@ -773,9 +725,10 @@ final class SearchResultStore {
 
     func cancelBackgroundTasks() {
         activeSearchSessionID = UUID()
+        activeAccountGeneration = AccountStore.shared.accountGeneration
         isLoading = false
         isLoadingMoreIllusts = false
-        isLoadingMoreUsers = false
+        userPager.cancel()
         isLoadingMoreNovels = false
         illustPseudoPopularSessionID = UUID()
         novelPseudoPopularSessionID = UUID()
@@ -783,7 +736,18 @@ final class SearchResultStore {
         cancelNovelPseudoPopularEnrichment()
         cancelIllustPseudoPopularPreload()
         cancelNovelPseudoPopularPreload()
-        cancelSupplementalSearch()
+    }
+
+    func resetResults(accountChanged: Bool) {
+        illustResults = []
+        novelResults = []
+        novelSearchSignature = nil
+        illustPseudoPopularSession = nil
+        novelPseudoPopularSession = nil
+        if accountChanged {
+            userResults = []
+            userPager.reset()
+        }
     }
 
     /// 取消小说搜索相关的后台任务（enrichment + preload），防止其异步修改 novelHasMore
@@ -804,8 +768,9 @@ final class SearchResultStore {
         context: SearchExecutionContext,
         targetCount: Int,
         samplePageCount: Int,
-        updatePseudoPopularState: Bool
+        isCurrent: @escaping @MainActor () -> Bool = { true }
     ) async throws -> [Novel] {
+        let sessionID = activeSearchSessionID
         let baseWord = normalizeSearchWord(context.word)
         let usesPseudoPopularSort = context.preferLocalPopularSort && context.sort == SearchSortOption.popularDesc.rawValue
         let usesUsersTagPseudoPopularSort = usesPseudoPopularSort && context.searchTarget != .titleAndCaption
@@ -826,12 +791,11 @@ final class SearchResultStore {
                 targetCount: targetCount,
                 samplePageCount: samplePageCount
             )
-            if updatePseudoPopularState {
-                self.novelPseudoPopularTargetCount = targetCount
-                self.novelPseudoPopularSamplePageCount = samplePageCount
-                self.novelOffset = batch.nextOffset
-                self.novelHasMore = batch.hasMore
-            }
+            guard isActiveSearchSession(sessionID), isCurrent() else { throw CancellationError() }
+            self.novelPseudoPopularTargetCount = targetCount
+            self.novelPseudoPopularSamplePageCount = samplePageCount
+            self.novelOffset = batch.nextOffset
+            self.novelHasMore = batch.hasMore
             return batch.items
         }
 
@@ -846,12 +810,11 @@ final class SearchResultStore {
                 minimumBookmarkCount: pseudoPopularMinimumBookmarkCount,
                 samplePageCount: samplePageCount
             )
-            if updatePseudoPopularState {
-                self.novelPseudoPopularTargetCount = targetCount
-                self.novelPseudoPopularSamplePageCount = samplePageCount
-                self.novelOffset = batch.nextOffset
-                self.novelHasMore = batch.hasMore
-            }
+            guard isActiveSearchSession(sessionID), isCurrent() else { throw CancellationError() }
+            self.novelPseudoPopularTargetCount = targetCount
+            self.novelPseudoPopularSamplePageCount = samplePageCount
+            self.novelOffset = batch.nextOffset
+            self.novelHasMore = batch.hasMore
             return batch.items
         }
 
@@ -867,11 +830,10 @@ final class SearchResultStore {
         )
         let fetchedNovels = response.novels
 
-        if updatePseudoPopularState {
-            self.novelNextURL = response.nextUrl
-            self.novelOffset = nextOffset(from: response.nextUrl) ?? fetchedNovels.count
-            self.novelHasMore = response.nextUrl != nil
-        }
+        guard isActiveSearchSession(sessionID), isCurrent() else { throw CancellationError() }
+        self.novelNextURL = response.nextUrl
+        self.novelOffset = nextOffset(from: response.nextUrl) ?? fetchedNovels.count
+        self.novelHasMore = response.nextUrl != nil
         return fetchedNovels
     }
 
@@ -1016,38 +978,5 @@ final class SearchResultStore {
         }
 
         return combined
-    }
-
-    func scheduleSupplementalSearch(
-        sessionID: UUID,
-        context: SearchExecutionContext,
-        prefetchNovelSignature: SearchRequestSignature
-    ) {
-        cancelSupplementalSearch()
-        supplementalSearchTask = Task(priority: .utility) { [weak self] in
-            guard let self else { return }
-
-            do {
-                let fetchedNovels = try await self.fetchNovelResults(
-                    context: context,
-                    targetCount: self.novelLimit,
-                    samplePageCount: self.pseudoPopularInitialSamplePageCount,
-                    updatePseudoPopularState: true
-                )
-                let fetchedUsers = try await self.api.searchAPI.getSearchUser(word: context.word, offset: 0)
-
-                guard !Task.isCancelled, sessionID == self.activeSearchSessionID else { return }
-                guard self.novelSearchSignature == nil || self.novelSearchSignature == prefetchNovelSignature else { return }
-
-                self.novelResults = fetchedNovels
-                self.userResults = fetchedUsers
-                self.userOffset = fetchedUsers.count
-                self.userHasMore = !fetchedUsers.isEmpty
-                self.novelSearchSignature = prefetchNovelSignature
-            } catch is CancellationError {
-            } catch {
-                AppLog.search.error("Failed to complete supplemental search preload: \(error.localizedDescription, privacy: .public)")
-            }
-        }
     }
 }

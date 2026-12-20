@@ -5,94 +5,63 @@ import Observation
 @MainActor
 final class IllustSeriesStore {
     let seriesId: Int
-
-    var seriesDetail: IllustSeriesDetail?
-    var illusts: [Illusts] = []
-    var isLoading = false
-    var isLoadingMore = false
-    var error: AppError?
-    var nextUrl: String?
+    let pager = FeedPagination<String>()
+    private(set) var seriesDetail: IllustSeriesDetail?
+    private(set) var illusts: [Illusts] = []
     private let authSession: AuthSessionProtocol
-    private var requestGeneration: UInt = 0
+    private let settingStore = UserSettingStore.shared
 
     init(seriesId: Int, authSession: AuthSessionProtocol = AccountStore.shared) {
         self.seriesId = seriesId
         self.authSession = authSession
-        NotificationCenter.default.addObserver(
-            forName: .accountDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.resetForAccountChange()
-            }
+        NotificationCenter.default.addObserver(forName: .accountDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.resetForAccountChange() }
         }
     }
 
     func fetch() async {
-        let requestGeneration = self.requestGeneration
-        let requestAccountGeneration = authSession.accountGeneration
-        let requestUserId = authSession.currentUserId
-        isLoading = true
-        error = nil
-
+        let token = pager.beginRefresh()
+        let accountGeneration = authSession.accountGeneration
+        let userId = authSession.currentUserId
         do {
-            let illustAPI = PixivAPI.shared.illustAPI
-
-            let response = try await illustAPI.getIllustSeries(seriesId: seriesId)
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-
+            let response = try await PixivAPI.shared.illustAPI.getIllustSeries(seriesId: seriesId)
+            guard isCurrent(token, accountGeneration: accountGeneration, userId: userId) else { return }
+            var seen = Set<Int>()
+            let items = response.illusts.map { $0.toDomain() }.filter { seen.insert($0.id).inserted }
             seriesDetail = response.illustSeriesDetail
-            illusts = response.illusts.map { $0.toDomain() }
-            nextUrl = response.nextUrl
-
-            isLoading = false
+            illusts = items
+            pager.succeed(token, next: response.nextUrl, added: settingStore.filterIllusts(items).count)
         } catch {
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-            self.error = AppError.unknown(error)
-            isLoading = false
+            guard isCurrent(token, accountGeneration: accountGeneration, userId: userId) else { return }
+            pager.fail(token, error: error)
         }
     }
 
-    func loadMore() async {
-        guard !isLoadingMore, let nextUrl = nextUrl else { return }
-        let requestGeneration = self.requestGeneration
-        let requestAccountGeneration = authSession.accountGeneration
-        let requestUserId = authSession.currentUserId
-
-        isLoadingMore = true
-
+    func loadMore(manual: Bool = false) async {
+        guard let cursor = pager.next, let token = pager.beginAppend(manual: manual) else { return }
+        let accountGeneration = authSession.accountGeneration
+        let userId = authSession.currentUserId
         do {
-            let illustAPI = PixivAPI.shared.illustAPI
-
-            let response = try await illustAPI.getIllustSeriesByURL(nextUrl)
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-
-            illusts.append(contentsOf: response.illusts.map { $0.toDomain() })
-            self.nextUrl = response.nextUrl
-
-            isLoadingMore = false
+            let response = try await PixivAPI.shared.illustAPI.getIllustSeriesByURL(cursor)
+            guard isCurrent(token, accountGeneration: accountGeneration, userId: userId) else { return }
+            var seen = Set(illusts.map(\.id))
+            let items = response.illusts.map { $0.toDomain() }.filter { seen.insert($0.id).inserted }
+            illusts.append(contentsOf: items)
+            pager.succeed(token, next: response.nextUrl, added: settingStore.filterIllusts(items).count)
         } catch {
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-            self.error = AppError.unknown(error)
-            isLoadingMore = false
+            guard isCurrent(token, accountGeneration: accountGeneration, userId: userId) else { return }
+            pager.fail(token, error: error)
         }
     }
 
     private func resetForAccountChange() {
-        requestGeneration &+= 1
+        pager.reset()
         seriesDetail = nil
         illusts = []
-        nextUrl = nil
-        error = nil
-        isLoading = false
-        isLoadingMore = false
         Task { await fetch() }
     }
 
-    private func isCurrentRequest(generation: UInt, accountGeneration: UInt, userId: String) -> Bool {
-        self.requestGeneration == generation &&
-            authSession.accountGeneration == accountGeneration &&
-            authSession.currentUserId == userId
+    private func isCurrent(_ token: UInt, accountGeneration: UInt, userId: String) -> Bool {
+        pager.isCurrent(token) && authSession.accountGeneration == accountGeneration && authSession.currentUserId == userId
     }
 }

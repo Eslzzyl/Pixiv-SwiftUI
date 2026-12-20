@@ -3,18 +3,12 @@ import SwiftUI
 /// 推荐页面
 struct RecommendView: View {
     @State private var vm = RecommendViewModel()
-    @State private var isInitialLoadInProgress = false
 
     @State private var navigationRouter = PixivNavigationRouter()
     @State private var showProfilePanel = false
 
-    @Environment(UserSettingStore.self) var settingStore
     @Environment(AccountStore.self) var accountStore
-    @Environment(ThemeManager.self) var themeManager
     @Environment(\.scenePhase) private var scenePhase
-
-    /// 预取进度追踪器（引用类型，避免 @State 触发不必要的视图重绘）
-    @State private var prefetchTracker = PrefetchTracker()
 
     private var skeletonItemCount: Int {
         #if os(macOS)
@@ -24,27 +18,13 @@ struct RecommendView: View {
         #endif
     }
 
-    private func mainList(containerWidth: CGFloat) -> some View {
-        RecommendMainList(
-            vm: vm,
-            accountStore: accountStore,
-            settingStore: settingStore,
-            themeManager: themeManager,
-            prefetchTracker: prefetchTracker,
-            containerWidth: containerWidth,
-            skeletonItemCount: skeletonItemCount,
-            retryLoading: retryLoading
-        )
-    }
-
     var body: some View {
         @Bindable var navigationRouter = navigationRouter
 
         return NavigationStack(path: $navigationRouter.path) {
-            GeometryReader { proxy in
-                VStack(spacing: 0) {
-                    mainList(containerWidth: proxy.size.width)
-                }
+            FeedScrollView(refresh: vm.refreshAll) { metrics in
+                RecommendHeader(vm: vm, accountStore: accountStore)
+                RecommendIllustSection(vm: vm, metrics: metrics, skeletonItemCount: skeletonItemCount)
             }
             #if os(macOS)
             .background(Color(nsColor: .windowBackgroundColor))
@@ -79,37 +59,7 @@ struct RecommendView: View {
                 #endif
             }
             .pixivNavigationDestinations(using: navigationRouter)
-            .onAppear {
-                vm.loadCachedData()
-
-                if vm.illusts.isEmpty {
-                    guard !isInitialLoadInProgress else { return }
-                    isInitialLoadInProgress = true
-                    Task {
-                        defer { isInitialLoadInProgress = false }
-
-                        if vm.isLoggedIn {
-                            async let usersTask = vm.recommendedUsersStore.fetchUsers()
-                            async let illustsTask = vm.refreshIllusts(forceRefresh: false)
-                            async let tagsTask: Void = accountStore.isWebLoggedIn ? vm.searchStore.fetchRecommendedTags() : ()
-                            _ = await (usersTask, illustsTask, tagsTask)
-                        } else {
-                            await vm.refreshIllusts(forceRefresh: false)
-                        }
-                    }
-                } else {
-                    if vm.isLoggedIn {
-                        Task {
-                            await vm.recommendedUsersStore.fetchUsers()
-                        }
-                        if accountStore.isWebLoggedIn, vm.searchStore.recommendByTagGroups.isEmpty {
-                            Task {
-                                await vm.searchStore.fetchRecommendedTags()
-                            }
-                        }
-                    }
-                }
-            }
+            .task { await vm.loadInitialIfNeeded() }
             .sheet(isPresented: $showProfilePanel.preservingSheetPresentation(while: scenePhase)) {
                 #if os(iOS)
                 ProfilePanelView(
@@ -145,56 +95,25 @@ struct RecommendView: View {
             }
             .onChange(of: accountStore.accountGeneration) { _, _ in
                 navigationRouter.popToRoot()
-                Task {
-                    vm.resetForAccountChange()
-                    if vm.isLoggedIn {
-                        async let illustsTask = vm.refreshIllusts()
-                        async let usersTask = vm.recommendedUsersStore.refreshUsers()
-                        async let tagsTask: Void = accountStore.isWebLoggedIn ? vm.searchStore.fetchRecommendedTags(forceRefresh: true) : ()
-                        _ = await (illustsTask, usersTask, tagsTask)
-                    } else {
-                        await vm.refreshIllusts()
-                    }
-                }
+                vm.reset()
+                Task { await vm.refreshAll() }
             }
-            .onChange(of: vm.contentType) { _, _ in
-                Task {
-                    vm.resetIllusts()
-                    await vm.refreshIllusts(forceRefresh: false)
-                }
+            .onChange(of: vm.contentType) {
+                vm.reset()
+                Task { await vm.loadFirstPage(refresh: false) }
             }
             .environment(\.pixivNavigationRouter, navigationRouter)
         }
     }
 
-    private func retryLoading() {
-        Task {
-            await vm.loadMoreData()
-        }
-    }
-
 }
 
-private struct RecommendMainList: View {
+private struct RecommendHeader: View {
     let vm: RecommendViewModel
     let accountStore: AccountStore
-    let settingStore: UserSettingStore
-    let themeManager: ThemeManager
-    let prefetchTracker: PrefetchTracker
-    let containerWidth: CGFloat
-    let skeletonItemCount: Int
-    let retryLoading: () -> Void
 
     var body: some View {
-        let dynamicColumnCount = ResponsiveGrid.columnCount(
-            for: containerWidth,
-            userSetting: settingStore.userSetting
-        )
-        let availableWidth = containerWidth - 24
-        let waterfallWidth = availableWidth > 0 ? availableWidth : nil
-
-        ScrollView {
-            VStack(spacing: 0) {
+        VStack(spacing: 0) {
                 if !vm.isLoggedIn {
                     LoginBannerView {
                         NotificationCenter.default.post(name: .showLoginSheet, object: nil)
@@ -222,21 +141,6 @@ private struct RecommendMainList: View {
                 .padding(.top, 8)
                 .padding(.bottom, 4)
 
-                RecommendIllustSection(
-                    vm: vm,
-                    settingStore: settingStore,
-                    themeManager: themeManager,
-                    prefetchTracker: prefetchTracker,
-                    dynamicColumnCount: dynamicColumnCount,
-                    waterfallWidth: waterfallWidth,
-                    skeletonItemCount: skeletonItemCount,
-                    retryLoading: retryLoading
-                )
-            }
-        }
-        .illustDetailNavigationSourceScope()
-        .refreshable {
-            await vm.refreshAll()
         }
     }
 }
@@ -248,15 +152,8 @@ private struct RecommendPeopleAndTags: View {
     var body: some View {
         VStack(spacing: 0) {
             RecommendedArtistsList(
-                recommendedUsers: Binding(
-                    get: { vm.recommendedUsersStore.users },
-                    set: { vm.recommendedUsersStore.users = $0 }
-                ),
-                isLoadingRecommended: Binding(
-                    get: { vm.recommendedUsersStore.isLoading },
-                    set: { vm.recommendedUsersStore.isLoading = $0 }
-                ),
-                onRefresh: { await vm.recommendedUsersStore.fetchUsers(forceRefresh: true) }
+                recommendedUsers: vm.recommendedUsersStore.users,
+                isLoadingRecommended: vm.recommendedUsersStore.isLoading
             )
             Spacer().frame(height: 16)
 
@@ -273,139 +170,45 @@ private struct RecommendPeopleAndTags: View {
 
 private struct RecommendIllustSection: View {
     let vm: RecommendViewModel
-    let settingStore: UserSettingStore
-    let themeManager: ThemeManager
-    let prefetchTracker: PrefetchTracker
-    let dynamicColumnCount: Int
-    let waterfallWidth: CGFloat?
+    let metrics: GridMetrics
     let skeletonItemCount: Int
-    let retryLoading: () -> Void
+    @Environment(UserSettingStore.self) private var settings
 
     var body: some View {
         Group {
-            if vm.filteredIllusts.isEmpty {
-                RecommendEmptyState(
-                    error: vm.error,
-                    isLoading: vm.isLoading,
-                    dynamicColumnCount: dynamicColumnCount,
-                    waterfallWidth: waterfallWidth,
-                    skeletonItemCount: skeletonItemCount,
-                    retryLoading: retryLoading
-                )
+            if vm.filteredIllusts.isEmpty && !vm.loaded && vm.pagination.error == nil {
+                SkeletonIllustWaterfallGrid(columnCount: metrics.columnCount, itemCount: skeletonItemCount,
+                                            width: metrics.contentWidth)
+                    .padding(.horizontal, metrics.horizontalInset)
+                    .frame(minHeight: 400)
             } else {
-                WaterfallGrid(
-                    data: vm.filteredIllusts,
-                    columnCount: dynamicColumnCount,
-                    width: waterfallWidth,
-                    aspectRatio: { $0.safeAspectRatio }
-                ) { illust, columnWidth in
-                    IllustDetailNavigationLink(
-                        illust: illust,
-                        context: vm.filteredIllusts,
-                        contextProvider: { vm.filteredIllusts },
-                        hasMore: { vm.hasMoreData },
-                        loadMore: { await vm.loadMoreData() }
-                    ) {
-                        IllustCard(
-                            illust: illust,
-                            columnCount: dynamicColumnCount,
-                            columnWidth: columnWidth,
-                            expiration: DefaultCacheExpiration.recommend,
-                            feedPreviewQuality: settingStore.userSetting.feedPreviewQuality,
-                            shouldBlur: vm.shouldBlur(for: illust),
-                            accentColor: themeManager.currentColor
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .onAppear {
-                        prefetchIllustsIfNeeded(
-                            from: illust,
-                            in: vm.filteredIllusts,
-                            quality: settingStore.userSetting.feedPreviewQuality,
-                            multiPagePrefetchCount: settingStore.userSetting.listMultiPagePrefetchCount,
-                            tracker: prefetchTracker
-                        )
-                    }
+                if !vm.filteredIllusts.isEmpty {
+                    IllustFeedGrid(items: vm.filteredIllusts, metrics: metrics, expiration: DefaultCacheExpiration.recommend,
+                                   contextProvider: { vm.filteredIllusts }, hasMore: { vm.hasMoreData },
+                                   loadMore: { await vm.loadMoreData() }, shouldBlur: vm.shouldBlur,
+                                   revision: vm.revision)
+                } else if vm.pagination.error == nil && !vm.hasMoreData {
+                    ContentUnavailableView("没有找到相关内容", systemImage: "photo.badge.exclamationmark")
+                        .frame(minHeight: 300)
                 }
-                .padding(.horizontal, 12)
-                .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-
-                RecommendPaginationFooter(
-                    vm: vm,
-                    retryLoading: retryLoading
-                )
+                RecommendPaginationFooter(vm: vm)
             }
         }
-        .onFilterSettingsChange(from: settingStore, perform: vm.recalculateFilteredIllusts)
-    }
-}
-
-private struct RecommendEmptyState: View {
-    let error: String?
-    let isLoading: Bool
-    let dynamicColumnCount: Int
-    let waterfallWidth: CGFloat?
-    let skeletonItemCount: Int
-    let retryLoading: () -> Void
-
-    var body: some View {
-        if let error {
-            ErrorStateView(message: error, retryAction: retryLoading)
-                .frame(maxWidth: .infinity, minHeight: 360)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 16)
-                .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-        } else if isLoading {
-            SkeletonIllustWaterfallGrid(
-                columnCount: dynamicColumnCount,
-                itemCount: skeletonItemCount,
-                width: waterfallWidth
-            )
-            .padding(.horizontal, 12)
-            .frame(minHeight: 400)
-            .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-        } else {
-            VStack(spacing: 16) {
-                Image(systemName: "photo.badge.exclamationmark")
-                    .font(.system(size: 48))
-                    .foregroundColor(.secondary)
-                Text(String(localized: "没有找到相关内容"))
-                    .font(.headline)
-                    .foregroundColor(.secondary)
-            }
-            .padding(.top, 120)
-            .frame(maxWidth: .infinity)
-        }
+        .onFilterSettingsChange(from: settings, perform: vm.recalculateFilteredIllusts)
     }
 }
 
 private struct RecommendPaginationFooter: View {
     let vm: RecommendViewModel
-    let retryLoading: () -> Void
 
     var body: some View {
-        if let error = vm.error {
-            ErrorStateView(message: error, retryAction: retryLoading)
-                .frame(maxWidth: .infinity, minHeight: 240)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 16)
-        } else if vm.hasMoreData && !vm.isLoading {
-            LazyVStack {
-                ProgressView()
-                    #if os(macOS)
-                    .controlSize(.small)
-                    #endif
-                    .padding()
-                    .id(vm.nextUrl)
-                    .onAppear {
-                        Task { await vm.loadMoreData() }
-                    }
+        let pager = vm.pagination
+        FeedFooter(pager: pager, count: vm.filteredIllusts.count) { manual in
+            if pager.failedRefresh {
+                await vm.loadFirstPage(refresh: true)
+            } else {
+                await vm.loadMoreData(manual: manual)
             }
-        } else if !vm.filteredIllusts.isEmpty {
-            Text(String(localized: "已经到底了"))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .padding()
         }
     }
 }
@@ -446,43 +249,18 @@ struct LoginBannerView: View {
 
 #Preview {
     RecommendView()
-}
-
-#Preview("推荐空态") {
-    RecommendEmptyState(
-        error: nil,
-        isLoading: false,
-        dynamicColumnCount: 2,
-        waterfallWidth: 320,
-        skeletonItemCount: 4,
-        retryLoading: {}
-    )
+        .environment(UserSettingStore.shared)
+        .environment(AccountStore.shared)
+        .environment(ThemeManager(userSettingStore: .shared))
+        .environment(BookmarkActionService.shared)
 }
 
 #Preview("推荐分页") {
-    let vm = RecommendViewModel()
-    vm.isLoading = false
-    vm.hasMoreData = false
-    return RecommendPaginationFooter(
-        vm: vm,
-        retryLoading: {}
-    )
+    RecommendPaginationFooter(vm: RecommendViewModel())
 }
 
-#Preview("Recommendation list") {
-    let settings = UserSettingStore()
-    let theme = ThemeManager(userSettingStore: settings)
-    return RecommendMainList(
-        vm: RecommendViewModel(settingStore: settings),
-        accountStore: AccountStore.shared,
-        settingStore: settings,
-        themeManager: theme,
-        prefetchTracker: PrefetchTracker(),
-        containerWidth: 360,
-        skeletonItemCount: 4,
-        retryLoading: {}
-    )
-    .environment(theme)
+#Preview("Recommendation header") {
+    RecommendHeader(vm: RecommendViewModel(), accountStore: AccountStore.shared)
 }
 
 #Preview("Recommended people and tags") {
@@ -491,14 +269,8 @@ struct LoginBannerView: View {
 
 #Preview("Recommendation grid") {
     let settings = UserSettingStore()
-    return RecommendIllustSection(
-        vm: RecommendViewModel(settingStore: settings),
-        settingStore: settings,
-        themeManager: ThemeManager(userSettingStore: settings),
-        prefetchTracker: PrefetchTracker(),
-        dynamicColumnCount: 2,
-        waterfallWidth: 320,
-        skeletonItemCount: 4,
-        retryLoading: {}
-    )
+    return RecommendIllustSection(vm: RecommendViewModel(settingStore: settings),
+                                  metrics: GridMetrics(containerWidth: 360, userSetting: settings.userSetting),
+                                  skeletonItemCount: 4)
+        .environment(settings)
 }

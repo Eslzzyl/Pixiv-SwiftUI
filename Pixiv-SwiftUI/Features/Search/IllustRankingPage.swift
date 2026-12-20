@@ -7,32 +7,26 @@ struct IllustRankingPage: View {
     @State private var hasInitializedMode = false
     @State private var selectedDate = Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date()
     @State private var usesLatestDate = true
-    @State private var isLoading = false
-    @State private var error: String?
+    @State private var pager = FeedPagination<String>()
+    @State private var rankingResults: [Illusts] = []
     @State private var showProfilePanel = false
     @Environment(UserSettingStore.self) var settingStore
     @Environment(AccountStore.self) var accountStore
-    @Environment(ThemeManager.self) var themeManager
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.pixivNavigationRouter) private var navigationRouter
-    @State private var prefetchTracker = PrefetchTracker()
     @State private var filteredIllusts: [Illusts] = []
-    @State private var shouldBlurFlags: [Bool] = []
+    @State private var blurredIDs = Set<Int>()
 
     private var rankingModes: [IllustRankingMode] {
         settingStore.enabledIllustRankingModes
     }
 
     private var illusts: [Illusts] {
-        store.illusts(for: selectedMode)
+        rankingResults
     }
 
     private var nextUrl: String? {
-        store.nextUrl(for: selectedMode)
-    }
-
-    private var hasMoreData: Bool {
-        nextUrl != nil
+        pager.next
     }
 
     private var currentFilteredIllusts: [Illusts] {
@@ -41,14 +35,7 @@ struct IllustRankingPage: View {
 
     private func recalculateFilteredIllusts() {
         filteredIllusts = currentFilteredIllusts
-        shouldBlurFlags = filteredIllusts.map { settingStore.userSetting.shouldBlurIllust($0) }
-    }
-
-    private func shouldBlurFromCache(for illust: Illusts) -> Bool {
-        guard let index = filteredIllusts.firstIndex(where: { $0.id == illust.id }),
-              index < shouldBlurFlags.count
-        else { return false }
-        return shouldBlurFlags[index]
+        blurredIDs = Set(filteredIllusts.lazy.filter { settingStore.userSetting.shouldBlurIllust($0) }.map(\.id))
     }
 
     private var latestDisplayDate: Date {
@@ -132,30 +119,46 @@ struct IllustRankingPage: View {
     }
 
     private func loadRankings(forceRefresh: Bool = false) async {
-        guard !rankingModes.isEmpty else {
-            isLoading = false
-            return
+        guard !rankingModes.isEmpty, !syncSelectedModeIfNeeded() else { return }
+        let token = pager.beginRefresh()
+        let mode = selectedMode
+        let date = rankingRequestDate
+        let account = accountStore.accountGeneration
+        do {
+            let result = try await store.fetchRankingPage(mode: mode, date: date, forceRefresh: forceRefresh)
+            guard pager.isCurrent(token), mode == selectedMode, date == rankingRequestDate, account == accountStore.accountGeneration else { return }
+            rankingResults = result.illusts.uniqueFeedItems()
+            store.cacheRankingPage(result, mode: mode, date: date)
+            pager.succeed(token, next: result.nextUrl, added: rankingResults.count)
+        } catch {
+            guard pager.isCurrent(token), mode == selectedMode, date == rankingRequestDate, account == accountStore.accountGeneration else { return }
+            pager.fail(token, error: error)
         }
+    }
 
-        if syncSelectedModeIfNeeded() {
-            return
+    private func loadMore(manual: Bool = false) async {
+        guard let url = pager.next, let token = pager.beginAppend(manual: manual) else { return }
+        let mode = selectedMode
+        let date = rankingRequestDate
+        let account = accountStore.accountGeneration
+        do {
+            let result = try await store.fetchRankingPage(mode: mode, date: date, url: url)
+            guard pager.isCurrent(token), mode == selectedMode, date == rankingRequestDate, account == accountStore.accountGeneration else { return }
+            var seen = Set(rankingResults.map(\.id))
+            let added = result.illusts.filter { seen.insert($0.id).inserted }
+            rankingResults.append(contentsOf: added)
+            pager.succeed(token, next: result.nextUrl, added: added.count)
+        } catch {
+            guard pager.isCurrent(token), mode == selectedMode, date == rankingRequestDate, account == accountStore.accountGeneration else { return }
+            pager.fail(token, error: error)
         }
-
-        isLoading = true
-        await store.loadAllRankings(
-            date: rankingRequestDate,
-            forceRefresh: forceRefresh,
-            modes: rankingModes
-        )
-        isLoading = false
     }
 
     var body: some View {
         GeometryReader { proxy in
-            let dynamicColumnCount = ResponsiveGrid.columnCount(for: proxy.size.width, userSetting: settingStore.userSetting)
-            let horizontalPadding: CGFloat = 24
-            let availableWidth = proxy.size.width - horizontalPadding
-            let waterfallWidth = availableWidth > 0 ? availableWidth : nil
+            let metrics = GridMetrics(containerWidth: proxy.size.width, userSetting: settingStore.userSetting)
+            let dynamicColumnCount = metrics.columnCount
+            let waterfallWidth = metrics.contentWidth
 
             ScrollView {
                 VStack(spacing: 0) {
@@ -163,7 +166,7 @@ struct IllustRankingPage: View {
                         .onFilterSettingsChange(from: settingStore, perform: recalculateFilteredIllusts)
                         .padding()
 
-                    if illusts.isEmpty && isLoading {
+                    if illusts.isEmpty && pager.isLoading {
                         SkeletonIllustWaterfallGrid(
                             columnCount: dynamicColumnCount,
                             itemCount: skeletonItemCount,
@@ -182,66 +185,25 @@ struct IllustRankingPage: View {
                         }
                         .frame(maxWidth: .infinity, maxHeight: 200)
                     } else {
-                        WaterfallGrid(data: filteredIllusts, columnCount: dynamicColumnCount, width: waterfallWidth, aspectRatio: { $0.safeAspectRatio }) { illust, columnWidth in
-                            IllustDetailNavigationLink(
-                                illust: illust,
-                                context: filteredIllusts,
-                                contextProvider: { currentFilteredIllusts },
-                                hasMore: { nextUrl != nil },
-                                loadMore: { await store.loadMoreRanking(mode: selectedMode) }
-                            ) {
-                                IllustCard(
-                                    illust: illust,
-                                    columnCount: dynamicColumnCount,
-                                    columnWidth: columnWidth,
-                                    expiration: DefaultCacheExpiration.recommend,
-                                    feedPreviewQuality: settingStore.userSetting.feedPreviewQuality,
-                                    shouldBlur: shouldBlurFromCache(for: illust),
-                                    accentColor: themeManager.currentColor
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .onAppear {
-                                prefetchIllustsIfNeeded(from: illust, in: filteredIllusts, quality: settingStore.userSetting.feedPreviewQuality, multiPagePrefetchCount: settingStore.userSetting.listMultiPagePrefetchCount, tracker: prefetchTracker)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .transition(.opacity.animation(.easeInOut(duration: 0.25)))
+                        IllustFeedGrid(items: filteredIllusts, metrics: metrics, expiration: DefaultCacheExpiration.recommend,
+                                       contextProvider: { currentFilteredIllusts }, hasMore: { nextUrl != nil },
+                                       loadMore: { await loadMore() }, shouldBlur: { blurredIDs.contains($0.id) })
 
-                        if hasMoreData {
-                            LazyVStack {
-                                ProgressView()
-                                    #if os(macOS)
-                                    .controlSize(.small)
-                                    #endif
-                                    .padding()
-                                    .id(nextUrl)
-                                    .onAppear {
-                                        Task {
-                                            await store.loadMoreRanking(mode: selectedMode)
-                                        }
-                                    }
-                            }
-                        } else if !filteredIllusts.isEmpty {
-                            Text(String(localized: "已经到底了"))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                                .padding()
-                        }
+                    }
+                    FeedFooter(pager: pager, count: filteredIllusts.count) { manual in
+                        if pager.failedRefresh || pager.next == nil { await loadRankings(forceRefresh: true) } else { await loadMore(manual: manual) }
                     }
                 }
             }
+            .feedRefreshable { await loadRankings(forceRefresh: true) }
             .illustDetailNavigationSourceScope()
             .navigationTitle(String(localized: "插画排行"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.large)
             #endif
             .task {
-                guard illusts.isEmpty else { return }
+                guard !pager.hasLoaded, !pager.isLoading, pager.error == nil else { return }
                 await loadRankings()
-            }
-            .refreshable {
-                await loadRankings(forceRefresh: true)
             }
             .toolbar {
                 #if os(iOS)
@@ -270,16 +232,22 @@ struct IllustRankingPage: View {
             }
             #endif
             .onChange(of: selectedMode) { _, _ in
+                pager.reset()
+                rankingResults = []
                 Task {
                     await loadRankings()
                 }
             }
             .onChange(of: selectedDate) { _, _ in
+                pager.reset()
+                rankingResults = []
                 Task {
                     await loadRankings(forceRefresh: true)
                 }
             }
             .onChange(of: accountStore.accountGeneration) { _, _ in
+                pager.reset()
+                rankingResults = []
                 navigationRouter?.popToRoot()
                 Task {
                     await loadRankings(forceRefresh: true)

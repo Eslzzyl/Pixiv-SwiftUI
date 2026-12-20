@@ -59,9 +59,6 @@ struct NovelRankingPreview: View {
                 .transition(.opacity.animation(.easeInOut(duration: 0.25)))
             }
         }
-        .task {
-            await store.loadDailyRanking()
-        }
     }
 }
 

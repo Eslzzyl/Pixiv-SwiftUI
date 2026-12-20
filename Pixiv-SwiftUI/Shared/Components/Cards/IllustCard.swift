@@ -9,9 +9,8 @@ struct IllustCard: View {
     @Environment(\.openWindow) var openWindow
     #endif
     @Environment(BookmarkActionService.self) private var bookmarkService
-    @Environment(AccountStore.self) private var accountStore
     let illust: Illusts
-    let columnCount: Int
+    let bookmark: BookmarkPresentation?
     var columnWidth: CGFloat?
     var expiration: CacheExpiration?
     var showsBookmarkCount: Bool
@@ -23,7 +22,7 @@ struct IllustCard: View {
 
     init(
         illust: Illusts,
-        columnCount: Int = 2,
+        bookmark: BookmarkPresentation? = nil,
         columnWidth: CGFloat? = nil,
         expiration: CacheExpiration? = nil,
         showsBookmarkCount: Bool = false,
@@ -34,7 +33,7 @@ struct IllustCard: View {
         onBookmarkChanged: ((Illusts) -> Void)? = nil
     ) {
         self.illust = illust
-        self.columnCount = columnCount
+        self.bookmark = bookmark
         self.columnWidth = columnWidth
         self.expiration = expiration
         self.showsBookmarkCount = showsBookmarkCount
@@ -45,19 +44,7 @@ struct IllustCard: View {
         self.onBookmarkChanged = onBookmarkChanged
     }
 
-    private var isR18: Bool {
-        return illust.xRestrict == 1
-    }
-
-    private var isR18G: Bool {
-        return illust.xRestrict == 2
-    }
-
-    private var isSpoiler: Bool {
-        return illust.isSpoiler
-    }
-
-    /// 获取收藏图标，根据收藏状态和类型返回不同的图标
+    private var isDeleted: Bool { bookmark?.isDeleted == true }
     private var bookmarkIconName: String {
         if !illust.isBookmarked {
             return "heart"
@@ -85,10 +72,11 @@ struct IllustCard: View {
         let aspectRatio = illust.safeAspectRatio
         let imageHeight = columnWidth.map { $0 / aspectRatio }
         let image = CachedAsyncImage(
-            urlString: ImageURLHelper.getImageURL(from: illust, quality: feedPreviewQuality),
+            urlString: bookmark?.cachedURL(for: illust) ?? ImageURLHelper.getImageURL(from: illust, quality: feedPreviewQuality),
             aspectRatio: aspectRatio,
             idealWidth: columnWidth,
             expiration: expiration,
+            targetCache: bookmark?.isCached == true ? BookmarkCacheService.shared.getCache() : nil,
             ugoiraID: isUgoira ? illust.id : nil
         )
         .frame(width: columnWidth, height: imageHeight)
@@ -108,6 +96,14 @@ struct IllustCard: View {
 
                 VStack(spacing: 0) {
                     HStack(spacing: 4) {
+                        if isDeleted {
+                            Text("已删除")
+                                .font(.caption2.bold())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(.red, in: .rect(cornerRadius: 8))
+                        }
                         if isManga {
                             Text("漫画").badgeStyle()
                         }
@@ -123,7 +119,12 @@ struct IllustCard: View {
                     .padding(6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-                    if showsBookmarkCount {
+                    if let bookmark, bookmark.showStatus {
+                        Spacer(minLength: 0)
+                        bookmark.label
+                            .padding(6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if showsBookmarkCount {
                         Spacer(minLength: 0)
 
                         HStack(spacing: 4) {
@@ -171,19 +172,21 @@ struct IllustCard: View {
 
                 Spacer()
 
-                Button {
-                    if illust.isBookmarked {
-                        toggleBookmark(forceUnbookmark: true)
-                    } else {
-                        toggleBookmark(isPrivate: UserSettingStore.shared.userSetting.defaultPrivateLike)
+                if !isDeleted {
+                    Button {
+                        if illust.isBookmarked {
+                            toggleBookmark(forceUnbookmark: true)
+                        } else {
+                            toggleBookmark(isPrivate: UserSettingStore.shared.userSetting.defaultPrivateLike)
+                        }
+                    } label: {
+                        Image(systemName: bookmarkIconName)
+                            .foregroundColor(illust.isBookmarked ? accentColor : .secondary)
+                            .font(.system(size: 20))
                     }
-                } label: {
-                    Image(systemName: bookmarkIconName)
-                        .foregroundColor(illust.isBookmarked ? accentColor : .secondary)
-                        .font(.system(size: 20))
+                    .buttonStyle(.plain)
+                    .sensoryFeedback(.impact(weight: .light), trigger: illust.isBookmarked)
                 }
-                .buttonStyle(.plain)
-                .sensoryFeedback(.impact(weight: .light), trigger: illust.isBookmarked)
             }
             .padding(8)
         }
@@ -194,6 +197,9 @@ struct IllustCard: View {
         #endif
         .frame(width: columnWidth)
         .cornerRadius(16)
+        .overlay {
+            if isDeleted { RoundedRectangle(cornerRadius: 16).stroke(.red, lineWidth: 2) }
+        }
         .background(
             CardShadowView(
                 cornerRadius: 16,
@@ -203,6 +209,12 @@ struct IllustCard: View {
             )
         )
         .contextMenu {
+            if !isDeleted { artworkActions }
+        }
+    }
+
+    @ViewBuilder
+    private var artworkActions: some View {
             #if os(macOS)
             Button {
                 openWindow(id: "illust-detail", value: illust.id)
@@ -270,8 +282,20 @@ struct IllustCard: View {
                 } label: {
                     Label("屏蔽此作者", systemImage: "person.slash")
                 }
+                if bookmark != nil {
+                    Menu {
+                        ForEach(illust.tags, id: \.name) { tag in
+                            Button {
+                                try? UserSettingStore.shared.addBlockedTagWithInfo(tag.name, translatedName: tag.translatedName)
+                            } label: {
+                                Text(tag.translatedName ?? tag.name)
+                            }
+                        }
+                    } label: {
+                        Label("屏蔽此标签", systemImage: "tag.slash")
+                    }
+                }
             }
-        }
     }
 
     private func toggleBookmark(isPrivate: Bool = false, forceUnbookmark: Bool = false) {
@@ -335,7 +359,8 @@ struct IllustCard: View {
         illustAIType: 0
     )
 
-    IllustCard(illust: illust, columnCount: 2, showsBookmarkCount: true)
+    IllustCard(illust: illust, showsBookmarkCount: true)
+        .environment(BookmarkActionService.shared)
         .padding()
         .frame(width: 390)
 }
@@ -387,7 +412,8 @@ struct IllustCard: View {
         illustAIType: 0
     )
 
-    IllustCard(illust: illust, columnCount: 2, showsBookmarkCount: true)
+    IllustCard(illust: illust, showsBookmarkCount: true)
+        .environment(BookmarkActionService.shared)
         .padding()
         .frame(width: 390)
 }

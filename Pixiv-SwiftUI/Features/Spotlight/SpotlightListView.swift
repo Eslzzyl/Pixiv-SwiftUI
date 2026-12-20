@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SpotlightListView: View {
     @State private var store = SpotlightStore()
+    @Environment(AccountStore.self) private var accountStore
 
     @State private var searchText: String = ""
     @State private var isSearchEditing: Bool = false
@@ -73,12 +74,16 @@ struct SpotlightListView: View {
         }
         #endif
         .task {
-            if store.articles.isEmpty {
+            if !store.pager.hasLoaded && !store.pager.isLoading && store.pager.error == nil {
                 await store.fetch()
             }
         }
-        .refreshable {
+        .feedRefreshable {
             await store.fetch(forceRefresh: true)
+        }
+        .onChange(of: accountStore.accountGeneration) { _, _ in
+            store.clear()
+            Task { await store.fetch(forceRefresh: true) }
         }
     }
 
@@ -141,13 +146,6 @@ struct SpotlightListView: View {
                         SpotlightListCard(article: article)
                     }
                     .buttonStyle(.plain)
-                    .onAppear {
-                        if article.id == store.articles.last?.id {
-                            Task {
-                                await store.loadMore()
-                            }
-                        }
-                    }
                 }
 
                 if store.isLoadingMore {
@@ -158,6 +156,13 @@ struct SpotlightListView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
+            FeedFooter(pager: store.pager, count: store.articles.count) { manual in
+                if store.pager.failedRefresh || store.pager.next == nil {
+                    await store.fetch(forceRefresh: true)
+                } else {
+                    await store.loadMore(manual: manual)
+                }
+            }
         }
     }
 

@@ -48,32 +48,18 @@ struct NovelPage: View {
                         }
                         .padding(.vertical, 8)
                     }
+                    .feedRefreshable { await store.loadAll(forceRefresh: true) }
                     .navigationTitle("小说")
                     .pixivNavigationDestinations(using: navigationRouter)
-                    .refreshable {
-                        await store.loadAll(userId: accountStore.currentAccount?.userId ?? "", forceRefresh: true)
-                    }
-                    .task {
-                        await store.loadAll(userId: accountStore.currentAccount?.userId ?? "", forceRefresh: false)
-                    }
-                    .onChange(of: accountStore.accountGeneration) { _, _ in
-                        navigationRouter.popToRoot()
-                        if isLoggedIn {
-                            store.clearMemoryCache()
-                            Task {
-                                await store.loadAll(userId: accountStore.currentAccount?.userId ?? "", forceRefresh: true)
-                            }
-                        }
+                    .task(id: accountStore.accountGeneration) {
+                        await store.loadAll()
                     }
                     .onReceive(NotificationCenter.default.publisher(for: .refreshCurrentPage)) { _ in
-                        if isLoggedIn {
-                            Task {
-                                await store.loadAll(userId: accountStore.currentAccount?.userId ?? "", forceRefresh: true)
-                            }
-                        }
+                        Task { await store.loadAll(forceRefresh: true) }
                     }
                 }
             }
+            .onChange(of: accountStore.accountGeneration) { navigationRouter.popToRoot() }
             .toolbar {
                 #if os(iOS)
                 ToolbarItem(placement: .primaryAction) {
@@ -82,10 +68,10 @@ struct NovelPage: View {
                 .hideSharedBackgroundIfAvailable()
                 #endif
                 #if os(macOS)
-                ToolbarItem {
-                    RefreshButton(refreshAction: {
-                        await store.loadAll(userId: accountStore.currentAccount?.userId ?? "", forceRefresh: true)
-                    })
+                if isLoggedIn {
+                    ToolbarItem {
+                        RefreshButton(refreshAction: { await store.loadAll(forceRefresh: true) })
+                    }
                 }
                 #endif
             }

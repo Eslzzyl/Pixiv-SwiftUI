@@ -8,12 +8,9 @@ final class NovelSeriesStore {
 
     var seriesDetail: NovelSeriesDetail?
     var novels: [Novel] = []
-    var isLoading = false
-    var isLoadingMore = false
-    var error: AppError?
-    var nextUrl: String?
     private let authSession: AuthSessionProtocol
     private var requestGeneration: UInt = 0
+    let pager = FeedPagination<String>()
 
     init(seriesId: Int, authSession: AuthSessionProtocol = AccountStore.shared) {
         self.seriesId = seriesId
@@ -30,55 +27,47 @@ final class NovelSeriesStore {
     }
 
     func fetch() async {
+        let token = pager.beginRefresh()
         let requestGeneration = self.requestGeneration
         let requestAccountGeneration = authSession.accountGeneration
         let requestUserId = authSession.currentUserId
-        isLoading = true
-        error = nil
 
         do {
             let response = try await PixivAPI.shared.novelAPI.getNovelSeries(seriesId: seriesId)
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
+            guard pager.isCurrent(token), isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             seriesDetail = response.novelSeriesDetail
-            novels = response.novels
-            nextUrl = response.nextUrl
-            isLoading = false
+            novels = response.novels.uniqueFeedItems()
+            pager.succeed(token, next: response.nextUrl, added: novels.count)
         } catch {
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-            self.error = AppError.unknown(error)
-            isLoading = false
+            guard pager.isCurrent(token), isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
+            pager.fail(token, error: error)
         }
     }
 
-    func loadMore() async {
-        guard !isLoadingMore, let nextUrl = nextUrl else { return }
+    func loadMore(manual: Bool = false) async {
+        guard let nextUrl = pager.next, let token = pager.beginAppend(manual: manual) else { return }
         let requestGeneration = self.requestGeneration
         let requestAccountGeneration = authSession.accountGeneration
         let requestUserId = authSession.currentUserId
 
-        isLoadingMore = true
-
         do {
             let response = try await PixivAPI.shared.novelAPI.getNovelSeriesByURL(nextUrl)
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-            novels.append(contentsOf: response.novels)
-            self.nextUrl = response.nextUrl
-            isLoadingMore = false
+            guard pager.isCurrent(token), isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
+            var seen = Set(novels.map(\.id))
+            let added = response.novels.filter { seen.insert($0.id).inserted }
+            novels.append(contentsOf: added)
+            pager.succeed(token, next: response.nextUrl, added: added.count)
         } catch {
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
-            self.error = AppError.unknown(error)
-            isLoadingMore = false
+            guard pager.isCurrent(token), isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
+            pager.fail(token, error: error)
         }
     }
 
     private func resetForAccountChange() {
         requestGeneration &+= 1
+        pager.reset()
         seriesDetail = nil
         novels = []
-        nextUrl = nil
-        error = nil
-        isLoading = false
-        isLoadingMore = false
         Task { await fetch() }
     }
 

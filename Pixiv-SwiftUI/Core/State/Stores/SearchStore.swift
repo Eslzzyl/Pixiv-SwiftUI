@@ -10,6 +10,8 @@ class SearchStore {
 
     var searchText: String = "" {
         didSet {
+            guard oldValue != searchText else { return }
+            if !suggestions.isEmpty { suggestions = [] }
             searchTextSubject.send(searchText)
         }
     }
@@ -31,6 +33,7 @@ class SearchStore {
     private let trendTagsExpiration: CacheExpiration = .hours(1)
     private let recommendedTagsExpiration: CacheExpiration = .hours(1)
     private var requestGeneration: UInt = 0
+    private var tagRequest: UInt = 0
 
     private var historyKey: String {
         let userId = authSession.currentUserId
@@ -119,6 +122,11 @@ class SearchStore {
         saveSearchHistory()
     }
 
+    var suggestedID: Int? {
+        guard let match = searchText.firstMatch(of: /\b\d+\b/) else { return nil }
+        return Int(match.output)
+    }
+
     private func activeSuggestionToken(in text: String) -> String? {
         guard !text.isEmpty else { return nil }
         guard let lastScalar = text.unicodeScalars.last, !CharacterSet.whitespacesAndNewlines.contains(lastScalar) else {
@@ -196,17 +204,19 @@ class SearchStore {
             return
         }
 
-        guard !isLoadingRecommendedTags else { return }
+        guard forceRefresh || !isLoadingRecommendedTags else { return }
+        tagRequest &+= 1
+        let token = tagRequest
         isLoadingRecommendedTags = true
         defer {
-            if isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) {
+            if token == tagRequest && isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) {
                 isLoadingRecommendedTags = false
             }
         }
 
         do {
             let response = try await api.getSearchSuggestion(mode: "all")
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
+            guard token == tagRequest, isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
 
             // 只展示“推荐标签”。热门标签由 App API 的趋势标签模块单独展示。
             let displayTags: [SuggestionTag] = response.body.recommendTags?.illust ?? []
@@ -300,8 +310,11 @@ class SearchStore {
         }
     }
 
-    func fetchSuggestions(word: String) async {
-        self.suggestions = await suggestionManager.fetchSuggestions(query: word)
+    private func fetchSuggestions(word: String) async {
+        let generation = requestGeneration
+        let matches = await suggestionManager.fetchSuggestions(query: word)
+        guard generation == requestGeneration, word == activeSuggestionToken(in: searchText) else { return }
+        suggestions = matches
     }
 
     func clearMemoryCache() {

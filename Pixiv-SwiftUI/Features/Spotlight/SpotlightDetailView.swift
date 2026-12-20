@@ -10,9 +10,9 @@ struct SpotlightDetailView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let dynamicColumnCount = ResponsiveGrid.columnCount(for: proxy.size.width, userSetting: userSettingStore.userSetting)
-            let horizontalPadding: CGFloat = 16
-            let availableWidth = max(proxy.size.width - horizontalPadding, 0)
+            let metrics = GridMetrics(containerWidth: proxy.size.width, userSetting: userSettingStore.userSetting, horizontalInset: 8, spacing: 8)
+            let dynamicColumnCount = metrics.columnCount
+            let availableWidth = metrics.contentWidth
             let referencedColumns = Array(repeating: GridItem(.flexible(), spacing: 16), count: dynamicColumnCount)
 
             ScrollView {

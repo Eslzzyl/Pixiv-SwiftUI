@@ -47,6 +47,8 @@ final class NovelStore {
     private let dataContainer = DataContainer.shared
     private let expiration: CacheExpiration = .minutes(5)
     private var requestGeneration: UInt = 0
+    @ObservationIgnored private var bookmarkGeneration: UInt = 0
+    @ObservationIgnored private var homeLoad: (task: Task<Void, Never>, forced: Bool)?
 
     init(
         authSession: AuthSessionProtocol = AccountStore.shared,
@@ -82,6 +84,8 @@ final class NovelStore {
     /// 清空内存缓存
     func clearMemoryCache() {
         requestGeneration &+= 1
+        homeLoad?.task.cancel()
+        homeLoad = nil
         self.recomNovels = []
         self.followingNovels = []
         self.bookmarkNovels = []
@@ -116,12 +120,32 @@ final class NovelStore {
         }
     }
 
-    func loadAll(userId: String, forceRefresh: Bool = false) async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.loadRecommended(forceRefresh: forceRefresh) }
-            group.addTask { await self.loadFollowing(userId: userId, forceRefresh: forceRefresh) }
-            group.addTask { await self.loadBookmarks(userId: userId, forceRefresh: forceRefresh) }
+    func loadAll(forceRefresh: Bool = false) async {
+        let previous = homeLoad
+        if let previous, previous.forced || !forceRefresh {
+            await previous.task.value
+            return
         }
+
+        let userId = currentUserId
+        let generation = requestGeneration
+        let account = authSession.accountGeneration
+        let task = Task {
+            defer {
+                if generation == requestGeneration, homeLoad?.forced == forceRefresh {
+                    homeLoad = nil
+                }
+            }
+            await previous?.task.value
+            guard isCurrentRequest(generation: generation, accountGeneration: account, userId: userId) else { return }
+            async let recommended: Void = loadRecommended(forceRefresh: forceRefresh)
+            async let following: Void = loadFollowing(userId: userId, forceRefresh: forceRefresh)
+            async let bookmarks: Void = loadBookmarks(userId: userId, forceRefresh: forceRefresh)
+            async let ranking: Void = loadDailyRanking(forceRefresh: forceRefresh)
+            _ = await (recommended, following, bookmarks, ranking)
+        }
+        homeLoad = (task, forceRefresh)
+        await task.value
     }
 
     // MARK: - 推荐
@@ -258,6 +282,7 @@ final class NovelStore {
 
     func loadBookmarks(userId: String, restrict: String = "public", forceRefresh: Bool = false) async {
         let requestGeneration = self.requestGeneration
+        let bookmarks = bookmarkGeneration
         let requestAccountGeneration = authSession.accountGeneration
         let requestUserId = userId
         let cacheKey = "novel_bookmark_\(userId)_\(restrict)"
@@ -273,13 +298,14 @@ final class NovelStore {
         guard !isLoadingBookmark else { return }
         isLoadingBookmark = true
         defer {
-            if isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) {
+            if bookmarks == bookmarkGeneration, requestGeneration == self.requestGeneration {
                 isLoadingBookmark = false
             }
         }
 
         do {
             let result = try await api.novelAPI.getUserBookmarkNovels(userId: Int(userId) ?? 0, restrict: restrict)
+            guard bookmarks == bookmarkGeneration else { return }
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.bookmarkNovels = result.novels
             self.nextUrlBookmark = result.nextUrl
@@ -290,7 +316,7 @@ final class NovelStore {
     }
 
     func removeBookmark(novelId: Int) {
-        requestGeneration &+= 1
+        bookmarkGeneration &+= 1
         loadingNextUrlBookmark = nil
         isLoadingBookmark = false
         bookmarkNovels.removeAll { $0.id == novelId }
@@ -305,25 +331,24 @@ final class NovelStore {
         let requestAccountGeneration = authSession.accountGeneration
         let requestUserId = authSession.currentUserId
 
+        let bookmarks = bookmarkGeneration
         loadingNextUrlBookmark = nextUrl
         isLoadingBookmark = true
         defer {
-            if isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) {
+            if bookmarks == bookmarkGeneration, requestGeneration == self.requestGeneration {
                 isLoadingBookmark = false
+                loadingNextUrlBookmark = nil
             }
         }
 
         do {
             let result = try await api.novelAPI.getNovelsByURL(nextUrl)
-            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else {
-                loadingNextUrlBookmark = nil
-                return
-            }
+            guard bookmarks == bookmarkGeneration,
+                  isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
             self.bookmarkNovels.append(contentsOf: result.novels)
             self.nextUrlBookmark = result.nextUrl
-            loadingNextUrlBookmark = nil
         } catch {
-            loadingNextUrlBookmark = nil
+            AppLog.novel.error("Failed to load more bookmark novels: \(error)")
         }
     }
 
@@ -407,6 +432,7 @@ final class NovelStore {
 
     func loadMore(listType: NovelListType, url: String) async -> LoadResult {
         let requestGeneration = self.requestGeneration
+        let bookmarks = bookmarkGeneration
         let requestAccountGeneration = authSession.accountGeneration
         let requestUserId = authSession.currentUserId
 
@@ -425,6 +451,7 @@ final class NovelStore {
                 nextUrlFollowing = result.nextUrl
                 return LoadResult(novels: result.novels, nextUrl: result.nextUrl)
             case .bookmarks:
+                guard bookmarks == bookmarkGeneration else { return LoadResult(novels: [], nextUrl: nil) }
                 bookmarkNovels.append(contentsOf: result.novels)
                 nextUrlBookmark = result.nextUrl
                 return LoadResult(novels: result.novels, nextUrl: result.nextUrl)
@@ -432,6 +459,68 @@ final class NovelStore {
         } catch {
             return LoadResult(novels: [], nextUrl: nil)
         }
+    }
+
+    func fetchListPage(listType: NovelListType, restrict: String, forceRefresh: Bool) async throws -> LoadResult {
+        let key: String
+        switch listType {
+        case .recommend: key = cacheKeyRecom
+        case .following: key = "novel_following_\(currentUserId)_\(restrict)"
+        case .bookmarks(let userId, _): key = "novel_bookmark_\(userId)_\(restrict)"
+        }
+        if !forceRefresh, let cached: NovelResponse = cache.get(forKey: key) {
+            return LoadResult(novels: cached.novels, nextUrl: cached.nextUrl)
+        }
+        let response: NovelResponse
+        switch listType {
+        case .recommend: response = try await api.novelAPI.getRecommendedNovels()
+        case .following: response = try await api.novelAPI.getFollowingNovels(restrict: restrict)
+        case .bookmarks(let userId, _): response = try await api.novelAPI.getUserBookmarkNovels(userId: Int(userId) ?? 0, restrict: restrict)
+        }
+        return LoadResult(novels: response.novels, nextUrl: response.nextUrl)
+    }
+
+    func cacheListPage(_ result: LoadResult, listType: NovelListType, restrict: String) {
+        let key: String
+        switch listType {
+        case .recommend: key = cacheKeyRecom
+        case .following: key = "novel_following_\(currentUserId)_\(restrict)"
+        case .bookmarks(let userId, _): key = "novel_bookmark_\(userId)_\(restrict)"
+        }
+        cache.set(NovelResponse(novels: result.novels, nextUrl: result.nextUrl), forKey: key, expiration: expiration)
+    }
+
+    func fetchListPage(url: String) async throws -> LoadResult {
+        let response = try await api.novelAPI.getNovelsByURL(url)
+        return LoadResult(novels: response.novels, nextUrl: response.nextUrl)
+    }
+
+    func fetchRankingPage(mode: NovelRankingMode, url: String? = nil, forceRefresh: Bool = false) async throws -> NovelRankingResponse {
+        if let url {
+            let result = try await api.novelAPI.getNovelRankingByURL(url)
+            return NovelRankingResponse(novels: result.novels, nextUrl: result.nextUrl)
+        }
+        let key: String
+        switch mode {
+        case .day: key = cacheKeyDailyRanking
+        case .dayMale: key = cacheKeyDailyMaleRanking
+        case .dayFemale: key = cacheKeyDailyFemaleRanking
+        case .week: key = cacheKeyWeeklyRanking
+        }
+        if !forceRefresh, let cached: NovelRankingResponse = cache.get(forKey: key) { return cached }
+        let result = try await api.novelAPI.getNovelRanking(mode: mode.rawValue)
+        return result
+    }
+
+    func cacheRankingPage(_ result: NovelRankingResponse, mode: NovelRankingMode) {
+        let key: String
+        switch mode {
+        case .day: key = cacheKeyDailyRanking
+        case .dayMale: key = cacheKeyDailyMaleRanking
+        case .dayFemale: key = cacheKeyDailyFemaleRanking
+        case .week: key = cacheKeyWeeklyRanking
+        }
+        cache.set(result, forKey: key, expiration: expiration)
     }
 
     // MARK: - 排行榜

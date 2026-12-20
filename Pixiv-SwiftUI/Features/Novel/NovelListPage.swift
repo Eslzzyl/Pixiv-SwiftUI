@@ -5,18 +5,18 @@ struct NovelListPage: View {
     let listType: NovelListType
     @State private var store = NovelStore()
     @State private var novels: [Novel] = []
-    @State private var nextUrl: String?
-    @State private var isLoading = false
+    @State private var pager = FeedPagination<String>()
     @State private var pageTask: Task<Void, Never>?
-    @State private var loadMoreTask: Task<Void, Never>?
     var accountStore: AccountStore = AccountStore.shared
     @Environment(UserSettingStore.self) private var settingStore
 
     @State private var selectedRestrict: TypeFilterButton.RestrictType? = .publicAccess
-    @State private var initialRestrict: String = "public"
 
-    private var isLoadingMore: Bool {
-        isLoading && !novels.isEmpty
+    init(listType: NovelListType) {
+        self.listType = listType
+        if case .bookmarks(_, let restrict) = listType, restrict == "private" {
+            _selectedRestrict = State(initialValue: .privateAccess)
+        }
     }
 
     private var filteredNovels: [Novel] {
@@ -54,30 +54,23 @@ struct NovelListPage: View {
             return .recommend
         case .following:
             return .following
-        case .bookmarks(_, let restrict):
-            return .bookmarks(userId: accountStore.currentUserId, restrict: restrict)
+        case .bookmarks:
+            return .bookmarks(userId: accountStore.currentUserId, restrict: effectiveRestrict)
         }
     }
 
     private func schedulePageTask(_ operation: @escaping @MainActor () async -> Void) {
         pageTask?.cancel()
         pageTask = Task { @MainActor in
+            guard !Task.isCancelled else { return }
             await operation()
-        }
-    }
-
-    private func scheduleLoadMore() {
-        guard loadMoreTask == nil else { return }
-        loadMoreTask = Task { @MainActor in
-            defer { loadMoreTask = nil }
-            await loadMore()
         }
     }
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                if isLoading && novels.isEmpty {
+                if pager.isLoading && novels.isEmpty {
                     LazyVStack(spacing: 0) {
                         ForEach(0..<5, id: \.self) { _ in
                             SkeletonNovelListCard()
@@ -108,35 +101,21 @@ struct NovelListPage: View {
                                 )
                             }
                             .buttonStyle(.plain)
-                            .onAppear {
-                                if novel.id == filteredNovels.last?.id {
-                                    scheduleLoadMore()
-                                }
-                            }
                         }
                     }
                     .transition(.opacity.animation(.easeInOut(duration: 0.25)))
                 }
 
-                if nextUrl != nil {
-                    ProgressView()
-                        #if os(macOS)
-                        .controlSize(.small)
-                        #endif
-                        .padding()
-                        .id(nextUrl)
-                        .onAppear {
-                            scheduleLoadMore()
-                        }
-                } else if !filteredNovels.isEmpty {
-                    Text(String(localized: "已经到底了"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .padding()
+                FeedFooter(pager: pager, count: filteredNovels.count) { manual in
+                    if pager.failedRefresh || pager.next == nil {
+                        await refresh(forceRefresh: true)
+                    } else {
+                        await loadMore(manual: manual)
+                    }
                 }
             }
         }
-        .refreshable {
+        .feedRefreshable {
             await refresh(forceRefresh: true)
         }
         .navigationTitle(listType.title)
@@ -156,23 +135,21 @@ struct NovelListPage: View {
             #endif
         }
         .onChange(of: selectedRestrict) { _, _ in
+            pager.reset()
+            novels = []
             schedulePageTask {
                 await refresh()
             }
         }
         .task {
-            guard novels.isEmpty else { return }
-            await loadData()
+            guard !pager.hasLoaded, !pager.isLoading, pager.error == nil else { return }
+            await refresh()
         }
         .onChange(of: accountStore.accountGeneration) { _, _ in
             novels = []
-            nextUrl = nil
-            isLoading = accountStore.isLoggedIn
+            pager.reset()
             schedulePageTask {
-                guard accountStore.isLoggedIn else {
-                    isLoading = false
-                    return
-                }
+                guard accountStore.isLoggedIn else { return }
                 await refresh()
             }
         }
@@ -184,55 +161,40 @@ struct NovelListPage: View {
         .onDisappear {
             pageTask?.cancel()
             pageTask = nil
-            loadMoreTask?.cancel()
-            loadMoreTask = nil
         }
-    }
-
-    private func loadData() async {
-        let requestGeneration = accountStore.accountGeneration
-        isLoading = true
-        defer {
-            if requestGeneration == accountStore.accountGeneration {
-                isLoading = false
-            }
-        }
-
-        let result = await store.load(listType: effectiveListType, restrict: effectiveRestrict, forceRefresh: false)
-        guard requestGeneration == accountStore.accountGeneration else { return }
-        novels = result.novels
-        nextUrl = result.nextUrl
     }
 
     private func refresh(forceRefresh: Bool = false) async {
-        let requestGeneration = accountStore.accountGeneration
-        isLoading = true
-        defer {
-            if requestGeneration == accountStore.accountGeneration {
-                isLoading = false
-            }
+        let token = pager.beginRefresh()
+        let account = accountStore.accountGeneration
+        let list = effectiveListType
+        let restrict = effectiveRestrict
+        do {
+            let result = try await store.fetchListPage(listType: list, restrict: restrict, forceRefresh: forceRefresh)
+            guard pager.isCurrent(token), account == accountStore.accountGeneration else { return }
+            novels = result.novels.uniqueFeedItems()
+            store.cacheListPage(result, listType: list, restrict: restrict)
+            pager.succeed(token, next: result.nextUrl, added: novels.count)
+        } catch {
+            guard pager.isCurrent(token), account == accountStore.accountGeneration else { return }
+            pager.fail(token, error: error)
         }
-        let result = await store.load(listType: effectiveListType, restrict: effectiveRestrict, forceRefresh: forceRefresh)
-        guard requestGeneration == accountStore.accountGeneration else { return }
-        novels = result.novels
-        nextUrl = result.nextUrl
     }
 
-    private func loadMore() async {
-        guard let url = nextUrl, !isLoading else { return }
-
-        let requestGeneration = accountStore.accountGeneration
-        isLoading = true
-        defer {
-            if requestGeneration == accountStore.accountGeneration {
-                isLoading = false
-            }
+    private func loadMore(manual: Bool = false) async {
+        guard let url = pager.next, let token = pager.beginAppend(manual: manual) else { return }
+        let account = accountStore.accountGeneration
+        do {
+            let result = try await store.fetchListPage(url: url)
+            guard pager.isCurrent(token), account == accountStore.accountGeneration else { return }
+            var seen = Set(novels.map(\.id))
+            let added = result.novels.filter { seen.insert($0.id).inserted }
+            novels.append(contentsOf: added)
+            pager.succeed(token, next: result.nextUrl, added: added.count)
+        } catch {
+            guard pager.isCurrent(token), account == accountStore.accountGeneration else { return }
+            pager.fail(token, error: error)
         }
-
-        let result = await store.loadMore(listType: effectiveListType, url: url)
-        guard requestGeneration == accountStore.accountGeneration else { return }
-        novels.append(contentsOf: result.novels)
-        nextUrl = result.nextUrl
     }
 }
 

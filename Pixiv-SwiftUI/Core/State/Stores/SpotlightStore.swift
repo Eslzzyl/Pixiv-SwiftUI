@@ -23,7 +23,7 @@ final class SpotlightStore {
     private let maxHistoryCount = 10
     private let historyKey = "spotlight_search_history"
 
-    private var isLocked: Bool = false
+    let pager = FeedPagination<Int>()
 
     private var cacheKey: String {
         switch source {
@@ -40,6 +40,7 @@ final class SpotlightStore {
 
     func switchSource(_ newSource: SpotlightListSource) async {
         guard source != newSource else { return }
+        pager.reset()
         source = newSource
         articles = []
         currentPage = 1
@@ -49,60 +50,61 @@ final class SpotlightStore {
     }
 
     func fetch(forceRefresh: Bool = false) async {
-        if isLocked { return }
-        isLocked = true
-        defer { isLocked = false }
-
-        if !forceRefresh {
-            if let cached: [SpotlightArticle] = cache.get(forKey: cacheKey) {
-                articles = cached
-                currentPage = 1
-                hasNextPage = true
-                return
-            }
-        }
-
+        let token = pager.beginRefresh()
+        let requestSource = source
+        let account = AccountStore.shared.accountGeneration
+        let requestCacheKey = cacheKey
         isLoading = true
+        isLoadingMore = false
         error = nil
-
+        if !forceRefresh, let cached: ([SpotlightArticle], Int, Bool) = cache.get(forKey: requestCacheKey) {
+            (articles, currentPage, hasNextPage) = cached
+            isLoading = false
+            pager.succeed(token, next: hasNextPage ? currentPage + 1 : nil, added: articles.count)
+            return
+        }
         do {
-            let result = try await fetchFromSource(page: 1)
-            articles = result.articles
+            let result = try await fetchFromSource(requestSource, page: 1)
+            guard pager.isCurrent(token), source == requestSource, account == AccountStore.shared.accountGeneration else { return }
+            articles = result.articles.uniqueFeedItems()
             currentPage = result.currentPage
             hasNextPage = result.hasNextPage
-            cache.set(articles, forKey: cacheKey, expiration: expiration)
+            cache.set((articles, currentPage, hasNextPage), forKey: requestCacheKey, expiration: expiration)
+            isLoading = false
+            pager.succeed(token, next: result.hasNextPage ? result.currentPage + 1 : nil, added: articles.count)
         } catch {
+            guard pager.isCurrent(token), source == requestSource, account == AccountStore.shared.accountGeneration else { return }
+            isLoading = false
             self.error = AppError.networkError(error.localizedDescription)
+            pager.fail(token, error: error)
         }
-
-        isLoading = false
     }
 
-    func loadMore() async {
-        if isLocked { return }
-        guard hasNextPage, !isLoadingMore else { return }
-
-        isLocked = true
-        defer { isLocked = false }
-
+    func loadMore(manual: Bool = false) async {
+        guard let page = pager.next, let token = pager.beginAppend(manual: manual) else { return }
+        let requestSource = source
+        let account = AccountStore.shared.accountGeneration
         isLoadingMore = true
-
+        error = nil
         do {
-            let result = try await fetchFromSource(page: currentPage + 1)
-            let newArticles = result.articles.filter { new in
-                !articles.contains(where: { $0.id == new.id })
-            }
+            let result = try await fetchFromSource(requestSource, page: page)
+            guard pager.isCurrent(token), source == requestSource, account == AccountStore.shared.accountGeneration else { return }
+            var seen = Set(articles.map(\.id))
+            let newArticles = result.articles.filter { seen.insert($0.id).inserted }
             articles.append(contentsOf: newArticles)
             currentPage = result.currentPage
             hasNextPage = result.hasNextPage
+            isLoadingMore = false
+            pager.succeed(token, next: result.hasNextPage ? result.currentPage + 1 : nil, added: newArticles.count)
         } catch {
+            guard pager.isCurrent(token), source == requestSource, account == AccountStore.shared.accountGeneration else { return }
+            isLoadingMore = false
             self.error = AppError.networkError(error.localizedDescription)
+            pager.fail(token, error: error)
         }
-
-        isLoadingMore = false
     }
 
-    private func fetchFromSource(page: Int) async throws -> SpotlightAPI.ArticleListResult {
+    private func fetchFromSource(_ source: SpotlightListSource, page: Int) async throws -> SpotlightAPI.ArticleListResult {
         switch source {
         case .category(let category):
             return try await api.getCategoryArticles(category: category, page: page)
@@ -161,6 +163,9 @@ final class SpotlightStore {
     }
 
     func clear() {
+        pager.reset()
+        isLoading = false
+        isLoadingMore = false
         articles = []
         currentPage = 1
         hasNextPage = false

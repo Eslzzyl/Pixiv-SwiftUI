@@ -1,255 +1,140 @@
 import Foundation
-import os.log
 
 @MainActor
 @Observable
 final class RecommendViewModel {
     private(set) var illusts: [Illusts] = []
     private(set) var filteredIllusts: [Illusts] = []
+    private(set) var revision: UInt = 0
     private var blurredIDs = Set<Int>()
     @ObservationIgnored private var knownIDs = Set<Int>()
-    var isLoading = true
-    var nextUrl: String?
-    var hasMoreData = true
-    var error: String?
+    private(set) var loaded = false
     var contentType: TypeFilterButton.ContentType = .illust
-
+    let pagination = FeedPagination<String>()
     let recommendedUsersStore = RecommendedUsersStore()
     let searchStore = SearchStore.shared
 
-    var showToast: ((String) -> Void)?
+    private let cache: CacheStorageProtocol
+    private let settingStore: UserSettingStore
+    private let accountStore: AccountStore
+    private let expiration: CacheExpiration = .minutes(5)
 
-    @ObservationIgnored private let cache: CacheStorageProtocol
-    @ObservationIgnored private let settingStore: UserSettingStore
-    @ObservationIgnored private let accountStore: AccountStore
-    @ObservationIgnored private let expiration: CacheExpiration = .minutes(5)
-    @ObservationIgnored private var requestGeneration: UInt = 0
-
-    init(
-        settingStore: UserSettingStore = .shared,
-        accountStore: AccountStore = .shared,
-        cache: CacheStorageProtocol = CacheManager.shared
-    ) {
+    init(settingStore: UserSettingStore = .shared, accountStore: AccountStore = .shared,
+         cache: CacheStorageProtocol = CacheManager.shared) {
         self.settingStore = settingStore
         self.accountStore = accountStore
         self.cache = cache
     }
 
-    // MARK: - Computed
+    var isLoggedIn: Bool { accountStore.isLoggedIn }
+    var hasMoreData: Bool { pagination.next != nil }
 
-    var isLoggedIn: Bool {
-        accountStore.isLoggedIn
+    private var cacheKey: String {
+        let source = isLoggedIn ? "recommend_\(accountStore.currentUserId)" : "walkthrough"
+        return "\(source)_\(contentType == .manga ? "manga" : "illust")_0"
     }
 
-    var cacheKey: String {
-        let typeSuffix = contentType == .manga ? "_manga" : "_illust"
-        return isLoggedIn ? "recommend\(typeSuffix)_0" : "walkthrough\(typeSuffix)_0"
+    func loadInitialIfNeeded() async {
+        guard !loaded, !pagination.isLoading else { return }
+        await loadAll(refresh: false)
     }
 
-    // MARK: - Filtered Results
+    func refreshAll() async {
+        await loadAll(refresh: true)
+    }
 
-    func recalculateFilteredIllusts() {
-        let nextFilteredIllusts = filteredProjection(from: illusts)
-        if filteredIllusts != nextFilteredIllusts {
-            filteredIllusts = nextFilteredIllusts
+    private func loadAll(refresh: Bool) async {
+        guard isLoggedIn else {
+            await loadFirstPage(refresh: refresh)
+            return
         }
+        async let works: Void = loadFirstPage(refresh: refresh)
+        async let users: Void = recommendedUsersStore.fetchUsers(forceRefresh: refresh)
+        async let tags: Void = accountStore.isWebLoggedIn ? searchStore.fetchRecommendedTags(forceRefresh: refresh) : ()
+        _ = await (works, users, tags)
+    }
 
-        let nextBlurredIDs = blurredIllustIDs(in: nextFilteredIllusts)
-        if blurredIDs != nextBlurredIDs { blurredIDs = nextBlurredIDs }
+    func reset() {
+        pagination.reset()
+        loaded = false
+        replaceIllusts(with: [])
+    }
+
+    func loadFirstPage(refresh: Bool) async {
+        let key = cacheKey
+        let token = pagination.beginRefresh()
+        let generation = accountStore.accountGeneration
+        do {
+            if !refresh, let cached: ([Illusts], String?) = cache.get(forKey: key) {
+                replaceIllusts(with: cached.0)
+                loaded = true
+                pagination.succeed(token, next: cached.1, added: filteredIllusts.count)
+                return
+            }
+            let result = try await fetchPage(cursor: nil)
+            guard generation == accountStore.accountGeneration, key == cacheKey, pagination.isCurrent(token) else { return }
+            try Task.checkCancellation()
+            replaceIllusts(with: result.illusts)
+            loaded = true
+            cache.set((illusts, result.nextUrl), forKey: key, expiration: expiration)
+            pagination.succeed(token, next: result.nextUrl, added: filteredIllusts.count)
+        } catch {
+            pagination.fail(token, error: error)
+        }
+    }
+
+    func loadMoreData(manual: Bool = false) async {
+        guard let url = pagination.next, let token = pagination.beginAppend(manual: manual) else { return }
+        let generation = accountStore.accountGeneration
+        let type = contentType
+        do {
+            let result = try await fetchPage(cursor: url)
+            guard generation == accountStore.accountGeneration, type == contentType, pagination.isCurrent(token) else { return }
+            try Task.checkCancellation()
+            let additions = result.illusts.filter { knownIDs.insert($0.id).inserted }
+            illusts.append(contentsOf: additions)
+            let visible = filteredProjection(from: additions)
+            if !visible.isEmpty {
+                filteredIllusts.append(contentsOf: visible)
+                blurredIDs.formUnion(blurredIllustIDs(in: visible))
+            }
+            pagination.succeed(token, next: result.nextUrl, added: visible.count)
+        } catch {
+            pagination.fail(token, error: error)
+        }
+    }
+
+    private func fetchPage(cursor: String?) async throws -> (illusts: [Illusts], nextUrl: String?) {
+        if let cursor {
+            if isLoggedIn { return try await PixivAPI.shared.illustAPI.getIllustsByURL(cursor) }
+            return try await WalkthroughAPI().getWalkthroughIllustsByURL(cursor)
+        }
+        if contentType == .manga {
+            if isLoggedIn { return try await PixivAPI.shared.mangaAPI.getRecommendedManga() }
+            return try await PixivAPI.shared.mangaAPI.getRecommendedMangaNoLogin()
+        }
+        if isLoggedIn { return try await PixivAPI.shared.illustAPI.getRecommendedIllusts() }
+        return try await WalkthroughAPI().getWalkthroughIllusts()
     }
 
     func shouldBlur(for illust: Illusts) -> Bool {
         blurredIDs.contains(illust.id)
     }
 
-    // MARK: - Cache
-
-    func loadCachedData() {
-        error = nil
-        if let cached: ([Illusts], String?) = cache.get(forKey: cacheKey) {
-            replaceIllusts(with: cached.0)
-            nextUrl = cached.1
-            hasMoreData = cached.1 != nil
-            isLoading = false
-        } else {
-            isLoading = true
-        }
-    }
-
-    // MARK: - Refresh
-
-    func refreshAll() async {
-        if isLoggedIn {
-            async let illustsTask = refreshIllusts()
-            async let usersTask = recommendedUsersStore.refreshUsers()
-            async let tagsTask: Void = accountStore.isWebLoggedIn ? searchStore.fetchRecommendedTags(forceRefresh: true) : ()
-            _ = await (illustsTask, usersTask, tagsTask)
-        } else {
-            _ = await refreshIllusts()
-        }
-    }
-
-    func refreshIllusts(forceRefresh: Bool = false) async {
-        let requestGeneration = accountStore.accountGeneration
-        let requestUserId = accountStore.currentUserId
-        let requestIsLoggedIn = accountStore.isLoggedIn
-        let requestContentType = contentType
-        let requestCacheKey = requestIsLoggedIn
-            ? "recommend\(requestContentType == .manga ? "_manga" : "_illust")_0"
-            : "walkthrough\(requestContentType == .manga ? "_manga" : "_illust")_0"
-
-        self.requestGeneration = requestGeneration
-        error = nil
-        isLoading = true
-
-        do {
-            let result: (illusts: [Illusts], nextUrl: String?)
-
-            if !forceRefresh, let cached: ([Illusts], String?) = cache.get(forKey: requestCacheKey) {
-                result = cached
-            } else {
-                if requestContentType == .manga {
-                    if requestIsLoggedIn {
-                        result = try await PixivAPI.shared.mangaAPI.getRecommendedManga()
-                    } else {
-                        result = try await PixivAPI.shared.mangaAPI.getRecommendedMangaNoLogin()
-                    }
-                } else {
-                    if requestIsLoggedIn {
-                        result = try await PixivAPI.shared.illustAPI.getRecommendedIllusts()
-                    } else {
-                        result = try await WalkthroughAPI().getWalkthroughIllusts()
-                    }
-                }
-            }
-
-            await MainActor.run {
-                guard self.isCurrentRequest(
-                    generation: requestGeneration,
-                    userId: requestUserId,
-                    isLoggedIn: requestIsLoggedIn,
-                    contentType: requestContentType
-                ) else { return }
-
-                replaceIllusts(with: result.illusts)
-                nextUrl = result.nextUrl
-                hasMoreData = result.nextUrl != nil
-                isLoading = false
-
-                cache.set((illusts, result.nextUrl), forKey: requestCacheKey, expiration: expiration)
-                ImageURLHelper.prefetchImages(from: illusts, quality: settingStore.userSetting.feedPreviewQuality, offset: 6)
-            }
-        } catch {
-            await MainActor.run {
-                guard self.isCurrentRequest(
-                    generation: requestGeneration,
-                    userId: requestUserId,
-                    isLoggedIn: requestIsLoggedIn,
-                    contentType: requestContentType
-                ) else { return }
-
-                self.error = "刷新失败: \(error.localizedDescription)"
-                isLoading = false
-            }
-        }
-    }
-
-    // MARK: - Load More
-
-    func loadMoreData() async {
-        guard !isLoading, hasMoreData else { return }
-
-        let requestGeneration = accountStore.accountGeneration
-        let requestUserId = accountStore.currentUserId
-        let requestIsLoggedIn = accountStore.isLoggedIn
-        let requestContentType = contentType
-        let requestCacheKey = cacheKey
-        let requestNextUrl = nextUrl
-
-        isLoading = true
-        error = nil
-
-        do {
-            let result: (illusts: [Illusts], nextUrl: String?)
-            if let next = requestNextUrl {
-                if requestIsLoggedIn {
-                    result = try await PixivAPI.shared.illustAPI.getIllustsByURL(next)
-                } else {
-                    result = try await WalkthroughAPI().getWalkthroughIllustsByURL(next)
-                }
-            } else if requestContentType == .manga {
-                if requestIsLoggedIn {
-                    result = try await PixivAPI.shared.mangaAPI.getRecommendedManga()
-                } else {
-                    result = try await PixivAPI.shared.mangaAPI.getRecommendedMangaNoLogin()
-                }
-            } else if requestIsLoggedIn {
-                result = try await PixivAPI.shared.illustAPI.getRecommendedIllusts()
-            } else {
-                result = try await WalkthroughAPI().getWalkthroughIllusts()
-            }
-
-            guard isCurrentRequest(
-                generation: requestGeneration,
-                userId: requestUserId,
-                isLoggedIn: requestIsLoggedIn,
-                contentType: requestContentType
-            ) else { return }
-
-            appendIllusts(result.illusts)
-            nextUrl = result.nextUrl
-            hasMoreData = result.nextUrl != nil
-            isLoading = false
-
-            if nextUrl == nil {
-                cache.set((illusts, result.nextUrl), forKey: requestCacheKey, expiration: expiration)
-            }
-        } catch {
-            guard isCurrentRequest(
-                generation: requestGeneration,
-                userId: requestUserId,
-                isLoggedIn: requestIsLoggedIn,
-                contentType: requestContentType
-            ) else { return }
-
-            self.error = error.localizedDescription
-            isLoading = false
-        }
-    }
-
-    func resetIllusts() {
-        knownIDs.removeAll()
-        illusts = []
-        filteredIllusts = []
-        blurredIDs = []
-        nextUrl = nil
-        hasMoreData = true
-        isLoading = true
-    }
-
-    func resetForAccountChange() {
-        requestGeneration = accountStore.accountGeneration
-        resetIllusts()
-        error = nil
+    func recalculateFilteredIllusts() {
+        revision &+= 1
+        filteredIllusts = filteredProjection(from: illusts)
+        blurredIDs = blurredIllustIDs(in: filteredIllusts)
     }
 
     private func filteredProjection(from source: [Illusts]) -> [Illusts] {
         let base = settingStore.filterIllusts(source)
-        switch contentType {
-        case .all, .manga:
-            return base
-        case .illust:
-            return base.filter { $0.type != "manga" }
-        }
+        return contentType == .illust ? base.filter { $0.type != "manga" } : base
     }
 
     private func blurredIllustIDs(in items: [Illusts]) -> Set<Int> {
         let settings = settingStore.userSetting
-        var ids = Set<Int>()
-        for item in items where settings.shouldBlurIllust(item) {
-            ids.insert(item.id)
-        }
-        return ids
+        return Set(items.lazy.filter { settings.shouldBlurIllust($0) }.map(\.id))
     }
 
     private func replaceIllusts(with items: [Illusts]) {
@@ -257,29 +142,5 @@ final class RecommendViewModel {
         knownIDs.reserveCapacity(items.count)
         illusts = items.filter { knownIDs.insert($0.id).inserted }
         recalculateFilteredIllusts()
-    }
-
-    private func appendIllusts(_ items: [Illusts]) {
-        let additions = items.filter { knownIDs.insert($0.id).inserted }
-        guard !additions.isEmpty else { return }
-        illusts.append(contentsOf: additions)
-        let visible = filteredProjection(from: additions)
-        guard !visible.isEmpty else { return }
-        filteredIllusts.append(contentsOf: visible)
-        let blurred = blurredIllustIDs(in: visible)
-        if !blurred.isEmpty { blurredIDs.formUnion(blurred) }
-    }
-
-    private func isCurrentRequest(
-        generation: UInt,
-        userId: String,
-        isLoggedIn: Bool,
-        contentType: TypeFilterButton.ContentType
-    ) -> Bool {
-        requestGeneration == generation &&
-            accountStore.accountGeneration == generation &&
-            accountStore.currentUserId == userId &&
-            accountStore.isLoggedIn == isLoggedIn &&
-            self.contentType == contentType
     }
 }

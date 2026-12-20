@@ -4,10 +4,9 @@ import os.log
 struct SearchResultView: View {
     let word: String
     let preloadToken: UUID?
-    @State private var store = SearchResultStore()
+    @State private var store: SearchResultStore
     @State private var vm: SearchResultViewModel
     @State private var selectedTab = 0
-    @State private var prefetchTracker = PrefetchTracker()
     @State private var searchTask: Task<Void, Never>?
     @Environment(UserSettingStore.self) var settingStore
     @Environment(AccountStore.self) var accountStore
@@ -29,8 +28,9 @@ struct SearchResultView: View {
 
     private func scheduleSearch(_ operation: @escaping @MainActor () async -> Void) {
         searchTask?.cancel()
-        store.cancelBackgroundTasks()
+        vm.cancelRequests()
         searchTask = Task { @MainActor in
+            guard !Task.isCancelled else { return }
             await operation()
         }
     }
@@ -50,120 +50,12 @@ struct SearchResultView: View {
     }
 
     @ViewBuilder
-    private var illustLoadMoreFooter: some View {        if let errorMessage = store.illustLoadMoreError {
-            VStack(spacing: 8) {
-                Text("加载更多失败")
-                    .font(.subheadline)
-                    .foregroundColor(.primary)
-
-                Text(errorMessage.localizedDescription)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-
-                Button("重试") {
-                    Task {
-                        await vm.loadMoreIllustResults()
-                    }
-                }
-                .buttonStyle(.bordered)
-            }
-            .padding()
-        } else if vm.isIllustLoadMorePaused {
-            VStack(spacing: 8) {
-                Text("已连续跳过多页被屏蔽内容")
-                    .font(.subheadline)
-                    .foregroundColor(.primary)
-
-                Text("继续加载会再向后查找可显示的插画")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-
-                Button("继续加载") {
-                    Task {
-                        await vm.loadMoreIllustResultsRespectingFilters(forceManualContinuation: true)
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            .padding()
-        } else {
-            ProgressView()
-                .padding()
-                .onAppear {
-                    Task {
-                        await vm.loadMoreIllustResultsRespectingFilters()
-                    }
-                }
-        }
-    }
-
-    @ViewBuilder
-    private var novelLoadMoreFooter: some View {
-        if let errorMessage = store.novelLoadMoreError {
-            VStack(spacing: 8) {
-                Text("加载更多失败")
-                    .font(.subheadline)
-                    .foregroundColor(.primary)
-
-                Text(errorMessage.localizedDescription)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-
-                Button("重试") {
-                    Task {
-                        await vm.loadMoreNovelResultsRespectingFilters()
-                    }
-                }
-                .buttonStyle(.bordered)
-            }
-            .padding()
-        } else if vm.isNovelLoadMorePaused {
-            VStack(spacing: 8) {
-                Text("已连续跳过多页被屏蔽内容")
-                    .font(.subheadline)
-                    .foregroundColor(.primary)
-
-                Text("继续加载会再向后查找可显示的小说")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-
-                Button("继续加载") {
-                    Task {
-                        await vm.loadMoreNovelResultsRespectingFilters(forceManualContinuation: true)
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            .padding()
-        } else {
-            ProgressView()
-                .padding()
-                .onAppear {
-                    Task {
-                        await vm.loadMoreNovelResultsRespectingFilters()
-                    }
-                }
-        }
-    }
-
-    @ViewBuilder
-    private func resultContent(columnCount: Int, waterfallWidth: CGFloat?, userColumnCount: Int) -> some View {
-        if store.isLoading && store.illustResults.isEmpty && store.novelResults.isEmpty && store.userResults.isEmpty {
-            SkeletonIllustWaterfallGrid(
-                columnCount: columnCount,
-                itemCount: skeletonItemCount,
-                width: waterfallWidth
-            )
-            .padding(.horizontal, 12)
-            .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-        } else if let error = store.error, store.illustResults.isEmpty && store.novelResults.isEmpty && store.userResults.isEmpty {
-            ContentUnavailableView("出错了", systemImage: "exclamationmark.triangle", description: Text(error.localizedDescription))
+    private func resultContent(metrics: GridMetrics, userColumnCount: Int) -> some View {
+        if selectedTab == 0 && vm.illustPager.isLoading && store.illustResults.isEmpty {
+            SkeletonIllustWaterfallGrid(columnCount: metrics.columnCount, itemCount: skeletonItemCount, width: metrics.contentWidth)
+                .padding(.horizontal, metrics.horizontalInset)
         } else if selectedTab == 0 {
-            illustTabContent(columnCount: columnCount, waterfallWidth: waterfallWidth)
+            illustTabContent(metrics: metrics)
         } else if selectedTab == 1 {
             novelTabContent
         } else {
@@ -171,128 +63,47 @@ struct SearchResultView: View {
         }
     }
 
-    @ViewBuilder
-    private func illustTabContent(columnCount: Int, waterfallWidth: CGFloat?) -> some View {
-        if vm.filteredIllusts.isEmpty && !store.illustResults.isEmpty && settingStore.blockedTags.contains(word) {
-            VStack(spacing: 20) {
-                Spacer()
-
-                Image(systemName: "eye.slash")
-                    .font(.system(size: 60))
-                    .foregroundColor(.secondary)
-
-                Text("标签 \"\(word)\" 已被屏蔽")
-                    .font(.title2)
-                    .foregroundColor(.primary)
-
-                Text("您已屏蔽此标签，因此没有显示相关插画")
-                    .font(.body)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal)
-
-                Button(action: {
-                    try? settingStore.removeBlockedTag(word)
-                }) {
-                    Text("取消屏蔽")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 48)
+    private func illustTabContent(metrics: GridMetrics) -> some View {
+        VStack(spacing: 12) {
+            if vm.filteredIllusts.isEmpty && !store.illustResults.isEmpty && settingStore.blockedTags.contains(word) {
+                VStack(spacing: 20) {
+                    Image(systemName: "eye.slash").font(.system(size: 60)).foregroundStyle(.secondary)
+                    Text("标签 \"\(word)\" 已被屏蔽").font(.title2)
+                    Text("您已屏蔽此标签，因此没有显示相关插画").foregroundStyle(.secondary)
+                    Button("取消屏蔽") { try? settingStore.removeBlockedTag(word) }
+                        .adaptiveGlassButtonStyle(color: themeManager.currentColor)
                 }
-                .adaptiveGlassButtonStyle(color: themeManager.currentColor)
-
-                Spacer()
-            }
-            .padding()
-            .frame(minHeight: 300)
-        } else if vm.filteredIllusts.isEmpty && !store.isLoading {
-            if store.illustHasMore {
-                VStack(spacing: 12) {
-                    Text("正在加载更多结果")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    illustLoadMoreFooter
-                }
+                .padding()
                 .frame(minHeight: 300)
-            } else {
-            ContentUnavailableView("没有找到插画", systemImage: "magnifyingglass", description: Text("尝试搜索其他标签"))
-                .frame(minHeight: 300)
+            } else if vm.filteredIllusts.isEmpty && vm.illustPager.hasLoaded && vm.illustPager.next == nil && vm.illustPager.error == nil {
+                ContentUnavailableView("没有找到插画", systemImage: "magnifyingglass", description: Text("尝试搜索其他标签"))
+                    .frame(minHeight: 300)
             }
-        } else {
-            LazyVStack(spacing: 12) {
-                WaterfallGrid(data: vm.filteredIllusts, columnCount: columnCount, width: waterfallWidth, aspectRatio: { $0.safeAspectRatio }) { illust, columnWidth in
-                    IllustDetailNavigationLink(
-                        illust: illust,
-                        context: vm.filteredIllusts,
-                        contextProvider: { vm.filteredIllusts },
-                        hasMore: { store.illustHasMore },
-                        loadMore: { await vm.loadMoreIllustResultsRespectingFilters(forceManualContinuation: true) }
-                    ) {
-                        IllustCard(
-                            illust: illust,
-                            columnCount: columnCount,
-                            columnWidth: columnWidth,
-                            showsBookmarkCount: vm.shouldShowIllustBookmarkCount,
-                            feedPreviewQuality: settingStore.userSetting.feedPreviewQuality,
-                            shouldBlur: vm.shouldBlurFromCache(for: illust),
-                            accentColor: themeManager.currentColor
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .onAppear {
-                        prefetchIllustsIfNeeded(from: illust, in: vm.filteredIllusts, quality: settingStore.userSetting.feedPreviewQuality, multiPagePrefetchCount: settingStore.userSetting.listMultiPagePrefetchCount, tracker: prefetchTracker)
-                    }
-                }
-
-                if store.illustHasMore && !store.isLoading {
-                    illustLoadMoreFooter
-                } else if !vm.filteredIllusts.isEmpty {
-                    Text(String(localized: "已经到底了"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .padding()
+            IllustFeedGrid(
+                items: vm.filteredIllusts,
+                metrics: metrics,
+                contextProvider: { vm.filteredIllusts },
+                hasMore: { vm.illustPager.next != nil },
+                loadMore: { await vm.loadMoreIllustResults() },
+                shouldBlur: { vm.shouldBlurFromCache(for: $0) },
+                showsBookmarkCount: vm.shouldShowIllustBookmarkCount
+            )
+            FeedFooter(pager: vm.illustPager, count: vm.filteredIllusts.count) { manual in
+                if vm.illustPager.failedRefresh {
+                    await vm.performIllustSearch()
+                } else {
+                    await vm.loadMoreIllustResults(manual: manual)
                 }
             }
-            .padding(.horizontal, 12)
         }
     }
 
-    @ViewBuilder
     private var novelTabContent: some View {
-        if vm.filteredNovels.isEmpty && !store.novelResults.isEmpty && !store.isLoading {
-            if store.novelHasMore {
-                VStack(spacing: 12) {
-                    Text("正在加载更多结果")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    novelLoadMoreFooter
-                }
-                .frame(minHeight: 300)
-            } else {
-                VStack(spacing: 20) {
-                    Spacer()
-
-                    Image(systemName: "book.closed")
-                        .font(.system(size: 60))
-                        .foregroundColor(.secondary)
-
-                    Text("没有找到小说")
-                        .font(.title2)
-                        .foregroundColor(.primary)
-
-                    Text("尝试搜索其他标签")
-                        .font(.body)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal)
-
-                    Spacer()
-                }
-                .frame(minHeight: 300)
+        VStack(spacing: 12) {
+            if vm.filteredNovels.isEmpty && vm.novelPager.hasLoaded && vm.novelPager.next == nil && vm.novelPager.error == nil {
+                ContentUnavailableView("没有找到小说", systemImage: "book.closed", description: Text("尝试搜索其他标签"))
+                    .frame(minHeight: 300)
             }
-        } else {
             LazyVStack(spacing: 12) {
                 ForEach(vm.filteredNovels) { novel in
                     NovelDetailNavigationLink(novel: novel) {
@@ -300,70 +111,31 @@ struct SearchResultView: View {
                     }
                     .buttonStyle(.plain)
                 }
-
-                if store.novelHasMore {
-                    novelLoadMoreFooter
-                } else if !vm.filteredNovels.isEmpty {
-                    Text(String(localized: "已经到底了"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .padding()
-                }
             }
             .padding(.horizontal)
+            FeedFooter(pager: vm.novelPager, count: vm.filteredNovels.count) { manual in
+                if vm.novelPager.failedRefresh {
+                    await vm.performNovelSearch(force: true)
+                } else {
+                    await vm.loadMoreNovelResults(manual: manual)
+                }
+            }
         }
     }
 
-    @ViewBuilder
     private func userTabContent(columnCount: Int) -> some View {
-        if vm.filteredUsers.isEmpty && !store.userResults.isEmpty && !store.isLoading {
-            VStack(spacing: 20) {
-                Spacer()
-
-                Image(systemName: "eye.slash")
-                    .font(.system(size: 60))
-                    .foregroundColor(.secondary)
-
-                Text("没有找到画师")
-                    .font(.title2)
-                    .foregroundColor(.primary)
-
-                Text("您已屏蔽所有搜索到的画师")
-                    .font(.body)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal)
-
-                Spacer()
+        VStack(spacing: 12) {
+            if vm.filteredUsers.isEmpty && !store.isLoading && store.userPager.next == nil && !store.userPager.isLoading && store.userPager.error == nil {
+                ContentUnavailableView("没有找到画师", systemImage: "person", description: Text("尝试搜索其他标签"))
+                    .frame(minHeight: 300)
             }
-            .frame(minHeight: 300)
-        } else {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columnCount), spacing: 12) {
-                ForEach(vm.filteredUsers, id: \.id) { userPreview in
-                    NavigationLink(value: PixivNavigationRoute.user(id: userPreview.user.id.stringValue)) {
-                        UserPreviewCard(userPreview: userPreview, accentColor: themeManager.currentColor)
-                    }
-                    .buttonStyle(.plain)
+            UserFeedGrid(users: vm.filteredUsers, columnCount: columnCount)
+            FeedFooter(pager: store.userPager, count: vm.filteredUsers.count) { manual in
+                if store.userPager.failedRefresh {
+                    await store.refreshUsers(word: word)
+                } else {
+                    await store.loadMoreUsers(word: word, manual: manual)
                 }
-            }
-            .padding(.horizontal)
-
-            if store.userHasMore {
-                ProgressView()
-                    #if os(macOS)
-                    .controlSize(.small)
-                    #endif
-                    .padding()
-                    .onAppear {
-                        Task {
-                            await store.loadMoreUsers(word: word)
-                        }
-                    }
-            } else if !vm.filteredUsers.isEmpty {
-                Text(String(localized: "已经到底了"))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding()
             }
         }
     }
@@ -393,14 +165,11 @@ struct SearchResultView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let dynamicColumnCount = ResponsiveGrid.columnCount(for: proxy.size.width, userSetting: settingStore.userSetting)
-            let userColumnCount = ResponsiveGrid.userColumnCount(for: proxy.size.width)
-            let horizontalPadding: CGFloat = 24
-            let availableWidth = proxy.size.width - horizontalPadding
-            let waterfallWidth = availableWidth > 0 ? availableWidth : nil
+            let metrics = GridMetrics(containerWidth: proxy.size.width, userSetting: settingStore.userSetting)
+            let userColumnCount = GridMetrics.users(containerWidth: proxy.size.width).columnCount
 
             ScrollView {
-                LazyVStack(spacing: 0) {
+                VStack(spacing: 0) {
                     Picker("类型", selection: $selectedTab) {
                         Text("插画").tag(0)
                         Text("小说").tag(1)
@@ -410,16 +179,22 @@ struct SearchResultView: View {
                     .padding(.horizontal)
                     .padding(.top, 8)
                     .padding(.bottom, 8)
-                    .onChange(of: selectedTab) { _, newValue in
-                        AppLog.search.debug("selectedTab changed to \(newValue)")
-                    }
 
-                    resultContent(columnCount: dynamicColumnCount, waterfallWidth: waterfallWidth, userColumnCount: userColumnCount)
+                    resultContent(metrics: metrics, userColumnCount: userColumnCount)
                 }
+            }
+            .feedRefreshable {
+                searchTask?.cancel()
+                vm.cancelRequests()
+                await vm.performCurrentTabSearch(selectedTab: selectedTab, force: true)
             }
             .illustDetailNavigationSourceScope()
             .navigationTitle(word)
             .toolbar { searchToolbar }
+            .onChange(of: accountStore.accountGeneration) { _, _ in
+                vm.resetResults(accountChanged: true)
+                scheduleSearch { await vm.performCurrentTabSearch(selectedTab: selectedTab) }
+            }
             .onChange(of: vm.sortOption) { _, _ in
                 guard selectedTab == 0 else { return }
                 scheduleSearch {
@@ -433,43 +208,32 @@ struct SearchResultView: View {
                 }
             }
             .onChange(of: vm.filterState) { _, _ in
-                scheduleSearch {
-                    await vm.performCurrentTabSearch(selectedTab: selectedTab)
-                }
+                vm.resetResults(accountChanged: false)
+                scheduleSearch { await vm.performCurrentTabSearch(selectedTab: selectedTab) }
             }
-            .onChange(of: store.illustResults) { _, _ in
-                vm.recalculateShouldBlurFlags()
-            }
-            .onAppear {
-                vm.recalculateShouldBlurFlags()
-            }
+            .onChange(of: store.illustResults) { _, _ in vm.recalculateFilteredResults() }
+            .onChange(of: store.novelResults) { _, _ in vm.recalculateFilteredResults() }
+            .onChange(of: store.userResultsRevision) { _, _ in vm.recalculateFilteredResults() }
+            .onAppear { vm.recalculateFilteredResults() }
             .onChange(of: selectedTab) { _, newValue in
                 AppLog.search.debug("selectedTab changed to \(newValue)")
-                if newValue == 1 {
-                    scheduleSearch {
-                        await vm.performNovelSearch()
-                    }
-                }
+                scheduleSearch { await vm.performCurrentTabSearch(selectedTab: newValue) }
             }
             .onAppear {
                 AppLog.search.debug("Appeared: word='\(word)', viewId=\(viewId)")
             }
             .task {
                 AppLog.search.debug("task started: word='\(word)', viewId=\(viewId)")
-                if store.illustResults.isEmpty && store.novelResults.isEmpty && store.userResults.isEmpty {
-                    AppLog.search.debug("performing search")
-                    await vm.performIllustSearch()
-                } else {
-                    AppLog.search.debug("skipping search - results already exist")
-                }
+                vm.cancelRequests()
+                await vm.performCurrentTabSearch(selectedTab: selectedTab)
             }
             .onDisappear {
                 searchTask?.cancel()
                 searchTask = nil
-                store.cancelBackgroundTasks()
+                vm.cancelRequests()
                 AppLog.search.debug("disappeared: word='\(word)', viewId=\(viewId)")
             }
-            .onFilterSettingsChange(from: settingStore, perform: vm.recalculateShouldBlurFlags)
+            .onFilterSettingsChange(from: settingStore, perform: vm.recalculateFilteredResults)
         }
     }
 }

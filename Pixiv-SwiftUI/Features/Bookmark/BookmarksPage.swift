@@ -17,12 +17,15 @@ struct BookmarksPage: View {
     @State private var prefetchTracker = PrefetchTracker()
     @State private var filteredBookmarksCache: [Illusts] = []
     @State private var blurredIDs: Set<Int> = []
-
-    private let cache = CacheManager.shared
+    @State private var displayItems: [BookmarkDisplayItem] = []
+    @State private var records: [Int: BookmarkCache] = [:]
+    @State private var deletedItems: [BookmarkDisplayItem] = []
 
     private var isCacheEnabled: Bool {
         settingStore.userSetting.bookmarkCacheEnabled
     }
+
+    private var isDeletedMode: Bool { isCacheEnabled && cacheFilter == .deleted }
 
     private var currentFilteredBookmarks: [Illusts] {
         let base = settingStore.filterIllusts(store.bookmarks)
@@ -37,11 +40,25 @@ struct BookmarksPage: View {
     }
 
     private func recalculateCaches() {
-        filteredBookmarksCache = currentFilteredBookmarks
-        blurredIDs = Set(filteredBookmarksCache.lazy.filter { settingStore.userSetting.shouldBlurIllust($0) }.map(\.id))
+        filteredBookmarksCache = isDeletedMode ? [] : currentFilteredBookmarks
+        var blurred = Set(filteredBookmarksCache.lazy.filter { settingStore.userSetting.shouldBlurIllust($0) }.map(\.id))
+        var result = filteredBookmarksCache.map(BookmarkDisplayItem.normal)
+        if isCacheEnabled && cacheFilter != .normal {
+            for item in deletedItems {
+                guard case let .deleted(illust, record) = item,
+                      record.bookmarkRestrict == store.bookmarkRestrict else { continue }
+                if contentType == .manga && !illust.isManga { continue }
+                if contentType == .illust && illust.isManga { continue }
+                if settingStore.userSetting.shouldBlurIllust(illust) { blurred.insert(illust.id) }
+                result.append(item)
+            }
+        }
+        blurredIDs = blurred
+        displayItems = result
     }
 
     private func loadMoreForDetail() async {
+        guard !isDeletedMode else { return }
         await store.loadMoreBookmarks()
         guard !Task.isCancelled else { return }
         recalculateCaches()
@@ -51,27 +68,29 @@ struct BookmarksPage: View {
         filteredBookmarksCache
     }
 
-    private var deletedBookmarks: [BookmarkCache] {
-        bookmarkCacheStore.cachedBookmarks.filter { $0.isDeleted }
+    private func updateRecords() {
+        var index: [Int: BookmarkCache] = [:]
+        var deleted: [BookmarkDisplayItem] = []
+        if isCacheEnabled {
+            let owner = accountStore.currentUserId
+            for record in bookmarkCacheStore.cachedBookmarks where record.ownerId == owner {
+                guard index[record.illustId] == nil else { continue }
+                index[record.illustId] = record
+                if record.isDeleted, let item = record.getIllust(), !settingStore.filterIllusts([item]).isEmpty {
+                    deleted.append(.deleted(item, record))
+                }
+            }
+        }
+        records = index
+        deletedItems = deleted
+        recalculateCaches()
     }
 
-    private var displayItems: [BookmarkDisplayItem] {
-        switch cacheFilter {
-        case .all:
-            var items = filteredBookmarks.map { BookmarkDisplayItem.normal($0) }
-            let deletedItems = deletedBookmarks.compactMap { cache -> BookmarkDisplayItem? in
-                guard let illust = cache.getIllust() else { return nil }
-                return .deleted(illust, cache)
-            }
-            items.append(contentsOf: deletedItems)
-            return items
-        case .normal:
-            return filteredBookmarks.map { .normal($0) }
-        case .deleted:
-            return deletedBookmarks.compactMap { cache -> BookmarkDisplayItem? in
-                guard let illust = cache.getIllust() else { return nil }
-                return .deleted(illust, cache)
-            }
+    private func refresh() async {
+        if isDeletedMode {
+            bookmarkCacheStore.loadCachedBookmarks(for: accountStore.currentUserId)
+        } else {
+            await store.refreshBookmarks()
         }
     }
 
@@ -118,31 +137,17 @@ struct BookmarksPage: View {
     }
 
     private var bookmarksContent: some View {
-        GeometryReader { proxy in
-            let dynamicColumnCount = ResponsiveGrid.columnCount(for: proxy.size.width, userSetting: settingStore.userSetting)
-            let horizontalPadding: CGFloat = 24
-            let availableWidth = proxy.size.width - horizontalPadding
-            let waterfallWidth = availableWidth > 0 ? availableWidth : nil
-
-            ScrollView {
-                VStack(spacing: 12) {
-                    if store.isLoadingBookmarks && store.bookmarks.isEmpty {
+        FeedScrollView(refresh: refresh) { metrics in
+                    if !isDeletedMode && store.isLoadingBookmarks && store.bookmarks.isEmpty {
                         SkeletonIllustWaterfallGrid(
-                            columnCount: dynamicColumnCount,
+                            columnCount: metrics.columnCount,
                             itemCount: skeletonItemCount,
-                            width: waterfallWidth
+                            width: metrics.contentWidth
                         )
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, metrics.horizontalInset)
                         .frame(minHeight: 400)
                         .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-                    } else if let error = store.error, store.bookmarks.isEmpty {
-                        ErrorStateView(message: error.localizedDescription, retryAction: {
-                            Task {
-                                await store.refreshBookmarks()
-                            }
-                        })
-                        .frame(maxWidth: .infinity, minHeight: 200)
-                    } else if store.bookmarks.isEmpty {
+                    } else if displayItems.isEmpty && (isDeletedMode || (store.nextUrlBookmarks == nil && store.error == nil)) {
                         VStack(spacing: 16) {
                             Image(systemName: "bookmark.slash")
                                 .font(.largeTitle)
@@ -153,56 +158,21 @@ struct BookmarksPage: View {
                         .frame(maxWidth: .infinity, minHeight: 400)
                         .padding(.top, 50)
                     } else {
-                        if isCacheEnabled && cacheFilter != .normal {
-                            WaterfallGrid(data: displayItems, columnCount: dynamicColumnCount, width: waterfallWidth, aspectRatio: { $0.aspectRatio }) { item, columnWidth in
-                                bookmarkItemView(item: item, columnWidth: columnWidth, columnCount: dynamicColumnCount)
-                            }
-                            .padding(.horizontal, 12)
-                            .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-                        } else {
-                            WaterfallGrid(data: filteredBookmarks, columnCount: dynamicColumnCount, width: waterfallWidth, aspectRatio: { $0.safeAspectRatio }) { illust, columnWidth in
-                                IllustDetailNavigationLink(
-                                    illust: illust,
-                                    context: filteredBookmarks,
-                                    contextProvider: { filteredBookmarksCache },
-                                    hasMore: { store.nextUrlBookmarks != nil },
-                                    loadMore: loadMoreForDetail
-                                ) {
-                                    bookmarkCardView(illust: illust, columnWidth: columnWidth, columnCount: dynamicColumnCount, isDeleted: false)
-                                }
-                                .buttonStyle(.plain)
-                                .onAppear {
-                                    prefetchIllustsIfNeeded(from: illust, in: filteredBookmarks, quality: settingStore.userSetting.feedPreviewQuality, multiPagePrefetchCount: settingStore.userSetting.listMultiPagePrefetchCount, tracker: prefetchTracker)
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .transition(.opacity.animation(.easeInOut(duration: 0.25)))
+                        WaterfallGrid(data: displayItems, metrics: metrics, aspectRatio: { $0.aspectRatio }) { item, width, index in
+                            bookmarkItemView(item: item, columnWidth: width, index: index)
                         }
-
-                        if store.nextUrlBookmarks != nil {
-                            LazyVStack {
-                                ProgressView()
-                                    .padding()
-                                    .id(store.nextUrlBookmarks)
-                                    .onAppear {
-                                        Task {
-                                            await store.loadMoreBookmarks()
-                                        }
-                                    }
+                        .padding(.horizontal, metrics.horizontalInset)
+                    }
+                    if !isDeletedMode && (!store.bookmarks.isEmpty || !store.isLoadingBookmarks) {
+                        FeedFooter(pager: store.pager, count: filteredBookmarks.count) { manual in
+                            if store.pager.failedRefresh {
+                                await store.refreshBookmarks()
+                            } else {
+                                await store.loadMoreBookmarks(manual: manual)
                             }
-                        } else if !displayItems.isEmpty {
-                            Text(String(localized: "已经到底了"))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                                .padding()
                         }
                     }
-                }
-            }
-            .refreshable {
-                await store.refreshBookmarks()
-            }
-            .illustDetailNavigationSourceScope()
+        }
             .navigationTitle(initialRestrict == nil ? String(localized: "收藏") : (initialRestrict == "public" ? String(localized: "公开收藏") : String(localized: "非公开收藏")))
             .pixivNavigationDestinations(using: navigationRouter)
             .onChange(of: accountStore.navigationRequest, initial: true) { _, newValue in
@@ -216,7 +186,7 @@ struct BookmarksPage: View {
                                 illust: illust,
                                 context: filteredBookmarks,
                                 contextProvider: { filteredBookmarksCache },
-                                hasMore: { store.nextUrlBookmarks != nil },
+                                hasMore: { !isDeletedMode && store.nextUrlBookmarks != nil },
                                 loadMore: loadMoreForDetail
                             )
                         )
@@ -225,13 +195,8 @@ struct BookmarksPage: View {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .refreshCurrentPage)) { _ in
-                if isLoggedIn {
-                    Task {
-                        await store.refreshBookmarks()
-                    }
-                }
+                if isLoggedIn { Task { await refresh() } }
             }
-        }
     }
 
     var body: some View {
@@ -274,7 +239,7 @@ struct BookmarksPage: View {
                 #if os(macOS)
                 ToolbarItem {
                     RefreshButton(refreshAction: {
-                        await store.refreshBookmarks(userId: accountStore.currentAccount?.userId ?? "")
+                        await refresh()
                     })
                 }
                 #endif
@@ -288,31 +253,21 @@ struct BookmarksPage: View {
                 )
                 #endif
             }
-            .onChange(of: contentType) { _, _ in
-                store.cancelCurrentFetch()
-                store.nextUrlBookmarks = nil
-                let restrict = selectedRestrict == .publicAccess ? "public" : "private"
-                store.bookmarkRestrict = restrict
-                Task {
-                    await store.fetchBookmarks(userId: accountStore.currentAccount?.userId ?? "", forceRefresh: false)
-                }
-            }
             .onChange(of: selectedRestrict) { _, newValue in
                 let restrict = newValue == .publicAccess ? "public" : "private"
                 store.cancelCurrentFetch()
                 store.bookmarks = []
-                store.nextUrlBookmarks = nil
                 store.bookmarkRestrict = restrict
+                recalculateCaches()
                 Task {
                     await store.fetchBookmarks(userId: accountStore.currentAccount?.userId ?? "")
                 }
             }
             .onChange(of: accountStore.accountGeneration) { _, _ in
                 navigationRouter.popToRoot()
+                store.cancelCurrentFetch()
+                store.bookmarks = []
                 if isLoggedIn {
-                    store.cancelCurrentFetch()
-                    store.bookmarks = []
-                    store.nextUrlBookmarks = nil
                     bookmarkCacheStore.loadCachedBookmarks(for: accountStore.currentUserId)
                     Task {
                         await store.fetchBookmarks(userId: accountStore.currentAccount?.userId ?? "")
@@ -324,44 +279,52 @@ struct BookmarksPage: View {
             .onChange(of: contentType) { _, _ in
                 recalculateCaches()
             }
-            .onChange(of: store.bookmarks) { _, _ in
+            .onChange(of: store.bookmarksRevision) { _, _ in
                 recalculateCaches()
             }
+            .onChange(of: bookmarkCacheStore.recordsVersion) { updateRecords() }
+            .onChange(of: cacheFilter) { recalculateCaches() }
+            .onChange(of: isCacheEnabled) { updateRecords() }
             .onAppear {
-                recalculateCaches()
-                if let initialRestrict = initialRestrict {
-                    store.bookmarkRestrict = initialRestrict
-                }
+                if let initialRestrict { store.bookmarkRestrict = initialRestrict }
                 if isLoggedIn, isCacheEnabled {
                     bookmarkCacheStore.loadCachedBookmarks(for: accountStore.currentUserId)
+                } else {
+                    recalculateCaches()
                 }
             }
             .task {
                 guard isLoggedIn else { return }
-                guard store.bookmarks.isEmpty else { return }
+                guard !store.pager.hasLoaded, !store.pager.isLoading, store.pager.error == nil else { return }
+                if let initialRestrict { store.bookmarkRestrict = initialRestrict }
                 await store.fetchBookmarks(userId: accountStore.currentUserId)
             }
-            .onFilterSettingsChange(from: settingStore, perform: recalculateCaches)
+            .onFilterSettingsChange(from: settingStore, perform: updateRecords)
             .environment(\.pixivNavigationRouter, navigationRouter)
         }
     }
 
     @ViewBuilder
-    private func bookmarkItemView(item: BookmarkDisplayItem, columnWidth: CGFloat, columnCount: Int) -> some View {
+    private func bookmarkItemView(item: BookmarkDisplayItem, columnWidth: CGFloat, index: Int) -> some View {
         switch item {
         case .normal(let illust):
             IllustDetailNavigationLink(
                 illust: illust,
                 context: filteredBookmarks,
                 contextProvider: { filteredBookmarksCache },
-                hasMore: { store.nextUrlBookmarks != nil },
+                hasMore: { !isDeletedMode && store.nextUrlBookmarks != nil },
                 loadMore: loadMoreForDetail
             ) {
-                bookmarkCardView(illust: illust, columnWidth: columnWidth, columnCount: columnCount, isDeleted: false)
+                bookmarkCardView(illust: illust, columnWidth: columnWidth, isDeleted: false)
             }
             .buttonStyle(.plain)
+            .onAppear {
+                prefetchIllustsIfNeeded(from: illust, in: filteredBookmarks, quality: settingStore.userSetting.feedPreviewQuality,
+                                        multiPagePrefetchCount: settingStore.userSetting.listMultiPagePrefetchCount,
+                                        tracker: prefetchTracker, index: index, revision: store.pager.generation)
+            }
         case .deleted(let illust, let cache):
-                bookmarkCardView(illust: illust, columnWidth: columnWidth, columnCount: columnCount, isDeleted: true, cache: cache)
+            bookmarkCardView(illust: illust, columnWidth: columnWidth, isDeleted: true, cache: cache)
                 .onTapGesture {
                     navigationRouter.push(.deletedBookmark(illustID: cache.illustId, ownerID: cache.ownerId))
                 }
@@ -373,33 +336,19 @@ struct BookmarksPage: View {
     }
 
     @ViewBuilder
-    private func bookmarkCardView(illust: Illusts, columnWidth: CGFloat, columnCount: Int, isDeleted: Bool, cache: BookmarkCache? = nil) -> some View {
-        let cacheStatus: BookmarkCacheStatus = {
-            if let cache = cache ?? bookmarkCacheStore.getCacheRecord(illustId: illust.id) {
-                if cache.imagePreloaded {
-                    return .cached(cache.quality)
-                } else {
-                    return .notCached
-                }
-            }
-            return .none
-        }()
-
-        BookmarkCard(
+    private func bookmarkCardView(illust: Illusts, columnWidth: CGFloat, isDeleted: Bool, cache: BookmarkCache? = nil) -> some View {
+        let presentation = BookmarkPresentation(record: cache ?? records[illust.id], isDeleted: isDeleted, enabled: isCacheEnabled)
+        IllustCard(
             illust: illust,
-            columnCount: columnCount,
+            bookmark: presentation,
             columnWidth: columnWidth,
             expiration: DefaultCacheExpiration.bookmarks,
-            isDeleted: isDeleted,
-            cacheStatus: cacheStatus,
             feedPreviewQuality: settingStore.userSetting.feedPreviewQuality,
             shouldBlur: blurredIDs.contains(illust.id),
-            bookmarkCacheEnabled: isCacheEnabled,
             accentColor: themeManager.currentColor,
             onBookmarkChanged: isDeleted ? nil : { changedIllust in
                 guard !changedIllust.isBookmarked else { return }
                 store.removeBookmark(illustId: changedIllust.id)
-                recalculateCaches()
             }
         )
     }

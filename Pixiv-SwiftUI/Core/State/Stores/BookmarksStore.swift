@@ -7,46 +7,33 @@ import os.log
 @MainActor
 @Observable
 class BookmarksStore {
-    var bookmarks: [Illusts] = []
-    var isLoadingBookmarks = false
-    var error: AppError?
+    private(set) var bookmarksRevision: UInt = 0
+    var bookmarks: [Illusts] = [] {
+        didSet { bookmarksRevision &+= 1 }
+    }
+    let pager = FeedPagination<String>()
+    var isLoadingBookmarks: Bool { pager.isLoading }
+    var error: AppError? { pager.error }
+    var nextUrlBookmarks: String? { pager.next }
     var bookmarkRestrict: String = "public"
-
-    var nextUrlBookmarks: String?
-    private var loadingNextUrl: String?
 
     private let api = PixivAPI.shared
     private let cache: CacheStorageProtocol
     private let authSession: AuthSessionProtocol
     private let settings: AppSettingsProtocol
-
     private let expiration: CacheExpiration = .minutes(5)
-    private var fetchGeneration: UInt = 0
 
-    init(
-        authSession: AuthSessionProtocol = AccountStore.shared,
-        settings: AppSettingsProtocol = UserSettingStore.shared,
-        cache: CacheStorageProtocol = CacheManager.shared
-    ) {
+    init(authSession: AuthSessionProtocol = AccountStore.shared, settings: AppSettingsProtocol = UserSettingStore.shared, cache: CacheStorageProtocol = CacheManager.shared) {
         self.authSession = authSession
         self.settings = settings
         self.cache = cache
     }
 
-    func cancelCurrentFetch() {
-        AppLog.bookmark.debug("取消当前请求")
-        fetchGeneration &+= 1
-        loadingNextUrl = nil
-        isLoadingBookmarks = false
-        error = nil
-    }
+    func cancelCurrentFetch() { pager.reset() }
 
     func removeBookmark(illustId: Int) {
-        fetchGeneration &+= 1
-        loadingNextUrl = nil
-        isLoadingBookmarks = false
+        pager.cancel()
         bookmarks.removeAll { $0.id == illustId }
-
         let userId = authSession.currentUserId
         guard !userId.isEmpty else { return }
         for restrict in ["public", "private"] {
@@ -55,131 +42,65 @@ class BookmarksStore {
     }
 
     func fetchBookmarks(userId: String, forceRefresh: Bool = false) async {
-        let requestAccountGeneration = authSession.accountGeneration
-        let requestUserId = userId
-        let capturedRestrict = self.bookmarkRestrict
-        let cacheKey = CacheManager.bookmarksKey(userId: userId, restrict: capturedRestrict)
-
-        AppLog.bookmark.debug("fetchBookmarks: restrict=\(capturedRestrict, privacy: .public), userId=\(userId, privacy: .public), forceRefresh=\(forceRefresh)")
-
-        guard requestAccountGeneration == authSession.accountGeneration,
-              requestUserId == authSession.currentUserId else { return }
-
-        if !forceRefresh {
-            if let cached: ([Illusts], String?) = cache.get(forKey: cacheKey) {
-                AppLog.bookmark.debug("从缓存加载: key=\(cacheKey, privacy: .public), count=\(cached.0.count)")
-                self.bookmarks = cached.0
-                self.nextUrlBookmarks = cached.1
-                return
-            }
-            guard !isLoadingBookmarks else {
-                AppLog.bookmark.debug("跳过: 已在加载中")
-                return
-            }
-        } else if isLoadingBookmarks {
-            cancelCurrentFetch()
+        let generation = authSession.accountGeneration
+        let restrict = bookmarkRestrict
+        guard isCurrentAccount(userId, generation), forceRefresh || !pager.isLoading else { return }
+        let token = pager.beginRefresh()
+        let key = CacheManager.bookmarksKey(userId: userId, restrict: restrict)
+        if !forceRefresh, let cached: ([Illusts], String?) = cache.get(forKey: key) {
+            var seen = Set<Int>()
+            bookmarks = cached.0.filter { seen.insert($0.id).inserted }
+            pager.succeed(token, next: cached.1, added: bookmarks.count)
+            return
         }
-
-        let requestGeneration = fetchGeneration
-        isLoadingBookmarks = true
-        error = nil
-        defer {
-            if requestGeneration == fetchGeneration && requestAccountGeneration == authSession.accountGeneration {
-                isLoadingBookmarks = false
-            }
-        }
-
         do {
-            AppLog.bookmark.debug("开始网络请求: restrict=\(capturedRestrict, privacy: .public)")
-            let (illusts, nextUrl) = try await api.userAPI.getUserBookmarksIllusts(userId: userId, restrict: capturedRestrict)
-
-            guard requestGeneration == self.fetchGeneration,
-                  requestAccountGeneration == self.authSession.accountGeneration,
-                  requestUserId == self.authSession.currentUserId,
-                  capturedRestrict == self.bookmarkRestrict else {
-                AppLog.bookmark.debug("丢弃结果: restrict已改变, captured=\(capturedRestrict, privacy: .public), current=\(self.bookmarkRestrict, privacy: .public)")
-                return
-            }
-
-            AppLog.bookmark.info("请求完成: restrict=\(capturedRestrict, privacy: .public), count=\(illusts.count)")
-            self.bookmarks = illusts
-            self.nextUrlBookmarks = nextUrl
-            cache.set((illusts, nextUrl), forKey: cacheKey, expiration: expiration)
-
-            Task { [weak self] in
-                await self?.syncToBookmarkCache(illusts: illusts, userId: userId, restrict: capturedRestrict)
-            }
+            let (items, next) = try await api.userAPI.getUserBookmarksIllusts(userId: userId, restrict: restrict)
+            guard pager.isCurrent(token), isCurrentAccount(userId, generation), bookmarkRestrict == restrict else { return }
+            try Task.checkCancellation()
+            var seen = Set<Int>()
+            bookmarks = items.filter { seen.insert($0.id).inserted }
+            pager.succeed(token, next: next, added: bookmarks.count)
+            cache.set((bookmarks, next), forKey: key, expiration: expiration)
+            await syncToBookmarkCache(illusts: bookmarks, userId: userId, restrict: restrict)
         } catch {
-            guard requestGeneration == self.fetchGeneration,
-                  requestAccountGeneration == self.authSession.accountGeneration,
-                  requestUserId == self.authSession.currentUserId else { return }
-            self.error = AppError.unknown(error)
-            AppLog.bookmark.error("Failed to fetch bookmarks: \(error.localizedDescription, privacy: .public)")
+            guard pager.isCurrent(token), isCurrentAccount(userId, generation) else { return }
+            pager.fail(token, error: error)
         }
     }
 
     func refreshBookmarks(userId: String? = nil) async {
-        let targetUserId: String
-        if let userId, !userId.isEmpty {
-            targetUserId = userId
-        } else {
-            targetUserId = authSession.currentUserId
-        }
-        async let fetch: Void = fetchBookmarks(userId: targetUserId, forceRefresh: true)
-        async let minDuration: Void = Task.sleep(for: .milliseconds(1000))
-        _ = try? await (fetch, minDuration)
+        let target = userId.flatMap { $0.isEmpty ? nil : $0 } ?? authSession.currentUserId
+        async let fetch: Void = fetchBookmarks(userId: target, forceRefresh: true)
+        async let delay: Void = Task.sleep(for: .milliseconds(1000))
+        _ = try? await (fetch, delay)
     }
 
-    func loadMoreBookmarks() async {
-        guard let nextUrl = nextUrlBookmarks, !isLoadingBookmarks else { return }
-        if nextUrl == loadingNextUrl { return }
-
-        let requestGeneration = fetchGeneration
-        let requestAccountGeneration = authSession.accountGeneration
-        let requestUserId = authSession.currentUserId
-        let requestRestrict = bookmarkRestrict
-
-        loadingNextUrl = nextUrl
-        isLoadingBookmarks = true
-        defer {
-            if requestGeneration == fetchGeneration && requestAccountGeneration == authSession.accountGeneration {
-                isLoadingBookmarks = false
-            }
-        }
-
+    func loadMoreBookmarks(manual: Bool = false) async {
+        guard let next = pager.next, let token = pager.beginAppend(manual: manual) else { return }
+        let generation = authSession.accountGeneration
+        let userId = authSession.currentUserId
+        let restrict = bookmarkRestrict
         do {
-            let response: IllustsResponseDTO = try await api.fetchNext(urlString: nextUrl)
-            guard requestGeneration == self.fetchGeneration,
-                  requestAccountGeneration == self.authSession.accountGeneration,
-                  requestUserId == self.authSession.currentUserId,
-                  requestRestrict == self.bookmarkRestrict else {
-                loadingNextUrl = nil
-                return
-            }
-            self.bookmarks.append(contentsOf: response.illusts.map { $0.toDomain() })
-            self.nextUrlBookmarks = response.nextUrl
-            loadingNextUrl = nil
-
-            await syncToBookmarkCache(illusts: response.illusts.map { $0.toDomain() }, userId: authSession.currentUserId, restrict: bookmarkRestrict)
+            let response: IllustsResponseDTO = try await api.fetchNext(urlString: next)
+            guard pager.isCurrent(token), isCurrentAccount(userId, generation), bookmarkRestrict == restrict else { return }
+            try Task.checkCancellation()
+            var seen = Set(bookmarks.map(\.id))
+            let added = response.illusts.map { $0.toDomain() }.filter { seen.insert($0.id).inserted }
+            bookmarks.append(contentsOf: added)
+            pager.succeed(token, next: response.nextUrl, added: added.count)
+            await syncToBookmarkCache(illusts: added, userId: userId, restrict: restrict)
         } catch {
-            guard requestGeneration == self.fetchGeneration,
-                  requestAccountGeneration == self.authSession.accountGeneration,
-                  requestUserId == self.authSession.currentUserId else { return }
-            self.error = AppError.unknown(error)
-            AppLog.bookmark.error("Failed to load more bookmarks: \(error.localizedDescription, privacy: .public)")
-            loadingNextUrl = nil
+            guard pager.isCurrent(token), isCurrentAccount(userId, generation) else { return }
+            pager.fail(token, error: error)
         }
+    }
+
+    private func isCurrentAccount(_ userId: String, _ generation: UInt) -> Bool {
+        authSession.accountGeneration == generation && authSession.currentUserId == userId
     }
 
     private func syncToBookmarkCache(illusts: [Illusts], userId: String, restrict: String) async {
         guard settings.bookmarkCacheEnabled else { return }
-
-        await MainActor.run {
-            BookmarkCacheStore.shared.batchAddOrUpdateCache(
-                illusts: illusts,
-                ownerId: userId,
-                bookmarkRestrict: restrict
-            )
-        }
+        BookmarkCacheStore.shared.batchAddOrUpdateCache(illusts: illusts, ownerId: userId, bookmarkRestrict: restrict)
     }
 }

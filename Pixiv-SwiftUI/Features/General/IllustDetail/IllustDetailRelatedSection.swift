@@ -1,336 +1,139 @@
 import SwiftUI
-import os.log
+
+@MainActor
+@Observable
+final class RelatedIllustStore {
+    let pager = FeedPagination<String>()
+    private(set) var illusts: [Illusts] = []
+    private let illustId: Int
+    private let accountStore: AccountStore
+    private let settingStore: UserSettingStore
+    private let api: PixivAPI
+
+    init(illustId: Int, accountStore: AccountStore, settingStore: UserSettingStore, api: PixivAPI) {
+        self.illustId = illustId
+        self.accountStore = accountStore
+        self.settingStore = settingStore
+        self.api = api
+    }
+
+    func reset() {
+        pager.reset()
+        illusts = []
+    }
+
+    func fetch() async {
+        let token = pager.beginRefresh()
+        let accountGeneration = accountStore.accountGeneration
+        let userId = accountStore.currentUserId
+        do {
+            let response = try await api.illustAPI.getRelatedIllusts(illustId: illustId)
+            guard pager.isCurrent(token), accountStore.accountGeneration == accountGeneration,
+                  accountStore.currentUserId == userId else { return }
+            var seen: Set<Int> = [illustId]
+            let items = response.illusts.filter { seen.insert($0.id).inserted }
+            illusts = items
+            pager.succeed(token, next: response.nextUrl, added: settingStore.filterIllusts(items).count)
+        } catch {
+            guard pager.isCurrent(token), accountStore.accountGeneration == accountGeneration,
+                  accountStore.currentUserId == userId else { return }
+            pager.fail(token, error: error)
+        }
+    }
+
+    func loadMore(manual: Bool = false) async {
+        guard let cursor = pager.next, let token = pager.beginAppend(manual: manual) else { return }
+        let accountGeneration = accountStore.accountGeneration
+        let userId = accountStore.currentUserId
+        do {
+            let response = try await api.illustAPI.getIllustsByURL(cursor)
+            guard pager.isCurrent(token), accountStore.accountGeneration == accountGeneration,
+                  accountStore.currentUserId == userId else { return }
+            var seen = Set(illusts.map(\.id))
+            seen.insert(illustId)
+            let items = response.illusts.filter { seen.insert($0.id).inserted }
+            illusts.append(contentsOf: items)
+            pager.succeed(token, next: response.nextUrl, added: settingStore.filterIllusts(items).count)
+        } catch {
+            guard pager.isCurrent(token), accountStore.accountGeneration == accountGeneration,
+                  accountStore.currentUserId == userId else { return }
+            pager.fail(token, error: error)
+        }
+    }
+}
 
 struct IllustDetailRelatedSection: View {
-    let illustId: Int
     let isLoggedIn: Bool
-
-    @Binding var relatedIllusts: [Illusts]
-    @Binding var isLoadingRelated: Bool
-    @Binding var isFetchingMoreRelated: Bool
-    @Binding var relatedNextUrl: String?
-    @Binding var hasMoreRelated: Bool
-    @Binding var relatedIllustError: String?
-
-    @Environment(UserSettingStore.self) var settingStore
-    @Environment(ThemeManager.self) private var themeManager
-
+    let store: RelatedIllustStore
     let width: CGFloat
+    @Environment(UserSettingStore.self) private var settingStore
+    @State private var isNearViewport = false
 
-    private var actualColumnCount: Int {
-        #if os(macOS)
-        // 在详情页侧边栏中，调整列数触发阈值以适应较窄的宽度
-        if width < 450 {
-            return 3
-        } else if width < 750 {
-            return 4
-        } else {
-            return 5
-        }
-        #else
-        return dynamicColumnCount
-        #endif
-    }
-
-    private var currentFilteredIllusts: [Illusts] {
-        settingStore.filterIllusts(relatedIllusts)
-    }
-
-    @State private var dynamicColumnCount: Int = 2
-    @State private var loadMoreError: String?
-    @State private var prefetchTracker = PrefetchTracker()
-    @State private var filteredIllusts: [Illusts] = []
-    @State private var shouldBlurFlags: [Bool] = []
-    @State private var shouldHideFlags: [Bool] = []
-
-    private func recalculateCaches() {
-        filteredIllusts = currentFilteredIllusts
-        shouldBlurFlags = filteredIllusts.map { settingStore.userSetting.shouldBlurIllust($0) }
-        shouldHideFlags = filteredIllusts.map { settingStore.userSetting.shouldHideIllust($0) }
-    }
-
-    private func shouldBlur(for illust: Illusts) -> Bool {
-        guard let index = filteredIllusts.firstIndex(where: { $0.id == illust.id }),
-              index < shouldBlurFlags.count
-        else { return false }
-        return shouldBlurFlags[index]
-    }
-
-    private func shouldHide(for illust: Illusts) -> Bool {
-        guard let index = filteredIllusts.firstIndex(where: { $0.id == illust.id }),
-              index < shouldHideFlags.count
-        else { return false }
-        return shouldHideFlags[index]
-    }
+    private var filteredIllusts: [Illusts] { settingStore.filterIllusts(store.illusts) }
+    private var metrics: GridMetrics { GridMetrics(containerWidth: width, userSetting: settingStore.userSetting) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Divider()
-                .padding(.horizontal)
-                .padding(.bottom, 8)
-
+            Divider().padding(.horizontal).padding(.bottom, 8)
             Text("相关推荐")
                 .font(.headline)
                 .foregroundColor(.secondary)
                 .padding(.horizontal)
+                .onGeometryChange(for: Bool.self) { proxy in
+                    let frame = proxy.frame(in: .scrollView)
+                    guard let bounds = proxy.bounds(of: .scrollView) else { return false }
+                    return frame.minY < bounds.height + 400 && frame.maxY > -400
+                } action: { near in
+                    isNearViewport = near
+                    if near { loadInitialIfNeeded() }
+                }
 
             if !isLoggedIn {
-                notLoggedInView
-            } else if isLoadingRelated {
-                loadingView
-            } else if relatedIllustError != nil {
-                errorView
-            } else if relatedIllusts.isEmpty {
-                // 如果原始列表为空，显示暂无数据
-                emptyView
-            } else if filteredIllusts.isEmpty && !relatedIllusts.isEmpty {
-                // 如果被过滤光了，显示过滤提示
-                VStack(spacing: 8) {
-                    Text("由于设置，部分内容已被过滤")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    if hasMoreRelated {
-                        ProgressView()
-                            .onAppear {
-                                Task {
-                                    await loadMoreRelatedIllusts()
-                                }
-                            }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding()
-            } else {
-                illustsGridView
-                    .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-            }
-        }
-        .frame(maxWidth: width)
-        .padding(.bottom, 30)
-        .onChange(of: relatedIllusts) { _, _ in
-            recalculateCaches()
-        }
-        .onAppear {
-            recalculateCaches()
-            AppLog.illust.debug("onAppear - relatedCount: \(relatedIllusts.count), isLoggedIn: \(isLoggedIn)")
-            if isLoggedIn && relatedIllusts.isEmpty && !isLoadingRelated {
-                fetchRelatedIllusts()
-            }
-        }
-        .onFilterSettingsChange(from: settingStore, perform: recalculateCaches)
-    }
-
-    private var notLoggedInView: some View {
-        HStack {
-            Spacer()
-            VStack(spacing: 8) {
-                Image(systemName: "person.crop.circle.badge.questionmark")
-                    .font(.system(size: 32))
-                    .foregroundColor(.secondary)
                 Text("请登录后查看相关推荐")
-                    .font(.subheadline)
                     .foregroundColor(.secondary)
-            }
-            Spacer()
-        }
-        .frame(height: 150)
-    }
-
-    private var loadingView: some View {
-        SkeletonIllustWaterfallGrid(
-            columnCount: actualColumnCount,
-            itemCount: actualColumnCount * 2,
-            aspectRatio: 1.0,
-            width: width - 24
-        )
-        .padding(.horizontal, 12)
-        .frame(minHeight: 300)
-        .transition(.opacity.animation(.easeInOut(duration: 0.25)))
-    }
-
-    private var errorView: some View {
-        ErrorStateView(message: relatedIllustError ?? "未知错误") {
-            fetchRelatedIllusts()
-        }
-        .frame(minHeight: 300)
-    }
-
-    private var emptyView: some View {
-        HStack {
-            Spacer()
-            Text("暂无相关推荐")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-            Spacer()
-        }
-        .frame(minHeight: 300)
-    }
-
-    private var illustsGridView: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            WaterfallGrid(
-                data: filteredIllusts,
-                columnCount: actualColumnCount,
-                width: width - 24,
-                aspectRatio: { $0.safeAspectRatio }
-            ) { relatedIllust, columnWidth in
-                IllustDetailNavigationLink(
-                    illust: relatedIllust,
-                    context: filteredIllusts,
-                    contextProvider: { currentFilteredIllusts },
-                    hasMore: { hasMoreRelated },
-                    loadMore: { await loadMoreRelatedIllusts() }
-                ) {
-                    if shouldHide(for: relatedIllust) {
-                        Color.clear
-                            .frame(height: 0)
-                    } else {
-                        IllustCard(
-                            illust: relatedIllust,
-                            columnCount: actualColumnCount,
-                            columnWidth: columnWidth,
-                            expiration: DefaultCacheExpiration.illustDetail,
-                            feedPreviewQuality: settingStore.userSetting.feedPreviewQuality,
-                            shouldBlur: shouldBlur(for: relatedIllust),
-                            accentColor: themeManager.currentColor
-                        )
-                    }
+                    .frame(maxWidth: .infinity, minHeight: 150)
+            } else if !store.pager.hasLoaded && store.pager.isLoading {
+                SkeletonIllustWaterfallGrid(columnCount: metrics.columnCount, itemCount: metrics.columnCount * 2, aspectRatio: 1.0, width: metrics.contentWidth)
+                    .padding(.horizontal, metrics.horizontalInset)
+                    .frame(minHeight: 300)
+            } else if !store.pager.hasLoaded, let error = store.pager.error {
+                ErrorStateView(message: error.localizedDescription) { Task { await store.fetch() } }
+                    .frame(minHeight: 300)
+            } else if store.pager.hasLoaded {
+                if filteredIllusts.isEmpty {
+                    Text(store.illusts.isEmpty ? "暂无相关推荐" : "由于设置，部分内容已被过滤")
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 150)
+                } else {
+                    IllustFeedGrid(items: filteredIllusts, metrics: metrics,
+                                   contextProvider: { settingStore.filterIllusts(store.illusts) },
+                                   hasMore: { store.pager.next != nil },
+                                   loadMore: { await store.loadMore() },
+                                   shouldBlur: { settingStore.userSetting.shouldBlurIllust($0) })
                 }
-                .buttonStyle(.plain)
-                .onAppear {
-                    prefetchIllustsIfNeeded(from: relatedIllust, in: filteredIllusts, quality: settingStore.userSetting.feedPreviewQuality, multiPagePrefetchCount: settingStore.userSetting.listMultiPagePrefetchCount, tracker: prefetchTracker)
+                FeedFooter(pager: store.pager, count: filteredIllusts.count) { manual in
+                    await store.loadMore(manual: manual)
                 }
             }
-
-            if hasMoreRelated {
-                LazyVStack {
-                    HStack {
-                        Spacer()
-                        if let error = loadMoreError {
-                            Button {
-                                Task {
-                                    await loadMoreRelatedIllusts()
-                                }
-                            } label: {
-                                VStack(spacing: 4) {
-                                    Image(systemName: "arrow.clockwise")
-                                        .font(.title2)
-                                    Text("加载失败，点击重试")
-                                        .font(.caption)
-                                    Text(error)
-                                        .font(.caption2)
-                                        .foregroundColor(.red)
-                                }
-                                .foregroundColor(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            ProgressView()
-                                .id(relatedNextUrl)
-                                .onAppear {
-                                    AppLog.illust.debug("loadMore triggered \(paginationURLSummary(relatedNextUrl), privacy: .public)")
-                                    Task {
-                                        await loadMoreRelatedIllusts()
-                                    }
-                                }
-                        }
-                        Spacer()
-                    }
-                    .padding(.vertical)
-                }
-            } else if !filteredIllusts.isEmpty {
-                Text(String(localized: "已经到底了"))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical)
-            }
         }
-        .padding(.horizontal, 12)
-#if !os(macOS)
-        .responsiveGridColumnCount(userSetting: settingStore.userSetting, columnCount: $dynamicColumnCount)
-#endif
-        .frame(minHeight: 300)
+        .frame(width: width, alignment: .leading)
+        .padding(.bottom, 30)
+        .onChange(of: isLoggedIn) { _, _ in loadInitialIfNeeded() }
+        .onChange(of: store.pager.generation) { _, _ in loadInitialIfNeeded() }
     }
 
-    private func paginationURLSummary(_ urlString: String?) -> String {
-        guard let urlString, let url = URL(string: urlString) else { return "none" }
-
-        let queryItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let offset = queryItems.first(where: { $0.name == "offset" })?.value ?? "?"
-        let limit = queryItems.first(where: { $0.name == "limit" })?.value ?? "?"
-        let path = url.path.isEmpty ? "/" : url.path
-        return "path=\(path) offset=\(offset) limit=\(limit)"
-    }
-
-    private func fetchRelatedIllusts() {
-        AppLog.illust.debug("fetchInitial called for id: \(illustId)")
-        isLoadingRelated = true
-        relatedIllustError = nil
-        relatedNextUrl = nil
-        hasMoreRelated = true
-
+    private func loadInitialIfNeeded() {
+        guard isNearViewport, isLoggedIn, !store.pager.hasLoaded, !store.pager.isLoading, store.pager.error == nil else { return }
         Task {
-            do {
-                let result = try await PixivAPI.shared.illustAPI.getRelatedIllusts(illustId: illustId)
-                AppLog.illust.debug("API returned \(result.illusts.count) items, nextPage=\(paginationURLSummary(result.nextUrl), privacy: .public)")
-                await MainActor.run {
-                    // 过滤掉当前插画
-                    self.relatedIllusts = result.illusts.filter { $0.id != illustId }
-                    self.relatedNextUrl = result.nextUrl
-                    self.hasMoreRelated = result.nextUrl != nil
-                    self.isLoadingRelated = false
-                }
-            } catch {
-                AppLog.illust.error("\(error.localizedDescription)")
-                await MainActor.run {
-                    self.relatedIllustError = error.localizedDescription
-                    self.isLoadingRelated = false
-                }
-            }
+            guard isNearViewport, !store.pager.hasLoaded, !store.pager.isLoading else { return }
+            await store.fetch()
         }
     }
+}
 
-    private func loadMoreRelatedIllusts() async {
-        guard let nextUrl = relatedNextUrl, !isFetchingMoreRelated && hasMoreRelated else {
-            AppLog.illust.debug("loadMore skipped: nextPage=\(paginationURLSummary(relatedNextUrl), privacy: .public), isFetching=\(isFetchingMoreRelated), hasMore=\(hasMoreRelated)")
-            return
-        }
-
-        AppLog.illust.debug("loadMore starting \(paginationURLSummary(nextUrl), privacy: .public)")
-        isFetchingMoreRelated = true
-        loadMoreError = nil
-
-        defer {
-            isFetchingMoreRelated = false
-        }
-
-        var nextPageURL: String? = nextUrl
-        while let currentPageURL = nextPageURL, hasMoreRelated, !Task.isCancelled {
-            do {
-                let result = try await PixivAPI.shared.illustAPI.getIllustsByURL(currentPageURL)
-                AppLog.illust.debug("loadMore returned \(result.illusts.count) items, nextPage=\(paginationURLSummary(result.nextUrl), privacy: .public)")
-
-                let newIllusts = result.illusts.filter { new in
-                    !relatedIllusts.contains(where: { $0.id == new.id }) && new.id != illustId
-                }
-                relatedNextUrl = result.nextUrl
-                hasMoreRelated = result.nextUrl != nil
-
-                if newIllusts.isEmpty, let nextURL = result.nextUrl {
-                    AppLog.illust.debug("all filtered, retrying next page")
-                    nextPageURL = nextURL
-                    continue
-                }
-
-                relatedIllusts.append(contentsOf: newIllusts)
-                AppLog.illust.debug("Added \(newIllusts.count) items, total: \(relatedIllusts.count), nextUrl exists: \(hasMoreRelated)")
-                return
-            } catch {
-                AppLog.illust.error("loadMore Error: \(error.localizedDescription)")
-                loadMoreError = error.localizedDescription
-                return
-            }
-        }
-    }
+#Preview {
+    let settings = UserSettingStore.shared
+    let store = RelatedIllustStore(illustId: 1, accountStore: .shared, settingStore: settings, api: .shared)
+    return IllustDetailRelatedSection(isLoggedIn: false, store: store, width: 360)
+        .environment(settings)
 }

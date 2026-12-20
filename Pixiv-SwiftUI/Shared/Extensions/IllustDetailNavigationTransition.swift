@@ -71,7 +71,8 @@ private struct IllustDetailSourceScopeModifier: ViewModifier {
                 .environment(\.illustDetailTransitionSource, source)
                 .onChange(of: coordinator.requestedIllustID) { _, illustID in
                     guard let illustID else { return }
-                    proxy.scrollTo(source.sourceID(for: illustID), anchor: .center)
+                    coordinator.resetReturnSource()
+                    proxy.scrollTo(source.sourceID(for: illustID))
                 }
         }
     }

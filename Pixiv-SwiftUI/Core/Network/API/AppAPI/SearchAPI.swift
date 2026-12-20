@@ -66,7 +66,7 @@ final class SearchAPI {
     }
 
     /// 搜索用户
-    func getSearchUser(word: String, offset: Int = 0) async throws -> [UserPreviews] {
+    func getSearchUser(word: String, offset: Int = 0) async throws -> UserPreviewsResponse {
         var components = URLComponents(string: APIEndpoint.baseURL + "/v1/search/user")
         components?.queryItems = [
             URLQueryItem(name: "filter", value: "for_ios"),
@@ -84,7 +84,7 @@ final class SearchAPI {
             responseType: UserPreviewsResponse.self
         )
 
-        return response.userPreviews
+        return response
     }
 
     /// 获取热门标签

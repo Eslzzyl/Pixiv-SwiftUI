@@ -409,6 +409,25 @@ actor PixivVisibleImageActivity {
 @MainActor
 public final class PrefetchTracker {
     public var nextPrefetchIndex: Int = 0
+    private var first: ObjectIdentifier?
+    private var revision: UInt?
+    private var quality: Int?
+    private var previousCount = 0
+
+    func window(first: ObjectIdentifier, revision: UInt?, quality: Int, index: Int, count: Int, ahead: Int) -> Range<Int> {
+        if self.first != first || self.revision != revision || self.quality != quality || count < previousCount {
+            self.first = first
+            self.revision = revision
+            self.quality = quality
+            nextPrefetchIndex = 0
+        }
+        previousCount = count
+        let end = min(count, index + ahead + 1)
+        let start = max(index + 1, nextPrefetchIndex)
+        guard start < end else { return end..<end }
+        nextPrefetchIndex = end
+        return start..<end
+    }
 
     public init() {}
 }
