@@ -21,7 +21,6 @@ private enum IllustSwipeRegion {
 }
 
 struct IllustDetailRegionSwipeView: UIViewRepresentable {
-    let excludedFrame: CGRect
     let fallbackAspectRatio: CGFloat
     let isMultiPage: Bool
     let isFirstPage: Bool
@@ -31,7 +30,6 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
     let onCancelled: () -> Void
 
     init(
-        excludedFrame: CGRect = .zero,
         fallbackAspectRatio: CGFloat = 1.0,
         isMultiPage: Bool = false,
         isFirstPage: Bool = true,
@@ -40,7 +38,6 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
         onEnded: @escaping (CGFloat, CGFloat) -> Void,
         onCancelled: @escaping () -> Void
     ) {
-        self.excludedFrame = excludedFrame
         self.fallbackAspectRatio = fallbackAspectRatio
         self.isMultiPage = isMultiPage
         self.isFirstPage = isFirstPage
@@ -52,7 +49,6 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
-            excludedFrame: excludedFrame,
             fallbackAspectRatio: fallbackAspectRatio,
             isMultiPage: isMultiPage,
             isFirstPage: isFirstPage,
@@ -70,7 +66,7 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: SwipeCaptureView, context: Context) {
-        context.coordinator.excludedFrame = excludedFrame
+        context.coordinator.pageRegion = context.environment.illustPageRegion
         context.coordinator.fallbackAspectRatio = fallbackAspectRatio
         context.coordinator.isMultiPage = isMultiPage
         context.coordinator.isFirstPage = isFirstPage
@@ -83,7 +79,6 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        var excludedFrame: CGRect
         var fallbackAspectRatio: CGFloat
         var isMultiPage: Bool
         var isFirstPage: Bool
@@ -93,10 +88,10 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
         var onCancelled: () -> Void
         private var isDrivingPagingGesture = false
         private var region = IllustSwipeRegion.content
+        weak var pageRegion: IllustPageRegion?
         weak var captureViewReference: SwipeCaptureView?
 
         init(
-            excludedFrame: CGRect,
             fallbackAspectRatio: CGFloat,
             isMultiPage: Bool,
             isFirstPage: Bool,
@@ -105,7 +100,6 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
             onEnded: @escaping (CGFloat, CGFloat) -> Void,
             onCancelled: @escaping () -> Void
         ) {
-            self.excludedFrame = excludedFrame
             self.fallbackAspectRatio = fallbackAspectRatio
             self.isMultiPage = isMultiPage
             self.isFirstPage = isFirstPage
@@ -228,11 +222,10 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
 
         private func isLocationInsideImage(_ location: CGPoint, in view: UIView) -> Bool {
             guard let window = view.window else { return false }
-            let windowLocation = view.convert(location, to: window)
-            if excludedFrame != .zero {
-                return excludedFrame.contains(windowLocation)
+            if let anchor = pageRegion?.view, anchor.window === window, !anchor.bounds.isEmpty {
+                return anchor.bounds.contains(anchor.convert(location, from: view))
             }
-
+            let windowLocation = view.convert(location, to: window)
             let safeTop = window.safeAreaInsets.top
             let estimatedHeight = view.bounds.width / max(fallbackAspectRatio, 0.1)
             let estimatedRect = CGRect(x: 0, y: safeTop, width: view.bounds.width, height: estimatedHeight)

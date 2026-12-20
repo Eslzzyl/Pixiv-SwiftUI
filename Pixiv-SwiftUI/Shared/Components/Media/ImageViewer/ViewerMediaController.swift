@@ -88,15 +88,17 @@ private struct ViewerMediaContent: View {
         Group {
             if model.page.index == 0,
                let store = model.ugoiraStore,
-               store.isReady,
-               !store.frameURLs.isEmpty {
+               store.isReady {
                 UgoiraView(
                     frameURLs: store.frameURLs,
                     frameDelays: store.frameDelays,
                     aspectRatio: model.aspectRatio,
                     expiration: store.expiration,
                     thumbnailURL: model.page.imageURL,
-                    isPlaying: .constant(model.isCurrent),
+                    isPlaying: model.isCurrent,
+                    seedImage: model.seed,
+                    fallbackURLs: model.page.fallbackURLs,
+                    onDecodeFailure: { store.recoverFromDecodeFailure() },
                     onSizeChange: updateSize
                 )
             } else {

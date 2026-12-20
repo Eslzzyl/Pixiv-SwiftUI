@@ -90,24 +90,14 @@ final class DownloadStore {
     }
 
     func addUgoiraTask(_ illust: Illusts, customSaveURL: URL? = nil) async {
-        let task = DownloadTask.fromUgoira(illust: illust)
-        var newTask = task
-        newTask.customSaveURL = customSaveURL
-
-        if let existingIndex = tasks.firstIndex(where: { $0.illustId == illust.id && $0.status != .completed }) {
-            if tasks[existingIndex].status == .completed {
-                let retryTask = DownloadTask.fromUgoira(illust: illust)
-                var retryNewTask = retryTask
-                retryNewTask.customSaveURL = customSaveURL
-                tasks.append(retryNewTask)
-                saveTasks()
-                await processQueue()
-            }
-        } else {
-            tasks.append(newTask)
-            saveTasks()
-            await processQueue()
-        }
+        guard !tasks.contains(where: {
+            $0.illustId == illust.id && $0.contentType == .ugoira && $0.status != .completed && $0.status != .failed
+        }) else { return }
+        var task = DownloadTask.fromUgoira(illust: illust)
+        task.customSaveURL = customSaveURL
+        tasks.append(task)
+        saveTasks()
+        await processQueue()
     }
 
     func addTask(_ task: DownloadTask) async {
@@ -428,9 +418,6 @@ final class DownloadStore {
         }
 
         do {
-            // 创建UgoiraStore来获取动图数据
-            let ugoiraStore = UgoiraStore(illustId: task.illustId, expiration: .hours(1))
-
             // 更新状态为下载中
             if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
                 var taskItem = tasks[idx]
@@ -439,41 +426,29 @@ final class DownloadStore {
                 tasks[idx] = taskItem
             }
 
-            // 加载动图数据
-            await ugoiraStore.loadIfNeeded()
-
-            // 如果还没准备好（没有缓存），则开始下载
-            if !ugoiraStore.isReady {
-                AppLog.download.debug("动图未准备好，开始下载: \(task.illustId, privacy: .public)")
-                ugoiraStore.startDownload()
-            }
-
-            // 等待动图准备完成
-            var attempts = 0
-            let maxAttempts = 60 // 最多等待60秒
-
-            while !ugoiraStore.isReady && attempts < maxAttempts {
-                try await Task.sleep(nanoseconds: 1_000_000_000) // 等待1秒
-                attempts += 1
-
-                // 更新进度
-                if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
-                    var taskItem = tasks[idx]
-                    taskItem.progress = min(0.1 + Double(attempts) / Double(maxAttempts) * 0.5, 0.6)
-                    tasks[idx] = taskItem
+            UgoiraResourceLoader.shared.beginExport()
+            defer { UgoiraResourceLoader.shared.endExport() }
+            let resource = try await UgoiraResourceLoader.shared.load(
+                illustId: task.illustId,
+                quality: UserSettingStore.shared.userSetting.downloadQuality,
+                wantsDownload: { true },
+                onStatus: { [weak self] status in
+                    guard let self, self.isCurrentDownloadSession(generation: generation, ownerId: ownerId),
+                          let index = self.tasks.firstIndex(where: { $0.id == task.id && $0.status == .downloading }) else { return }
+                    switch status {
+                    case .downloading(let received, let total):
+                        guard let total, total > 0 else { return }
+                        self.tasks[index].progress = 0.1 + 0.5 * min(Double(received) / Double(total), 1)
+                    case .unzipping:
+                        self.tasks[index].progress = 0.6
+                    default:
+                        break
+                    }
                 }
-
-                guard !Task.isCancelled else {
-                    AppLog.download.debug("动图加载被取消")
-                    return
-                }
-            }
-
-            guard ugoiraStore.isReady, !ugoiraStore.frameURLs.isEmpty else {
-                throw DownloadError.ugoiraLoadFailed
-            }
-
-            AppLog.download.info("动图数据准备完成，帧数: \(ugoiraStore.frameURLs.count)")
+            )
+            try Task.checkCancellation()
+            guard !resource.frames.isEmpty else { throw DownloadError.ugoiraLoadFailed }
+            AppLog.download.info("动图数据准备完成，帧数: \(resource.frames.count)")
 
             // 更新进度为导出中
             if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
@@ -483,27 +458,20 @@ final class DownloadStore {
             }
 
             // 导出GIF
-            let outputURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("\(task.illustId)_\(ImageSaver.sanitizeFilename(task.title)).gif")
-
+            let outputURL = URL.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).gif")
+            defer { try? FileManager.default.removeItem(at: outputURL) }
             try await GIFExporter.export(
-                frameURLs: ugoiraStore.frameURLs,
-                delays: ugoiraStore.frameDelays,
+                frameURLs: resource.frames,
+                delays: resource.metadata.frames.map(\.delayTimeInterval),
                 outputURL: outputURL
             )
 
             AppLog.download.info("GIF导出成功: \(outputURL, privacy: .public)")
 
-            // 保存GIF到相册或文件
-            var gifData = try Data(contentsOf: outputURL)
-
-            // 注入元数据
-            if settings.saveMetadata {
-                if let processedData = try? ImageMetadataProcessor.inject(data: gifData, task: task) {
-                    gifData = processedData
-                }
-            }
-
+            let gifData = try await ImageMetadataProcessor.readGIF(
+                at: outputURL, metadata: settings.saveMetadata ? task : nil
+            )
+            try Task.checkCancellation()
             #if os(iOS)
             try await ImageSaver.saveToPhotosAlbum(data: gifData, fileExtension: "gif")
             AppLog.download.info("GIF保存到相册成功")
@@ -511,10 +479,9 @@ final class DownloadStore {
             let savedURL = URL(string: "photos://\(task.illustId)_ugoira")!
             #else
             let saveURL: URL
+            let scoped = task.customSaveURL?.startAccessingSecurityScopedResource() == true
+            defer { if scoped { task.customSaveURL?.stopAccessingSecurityScopedResource() } }
             if let customURL = task.customSaveURL {
-                _ = customURL.startAccessingSecurityScopedResource()
-                defer { customURL.stopAccessingSecurityScopedResource() }
-
                 if customURL.hasDirectoryPath {
                     let safeTitle = ImageSaver.sanitizeFilename(task.title)
                     let safeAuthor = ImageSaver.sanitizeFilename(task.authorName)
@@ -543,11 +510,7 @@ final class DownloadStore {
             let savedURL = saveURL
             #endif
 
-            // 清理临时文件
-            try? FileManager.default.removeItem(at: outputURL)
-
-            // 更新任务状态为完成
-            guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
+            guard !Task.isCancelled, isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
             runningTasks.removeValue(forKey: task.id)
             if let idx = tasks.firstIndex(where: { $0.id == task.id }) {
                 var taskItem = tasks[idx]
@@ -561,7 +524,7 @@ final class DownloadStore {
             AppLog.download.info("动图任务完成: \(task.title, privacy: .public)")
 
         } catch {
-            guard isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
+            guard !Task.isCancelled, isCurrentDownloadSession(generation: generation, ownerId: ownerId) else { return }
             AppLog.download.error("动图任务失败: \(error)")
 
             runningTasks.removeValue(forKey: task.id)

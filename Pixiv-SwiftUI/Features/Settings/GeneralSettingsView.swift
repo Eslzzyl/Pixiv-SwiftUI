@@ -385,8 +385,12 @@ struct GeneralSettingsView: View {
 
     private func loadCacheSize() async {
         do {
-            let size = try await Kingfisher.ImageCache.default.diskStorageSize
-            cacheSize = formatSize(Int(size))
+            async let imageCacheSize = Kingfisher.ImageCache.default.diskStorageSize
+            async let ugoiraCacheSize = UgoiraFrameArchive.diskStorageSize(
+                at: UgoiraResourceLoader.cacheRoot
+            )
+            let (images, frames) = try await (imageCacheSize, ugoiraCacheSize)
+            cacheSize = formatSize(Int64(images) + frames)
         } catch {
             cacheSize = "获取失败"
         }
@@ -395,13 +399,20 @@ struct GeneralSettingsView: View {
     private func clearCache() async {
         guard !isClearingCache else { return }
         isClearingCache = true
+        defer { isClearingCache = false }
+
         Kingfisher.ImageCache.default.clearMemoryCache()
         await Kingfisher.ImageCache.default.clearDiskCache()
-        await loadCacheSize()
-        isClearingCache = false
+        do {
+            try await UgoiraResourceLoader.shared.clearCache()
+            await loadCacheSize()
+        } catch {
+            AppLog.cache.error("清理动图缓存失败: \(error)")
+            cacheSize = error.localizedDescription
+        }
     }
 
-    private func formatSize(_ bytes: Int) -> String {
+    private func formatSize(_ bytes: Int64) -> String {
         let mb = Double(bytes) / 1024 / 1024
         if mb > 1024 {
             return String(format: "%.2f GB", mb / 1024)

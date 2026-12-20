@@ -4,13 +4,15 @@ import Kingfisher
 import AppKit
 
 @MainActor
-final class ImageViewerWindowManager {
+final class ImageViewerWindowManager: NSObject, NSWindowDelegate {
     static let shared = ImageViewerWindowManager()
+    private static let imageViewerWindowIdentifier = NSUserInterfaceItemIdentifier("com.pixiv.app.image-viewer-window")
 
     private var window: NSWindow?
-    private var currentTask: Task<Void, Never>?
 
-    private init() {}
+    private override init() {
+        super.init()
+    }
 
     func showSingleImage(illust: Illusts, url: String, title: String, aspectRatio: CGFloat) {
         showMultiImages(illust: illust, urls: [url], initialPage: 0, title: title, aspectRatios: [aspectRatio])
@@ -25,8 +27,6 @@ final class ImageViewerWindowManager {
         fallbackURLs: [[String]] = []
     ) {
         guard !urls.isEmpty else { return }
-
-        currentTask?.cancel()
 
         if let existingWindow = window {
             updateWindowContent(
@@ -55,8 +55,7 @@ final class ImageViewerWindowManager {
         )
         .frame(minWidth: 400, minHeight: 300)
 
-        let hostingController = NSHostingController(rootView: contentView)
-        hostingController.sceneBridgingOptions = [.toolbars]
+        let hostingController = makeHostingController(rootView: contentView)
 
         let styleMask: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         let screen = NSApplication.shared.keyWindow?.screen ?? NSScreen.main
@@ -68,6 +67,8 @@ final class ImageViewerWindowManager {
         window.toolbarStyle = .unified
 
         window.contentViewController = hostingController
+        window.delegate = self
+        window.identifier = Self.imageViewerWindowIdentifier
         window.title = title
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 400, height: 300)
@@ -90,8 +91,6 @@ final class ImageViewerWindowManager {
     }
 
     func showUgoira(illust: Illusts, store: UgoiraStore) {
-        currentTask?.cancel()
-
         if let existingWindow = window {
             updateWindowForUgoira(window: existingWindow, illust: illust, store: store)
             existingWindow.makeKeyAndOrderFront(nil)
@@ -107,8 +106,7 @@ final class ImageViewerWindowManager {
         )
         .frame(minWidth: 400, minHeight: 300)
 
-        let hostingController = NSHostingController(rootView: contentView)
-        hostingController.sceneBridgingOptions = [.toolbars]
+        let hostingController = makeHostingController(rootView: contentView)
 
         let styleMask: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         let screen = NSApplication.shared.keyWindow?.screen ?? NSScreen.main
@@ -120,6 +118,8 @@ final class ImageViewerWindowManager {
         window.toolbarStyle = .unified
 
         window.contentViewController = hostingController
+        window.delegate = self
+        window.identifier = UgoiraWindowContent.windowIdentifier
         window.title = illust.title
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 400, height: 300)
@@ -143,10 +143,22 @@ final class ImageViewerWindowManager {
     }
 
     func close() {
-        window?.close()
+        guard let window else { return }
+        self.window = nil
+        window.contentViewController = nil
+        window.delegate = nil
+        window.close()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let closingWindow = notification.object as? NSWindow,
+              closingWindow === window else {
+            return
+        }
+
         window = nil
-        currentTask?.cancel()
-        currentTask = nil
+        closingWindow.contentViewController = nil
+        closingWindow.delegate = nil
     }
 
     private func updateWindowContent(
@@ -171,10 +183,13 @@ final class ImageViewerWindowManager {
         )
         .frame(minWidth: 400, minHeight: 300)
 
-        let hostingController = NSHostingController(rootView: contentView)
-        hostingController.sceneBridgingOptions = [.toolbars]
-        window.contentViewController = hostingController
-        window.title = title
+        let hostingController = makeHostingController(rootView: contentView)
+        replaceContent(
+            of: window,
+            with: hostingController,
+            title: title,
+            identifier: Self.imageViewerWindowIdentifier
+        )
 
         adjustWindowSize(window: window, aspectRatios: aspectRatios, initialPage: initialPage)
     }
@@ -189,13 +204,37 @@ final class ImageViewerWindowManager {
         )
         .frame(minWidth: 400, minHeight: 300)
 
-        let hostingController = NSHostingController(rootView: contentView)
-        hostingController.sceneBridgingOptions = [.toolbars]
-        window.contentViewController = hostingController
-        window.title = illust.title
+        let hostingController = makeHostingController(rootView: contentView)
+        replaceContent(
+            of: window,
+            with: hostingController,
+            title: illust.title,
+            identifier: UgoiraWindowContent.windowIdentifier
+        )
 
         let aspectRatio = illust.safeAspectRatio
         adjustWindowSize(window: window, aspectRatios: [aspectRatio], initialPage: 0)
+    }
+
+    private func makeHostingController<Content: View>(
+        rootView: Content
+    ) -> NSHostingController<Content> {
+        let hostingController = NSHostingController(rootView: rootView)
+        hostingController.sceneBridgingOptions = [.toolbars]
+        return hostingController
+    }
+
+    private func replaceContent<Content: View>(
+        of window: NSWindow,
+        with hostingController: NSHostingController<Content>,
+        title: String,
+        identifier: NSUserInterfaceItemIdentifier
+    ) {
+        window.contentViewController = nil
+        window.contentViewController = hostingController
+        window.delegate = self
+        window.identifier = identifier
+        window.title = title
     }
 
     private func adjustWindowSize(window: NSWindow, aspectRatios: [CGFloat], initialPage: Int) {

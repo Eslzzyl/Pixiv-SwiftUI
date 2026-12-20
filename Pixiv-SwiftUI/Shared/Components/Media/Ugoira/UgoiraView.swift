@@ -13,11 +13,15 @@ struct UgoiraView: View {
     let aspectRatio: CGFloat
     let expiration: CacheExpiration
     let thumbnailURL: String?
+    let seedImage: KFCrossPlatformImage?
+    let fallbackURLs: [String]
+    let onDecodeFailure: (() -> Void)?
     let onSizeChange: ((CGSize) -> Void)?
-    @Binding var isPlaying: Bool
+    let isPlaying: Bool
 
     @Environment(\.displayScale) private var displayScale
-    @State private var preparedFrames: [KFCrossPlatformImage] = []
+    @State private var playbackSession: UgoiraFrameCache.PlaybackSession?
+    @State private var hasRenderedFrame = false
     #if os(iOS)
     @Environment(\.viewerImageSink) private var viewerImageSink
     #endif
@@ -28,7 +32,10 @@ struct UgoiraView: View {
         aspectRatio: CGFloat,
         expiration: CacheExpiration = .hours(1),
         thumbnailURL: String? = nil,
-        isPlaying: Binding<Bool> = .constant(true),
+        isPlaying: Bool = true,
+        seedImage: KFCrossPlatformImage? = nil,
+        fallbackURLs: [String] = [],
+        onDecodeFailure: (() -> Void)? = nil,
         onSizeChange: ((CGSize) -> Void)? = nil
     ) {
         self.frameURLs = frameURLs
@@ -36,65 +43,88 @@ struct UgoiraView: View {
         self.aspectRatio = aspectRatio
         self.expiration = expiration
         self.thumbnailURL = thumbnailURL
+        self.isPlaying = isPlaying
+        self.seedImage = seedImage
+        self.fallbackURLs = fallbackURLs
+        self.onDecodeFailure = onDecodeFailure
         self.onSizeChange = onSizeChange
-        self._isPlaying = isPlaying
     }
 
     @ViewBuilder
     private var thumbnail: some View {
-        if let thumbnailURL {
-            CachedAsyncImage(urlString: thumbnailURL, aspectRatio: aspectRatio, contentMode: .fit)
+        #if os(iOS)
+        let fullscreenImage = viewerImageSink.flatMap { $0.sources.image(for: $0.index) }
+        #else
+        let fullscreenImage: NSImage? = nil
+        #endif
+        let image = seedImage ?? fullscreenImage
+        if let thumbnailURL, !thumbnailURL.isEmpty {
+            ProgressiveCachedAsyncImage(
+                targetURL: thumbnailURL,
+                fallbackURLs: fallbackURLs,
+                aspectRatio: aspectRatio,
+                contentMode: .fit,
+                expiration: expiration,
+                showsProgressRing: false,
+                seedImage: image
+            )
+        } else if let image {
+            #if os(iOS)
+            Image(uiImage: image).resizable().scaledToFit()
+            #else
+            Image(nsImage: image).resizable().scaledToFit()
+            #endif
         }
     }
 
     var body: some View {
         GeometryReader { geometry in
             let targetSize = geometry.size
+            let key = FramePreparationKey(frameURLs: frameURLs, targetSize: targetSize, displayScale: displayScale)
             ZStack {
-                if preparedFrames.isEmpty {
-                    #if os(iOS)
-                    if let sink = viewerImageSink, sink.isFullscreen, let image = sink.sources.image(for: sink.index) {
-                        Image(uiImage: image).resizable().scaledToFit()
-                    } else {
-                        thumbnail
-                    }
-                    #else
+                if !hasRenderedFrame {
                     thumbnail
-                    #endif
                 }
-
-                if !preparedFrames.isEmpty {
+                if let playbackSession {
                     UgoiraPlatformPlayer(
-                        frames: preparedFrames,
+                        session: playbackSession,
                         frameDelays: frameDelays,
-                        isPlaying: isPlaying
+                        isPlaying: isPlaying,
+                        onFirstFrame: { image in
+                            guard !hasRenderedFrame else { return }
+                            if image.size.width > 0, image.size.height > 0 {
+                                onSizeChange?(image.size)
+                            }
+                            hasRenderedFrame = true
+                        }
                     )
                     .frame(width: geometry.size.width, height: geometry.size.height)
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
-            .task(
-                id: FramePreparationKey(
-                    frameURLs: frameURLs,
-                    targetSize: targetSize,
-                    displayScale: displayScale
-                )
-            ) {
-                guard !frameURLs.isEmpty, targetSize.width > 0, targetSize.height > 0 else { return }
-                if let frames = await UgoiraFrameCache.shared.load(
-                    frameURLs: frameURLs,
-                    targetSize: targetSize,
-                    displayScale: displayScale,
-                    expiration: expiration
-                ), !Task.isCancelled, !frames.isEmpty {
-                    preparedFrames = frames
-                    if let image = frames.first {
-                        onSizeChange?(image.size)
-                    }
+            .task(id: key) {
+                guard !Task.isCancelled else { return }
+                playbackSession?.stop()
+                guard !frameURLs.isEmpty, targetSize.width > 0, targetSize.height > 0 else {
+                    playbackSession = nil
+                    hasRenderedFrame = false
+                    return
                 }
+                if playbackSession?.frameURLs != frameURLs { hasRenderedFrame = false }
+                playbackSession = UgoiraFrameCache.PlaybackSession(
+                    frameURLs: frameURLs,
+                    pixels: key.pixelBucket,
+                    displayScale: displayScale,
+                    onDecodeFailure: onDecodeFailure
+                )
             }
         }
         .aspectRatio(aspectRatio, contentMode: .fit)
+        .onDisappear {
+            playbackSession?.stop()
+            playbackSession = nil
+            hasRenderedFrame = false
+        }
     }
 }
 

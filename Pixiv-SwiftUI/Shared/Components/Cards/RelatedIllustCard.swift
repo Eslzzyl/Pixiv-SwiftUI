@@ -73,7 +73,8 @@ struct RelatedIllustCard: View, Equatable {
         let image = CachedAsyncImage(
             urlString: ImageURLHelper.getImageURL(from: illust, quality: feedPreviewQuality),
             aspectRatio: illust.safeAspectRatio,
-            idealWidth: columnWidth
+            idealWidth: columnWidth,
+            ugoiraID: isUgoira ? illust.id : nil
         )
         if shouldBlur {
             image.blur(radius: 20)

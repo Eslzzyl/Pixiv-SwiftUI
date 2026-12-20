@@ -16,8 +16,7 @@ struct BookmarksPage: View {
     var initialRestrict: String?
     @State private var prefetchTracker = PrefetchTracker()
     @State private var filteredBookmarksCache: [Illusts] = []
-    @State private var shouldBlurFlags: [Bool] = []
-    @State private var bookmarkCacheEnabledFlags: [Bool] = []
+    @State private var blurredIDs: Set<Int> = []
 
     private let cache = CacheManager.shared
 
@@ -39,22 +38,13 @@ struct BookmarksPage: View {
 
     private func recalculateCaches() {
         filteredBookmarksCache = currentFilteredBookmarks
-        shouldBlurFlags = filteredBookmarksCache.map { settingStore.userSetting.shouldBlurIllust($0) }
-        bookmarkCacheEnabledFlags = filteredBookmarksCache.map { _ in settingStore.userSetting.bookmarkCacheEnabled }
+        blurredIDs = Set(filteredBookmarksCache.lazy.filter { settingStore.userSetting.shouldBlurIllust($0) }.map(\.id))
     }
 
-    private func shouldBlur(for illust: Illusts) -> Bool {
-        guard let index = filteredBookmarksCache.firstIndex(where: { $0.id == illust.id }),
-              index < shouldBlurFlags.count
-        else { return false }
-        return shouldBlurFlags[index]
-    }
-
-    private func isBookmarkCacheEnabled(for illust: Illusts) -> Bool {
-        guard let index = filteredBookmarksCache.firstIndex(where: { $0.id == illust.id }),
-              index < bookmarkCacheEnabledFlags.count
-        else { return true }
-        return bookmarkCacheEnabledFlags[index]
+    private func loadMoreForDetail() async {
+        await store.loadMoreBookmarks()
+        guard !Task.isCancelled else { return }
+        recalculateCaches()
     }
 
     private var filteredBookmarks: [Illusts] {
@@ -174,8 +164,9 @@ struct BookmarksPage: View {
                                 IllustDetailNavigationLink(
                                     illust: illust,
                                     context: filteredBookmarks,
-                                    contextProvider: { currentFilteredBookmarks },
+                                    contextProvider: { filteredBookmarksCache },
                                     hasMore: { store.nextUrlBookmarks != nil },
+                                    loadMore: loadMoreForDetail
                                 ) {
                                     bookmarkCardView(illust: illust, columnWidth: columnWidth, columnCount: dynamicColumnCount, isDeleted: false)
                                 }
@@ -224,9 +215,9 @@ struct BookmarksPage: View {
                             IllustDetailNavigationSessionStore.shared.makeRoute(
                                 illust: illust,
                                 context: filteredBookmarks,
-                                contextProvider: { currentFilteredBookmarks },
+                                contextProvider: { filteredBookmarksCache },
                                 hasMore: { store.nextUrlBookmarks != nil },
-                                loadMore: { await store.loadMoreBookmarks() }
+                                loadMore: loadMoreForDetail
                             )
                         )
                     }
@@ -362,9 +353,9 @@ struct BookmarksPage: View {
             IllustDetailNavigationLink(
                 illust: illust,
                 context: filteredBookmarks,
-                contextProvider: { currentFilteredBookmarks },
+                contextProvider: { filteredBookmarksCache },
                 hasMore: { store.nextUrlBookmarks != nil },
-                loadMore: { await store.loadMoreBookmarks() }
+                loadMore: loadMoreForDetail
             ) {
                 bookmarkCardView(illust: illust, columnWidth: columnWidth, columnCount: columnCount, isDeleted: false)
             }
@@ -402,8 +393,8 @@ struct BookmarksPage: View {
             isDeleted: isDeleted,
             cacheStatus: cacheStatus,
             feedPreviewQuality: settingStore.userSetting.feedPreviewQuality,
-            shouldBlur: shouldBlur(for: illust),
-            bookmarkCacheEnabled: isBookmarkCacheEnabled(for: illust),
+            shouldBlur: blurredIDs.contains(illust.id),
+            bookmarkCacheEnabled: isCacheEnabled,
             accentColor: themeManager.currentColor,
             onBookmarkChanged: isDeleted ? nil : { changedIllust in
                 guard !changedIllust.isBookmarked else { return }

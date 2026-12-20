@@ -17,7 +17,6 @@ struct IllustDetailImageSection: View {
     var minContainerHeight: CGFloat?
     var currentAspectRatio: Binding<CGFloat>?
     var disableAspectRatioAnimation: Bool = false
-    var onImageFrameChange: ((CGRect) -> Void)?
     var ugoiraStore: UgoiraStore?
     var allowsFullscreenPresentation = true
     #if os(iOS)
@@ -122,18 +121,12 @@ struct IllustDetailImageSection: View {
                         isFullscreen: $isFullscreen,
                         allowsFullscreenPresentation: allowsFullscreenPresentation
                     )
-                        #if os(iOS)
-                        .viewerSource(sources, index: 0)
-                        .reportImageFrame(when: isCurrent)
-                        #endif
+                    #if os(iOS)
+                    .viewerSource(sources, index: 0)
+                    #endif
                 } else {
                     Button(action: openSinglePageImage) {
-                        #if os(iOS)
                         standardImageSection
-                            .reportImageFrame(when: isCurrent)
-                        #else
-                        standardImageSection
-                        #endif
                     }
                     .buttonStyle(ViewerImageButtonStyle())
                     .accessibilityLabel(String(localized: "查看大图"))
@@ -191,11 +184,13 @@ struct IllustDetailImageSection: View {
                                 Color.clear
                             }
                         }
-                        .reportImageFrame(when: isCurrent && index == currentPage)
                         .tag(index)
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
+                .background {
+                    if isCurrent { IllustPageRegionAnchor() }
+                }
                 #endif
 
                 #if os(macOS)
@@ -276,9 +271,6 @@ struct IllustDetailImageSection: View {
                     }
                 }
                 .frame(width: containerWidth, height: pageHeight)
-                #if os(iOS)
-                .reportImageFrame(when: isCurrent && page == currentPage)
-                #endif
 
                 stripPageIndicator(page: page, total: imageCount)
             }

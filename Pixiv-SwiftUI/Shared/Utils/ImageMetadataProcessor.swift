@@ -15,6 +15,12 @@ enum ImageMetadataProcessor {
             return data
         }
 
+        if uti == UTType.gif.identifier as CFString {
+            var gif = data
+            try appendComment(to: &gif, task: task)
+            return gif
+        }
+
         let metadata = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(metadata as CFMutableData, uti, 1, nil) else {
             return data
@@ -74,29 +80,6 @@ enum ImageMetadataProcessor {
             }
         }
 
-        // 处理 GIF 特殊逻辑 (Comment Extension)
-        if uti == UTType.gif.identifier as CFString {
-            var gifProps = (properties[kCGImagePropertyGIFDictionary] as? [CFString: Any]) ?? [:]
-
-            var commentDict: [String: Any] = [
-                "pid": task.illustId,
-                "title": task.title,
-                "author": task.authorName
-            ]
-            if let taskMetadata = task.metadata {
-                commentDict["caption"] = taskMetadata.caption
-                commentDict["tags"] = taskMetadata.tags
-            }
-
-            if let jsonData = try? JSONSerialization.data(withJSONObject: commentDict, options: []),
-               let jsonString = String(data: jsonData, encoding: .utf8) {
-                // kCGImagePropertyGIFComments 在某些 SDK 版本中可能未公开，使用字符串字面量
-                let kGIFComments = "Comments" as CFString
-                gifProps[kGIFComments] = "Pixiv Metadata: \(jsonString)" as CFString
-            }
-            properties[kCGImagePropertyGIFDictionary] = gifProps as CFDictionary
-        }
-
         properties[kCGImagePropertyIPTCDictionary] = iptc as CFDictionary
         properties[kCGImagePropertyExifDictionary] = exif as CFDictionary
 
@@ -107,5 +90,32 @@ enum ImageMetadataProcessor {
         }
 
         return data
+    }
+
+    @concurrent
+    static func readGIF(at url: URL, metadata: DownloadTask?) async throws -> Data {
+        try Task.checkCancellation()
+        var data = try Data(contentsOf: url, options: .mappedIfSafe)
+        if let metadata { try appendComment(to: &data, task: metadata) }
+        return data
+    }
+
+    nonisolated private static func appendComment(to data: inout Data, task: DownloadTask) throws {
+        guard data.last == 0x3B else { throw DownloadError.ugoiraLoadFailed }
+        var fields: [String: Any] = ["pid": task.illustId, "title": task.title, "author": task.authorName]
+        if let metadata = task.metadata {
+            fields["caption"] = metadata.caption
+            fields["tags"] = metadata.tags
+        }
+        var payload = Data("Pixiv Metadata: ".utf8)
+        payload.append(try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys]))
+        data.removeLast()
+        data.append(contentsOf: [0x21, 0xFE])
+        for offset in stride(from: 0, to: payload.count, by: 255) {
+            let end = min(offset + 255, payload.count)
+            data.append(UInt8(end - offset))
+            data.append(payload[offset..<end])
+        }
+        data.append(contentsOf: [0, 0x3B])
     }
 }

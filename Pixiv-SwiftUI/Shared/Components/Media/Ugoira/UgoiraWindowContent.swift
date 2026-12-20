@@ -10,13 +10,16 @@ import AppKit
 #if os(macOS)
 
 struct UgoiraWindowContent: View {
+    static let windowIdentifier = NSUserInterfaceItemIdentifier("com.pixiv.app.ugoira-window")
+
     let illust: Illusts
     var store: UgoiraStore
     let onClose: () -> Void
 
-    @State private var isHovering = false
     @State private var isPlaying = true
     @State private var showExportPanel = false
+    @State private var keyboardMonitor: Any?
+    @State private var isWindowVisible = true
 
     private var aspectRatio: CGFloat {
         illust.safeAspectRatio
@@ -24,13 +27,16 @@ struct UgoiraWindowContent: View {
 
     var body: some View {
         ZStack {
-            if store.isReady, !store.frameURLs.isEmpty {
+            if store.isReady {
                 UgoiraView(
                     frameURLs: store.frameURLs,
                     frameDelays: store.frameDelays,
                     aspectRatio: aspectRatio,
                     expiration: store.expiration,
-                    isPlaying: $isPlaying
+                    isPlaying: isPlaying && isWindowVisible,
+                    onDecodeFailure: {
+                        store.recoverFromDecodeFailure()
+                    }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -65,8 +71,8 @@ struct UgoiraWindowContent: View {
                             .buttonStyle(.borderedProminent)
                         }
                     } else {
-                        ProgressView()
-                            .scaleEffect(1.5)
+                        Button("播放") { store.startDownload() }
+                            .buttonStyle(.borderedProminent)
                     }
                 }
             }
@@ -83,6 +89,7 @@ struct UgoiraWindowContent: View {
                     Button(action: { showExportPanel = true }) {
                         Label("导出 GIF", systemImage: "square.and.arrow.up")
                     }
+                    .disabled(!store.isReady)
 
                     Button(action: { isPlaying.toggle() }) {
                         Label(
@@ -101,15 +108,25 @@ struct UgoiraWindowContent: View {
                 .accessibilityLabel(String(localized: "更多"))
             }
         }
-        .onHover { hovering in
-            isHovering = hovering
-        }
         .ignoresSafeArea()
         .onAppear {
             setupKeyboardShortcuts()
             if !store.isReady {
                 store.startDownload()
             }
+        }
+        .onDisappear {
+            removeKeyboardShortcuts()
+            isPlaying = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { notification in
+            handleVisibilityChange(notification)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { notification in
+            handleVisibilityChange(notification)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { notification in
+            handleVisibilityChange(notification)
         }
         .sheet(isPresented: $showExportPanel) {
             ExportPanel(illust: illust, store: store, isPresented: $showExportPanel)
@@ -118,16 +135,26 @@ struct UgoiraWindowContent: View {
     }
 
     private func setupKeyboardShortcuts() {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        guard keyboardMonitor == nil else { return }
+
+        keyboardMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard let window = event.window,
+                  window == NSApp.keyWindow,
+                  window.identifier == Self.windowIdentifier else {
+                return event
+            }
+
             switch event.keyCode {
             case 49: // Space
                 isPlaying.toggle()
                 return nil
             case 53: // Escape
+                isPlaying = false
                 onClose()
                 return nil
             case 13: // W
                 if event.modifierFlags.contains(.command) {
+                    isPlaying = false
                     onClose()
                     return nil
                 }
@@ -136,6 +163,22 @@ struct UgoiraWindowContent: View {
                 return event
             }
         }
+    }
+
+    private func removeKeyboardShortcuts() {
+        if let keyboardMonitor {
+            NSEvent.removeMonitor(keyboardMonitor)
+            self.keyboardMonitor = nil
+        }
+    }
+
+    private func handleVisibilityChange(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow,
+              window.identifier == Self.windowIdentifier else {
+            return
+        }
+
+        isWindowVisible = window.isVisible && !window.isMiniaturized && window.occlusionState.contains(.visible)
     }
 }
 
@@ -206,6 +249,8 @@ struct ExportPanel: View {
     @Binding var isPresented: Bool
 
     @State private var isExporting = false
+    @State private var exportError: String?
+    @State private var exportTask: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 20) {
@@ -221,6 +266,27 @@ struct ExportPanel: View {
 
                     Text("正在导出...")
                         .foregroundColor(.secondary)
+
+                    Button("取消") {
+                        exportTask?.cancel()
+                    }
+                    .buttonStyle(.bordered)
+                }
+            } else if let exportError {
+                Text(exportError)
+                    .foregroundColor(.red)
+                    .multilineTextAlignment(.center)
+
+                HStack(spacing: 12) {
+                    Button("取消") {
+                        isPresented = false
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button("重试") {
+                        exportGIF()
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
             } else {
                 Text("将动图导出为 GIF 格式")
@@ -241,40 +307,55 @@ struct ExportPanel: View {
         }
         .padding(30)
         .frame(width: 300)
+        .onDisappear {
+            exportTask?.cancel()
+        }
     }
 
     private func exportGIF() {
-        guard store.isReady, !store.frameURLs.isEmpty else { return }
+        guard store.isReady, !store.frameURLs.isEmpty else {
+            exportError = GIFExportError.noFrames.localizedDescription
+            return
+        }
 
+        exportError = nil
         isExporting = true
 
-        Task {
-            let outputURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("\(store.illustId)_ugoira.gif")
+        let frameURLs = store.frameURLs
+        let frameDelays = store.frameDelays
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(store.illustId)_ugoira-\(UUID().uuidString).gif")
 
+        UgoiraResourceLoader.shared.beginExport()
+        exportTask = Task {
+            defer { try? FileManager.default.removeItem(at: outputURL) }
             do {
-                try await GIFExporter.export(
-                    frameURLs: store.frameURLs,
-                    delays: store.frameDelays,
-                    outputURL: outputURL
-                )
+                do {
+                    defer { UgoiraResourceLoader.shared.endExport() }
+                    try await GIFExporter.export(
+                        frameURLs: frameURLs,
+                        delays: frameDelays,
+                        outputURL: outputURL
+                    )
+                }
+                try Task.checkCancellation()
 
-                await MainActor.run {
-                    isExporting = false
-                    isPresented = false
-                    showSavePanel(url: outputURL)
-                }
+                try await showSavePanel(url: outputURL)
+                isExporting = false
+                isPresented = false
+            } catch is CancellationError {
+                isExporting = false
             } catch {
-                await MainActor.run {
-                    isExporting = false
-                    AppLog.ugoira.error("Export failed: \(error)")
-                }
+                isExporting = false
+                exportError = error.localizedDescription
+                AppLog.ugoira.error("Export failed: \(error)")
             }
+            exportTask = nil
         }
     }
 
     @MainActor
-    private func showSavePanel(url: URL) {
+    private func showSavePanel(url: URL) async throws {
         let savePanel = NSSavePanel()
         savePanel.allowedContentTypes = [UTType.gif]
 
@@ -283,19 +364,16 @@ struct ExportPanel: View {
         let filename = "\(safeAuthor)_\(safeTitle).gif"
         savePanel.nameFieldStringValue = filename
 
-        savePanel.begin { response in
-            if response == .OK, let saveURL = savePanel.url {
-                do {
-                    if FileManager.default.fileExists(atPath: saveURL.path) {
-                        try FileManager.default.removeItem(at: saveURL)
-                    }
-                    try FileManager.default.moveItem(at: url, to: saveURL)
-                } catch {
-                    AppLog.ugoira.error("Failed to save GIF: \(error)")
-                }
-            }
-            try? FileManager.default.removeItem(at: url)
-        }
+        guard await savePanel.begin() == .OK, let saveURL = savePanel.url else { throw CancellationError() }
+        try await Self.saveExport(from: url, to: saveURL)
+    }
+
+    @concurrent
+    private static func saveExport(from source: URL, to destination: URL) async throws {
+        try Task.checkCancellation()
+        let data = try Data(contentsOf: source, options: .mappedIfSafe)
+        try Task.checkCancellation()
+        try data.write(to: destination, options: .atomic)
     }
 }
 

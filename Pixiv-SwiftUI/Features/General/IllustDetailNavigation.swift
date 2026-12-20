@@ -287,11 +287,11 @@ struct IllustDetailBrowserView: View {
     @State private var horizontalTransitionSourceID: Int?
     @State private var horizontalTransitionDestinationID: Int?
     @State private var currentDetailSubpage: Int = 0
+    #if os(iOS)
+    @State private var pageRegion = IllustPageRegion()
+    #endif
     private let transitionNamespace: Namespace.ID?
     private let transitionSource: IllustDetailTransitionSource?
-    #if os(iOS)
-    @State private var currentImageFrame: CGRect = .zero
-    #endif
 
     private let preloadThreshold = 2
 
@@ -415,7 +415,6 @@ struct IllustDetailBrowserView: View {
             #if os(iOS)
             .background {
                 IllustDetailRegionSwipeView(
-                    excludedFrame: currentImageFrame,
                     fallbackAspectRatio: currentIllust?.safeAspectRatio ?? 1,
                     isMultiPage: isCurrentIllustMultiPage,
                     isFirstPage: isCurrentIllustFirstPage,
@@ -431,6 +430,7 @@ struct IllustDetailBrowserView: View {
                     onCancelled: resetHorizontalDrag
                 )
             }
+            .environment(\.illustPageRegion, pageRegion)
             #endif
             .overlay(alignment: .bottom) {
                 loadingIndicator
@@ -440,11 +440,6 @@ struct IllustDetailBrowserView: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             #if os(iOS)
-            .onPreferenceChange(ImageFramePreferenceKey.self) { frame in
-                if !isHorizontalGestureActive, horizontalNeighbor == nil, frame != .zero {
-                    currentImageFrame = frame
-                }
-            }
             .onAppear {
                 prefetchAdjacentDetailPreviews()
             }
@@ -905,9 +900,6 @@ struct IllustDetailBrowserView: View {
         horizontalTransitionDestinationID = nil
         currentDetailSubpage = 0
         showPagesWaterfall = false
-        #if os(iOS)
-        currentImageFrame = .zero
-        #endif
         currentContextIndex = index
         currentDetailViewModel = IllustDetailViewModel(illust: illust)
         currentIllustID = illust.id

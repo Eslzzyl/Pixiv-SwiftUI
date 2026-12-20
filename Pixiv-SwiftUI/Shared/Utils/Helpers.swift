@@ -16,6 +16,34 @@ struct ScrollOffsetPreferenceKey: PreferenceKey {
 private typealias KFImage = Kingfisher.KFImage
 private typealias KFSource = Kingfisher.Source
 
+@MainActor
+final class IllustCardImageSeedStore {
+    static let shared = IllustCardImageSeedStore()
+
+    private struct Entry {
+        let illustID: Int
+        weak var image: KFCrossPlatformImage?
+    }
+
+    private let maximumEntries = 64
+    private var entries: [Entry] = []
+
+    private init() {}
+
+    func store(_ image: KFCrossPlatformImage, for illustID: Int) {
+        entries.removeAll { $0.image == nil || $0.illustID == illustID }
+        entries.append(Entry(illustID: illustID, image: image))
+        if entries.count > maximumEntries {
+            entries.removeFirst(entries.count - maximumEntries)
+        }
+    }
+
+    func image(for illustID: Int) -> KFCrossPlatformImage? {
+        entries.removeAll { $0.image == nil }
+        return entries.last(where: { $0.illustID == illustID })?.image
+    }
+}
+
 /// 使用 KingfisherManager 加载图片的异步图片组件（轻量版，无 KFImage 包装器）
 ///
 /// 与旧版 KFImage 方案相比：
@@ -36,6 +64,7 @@ public struct CachedAsyncImage: View {
     public var shouldAnimateLoad: Bool
     /// 图片加载完成回调
     public var onImageLoaded: ((CGSize) -> Void)?
+    private let ugoiraID: Int?
 
     @State private var loaded: (url: String, image: KFCrossPlatformImage)?
     @Environment(\.displayScale) private var displayScale
@@ -49,6 +78,7 @@ public struct CachedAsyncImage: View {
         expiration: CacheExpiration? = nil,
         targetCache: ImageCache? = nil,
         shouldAnimateLoad: Bool = true,
+        ugoiraID: Int? = nil,
         onImageLoaded: ((CGSize) -> Void)? = nil
     ) {
         self.urlString = urlString
@@ -60,6 +90,7 @@ public struct CachedAsyncImage: View {
         self.targetCache = targetCache
         self.shouldAnimateLoad = shouldAnimateLoad
         self.onImageLoaded = onImageLoaded
+        self.ugoiraID = ugoiraID
     }
 
     public var body: some View {
@@ -129,6 +160,7 @@ public struct CachedAsyncImage: View {
                 }
             }
             onImageLoaded?(image.size)
+            if let ugoiraID { IllustCardImageSeedStore.shared.store(image, for: ugoiraID) }
             let stateUpdateDurationMs = (DispatchTime.now().uptimeNanoseconds - stateUpdateStartedAt) / 1_000_000
             AppLog.network.info(
                 "image view ready id=\(loadID, privacy: .public) imageKey=\(imageKey, privacy: .public) kind=\(requestKind, privacy: .public) role=\(requestRole, privacy: .public) cache=\(cacheType, privacy: .public) retrieveDurationMs=\(retrieveDurationMs) stateUpdateDurationMs=\(stateUpdateDurationMs) imageWidth=\(Int(image.size.width)) imageHeight=\(Int(image.size.height))"
@@ -580,11 +612,15 @@ struct NumberFormatter {
         }
     }
 
-    static func formatFileSize(_ bytes: Int64) -> String {
+    private static let fileSizeFormatter: ByteCountFormatter = {
         let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useAll]
+        formatter.allowedUnits = .useAll
         formatter.countStyle = .file
-        return formatter.string(fromByteCount: bytes)
+        return formatter
+    }()
+
+    static func formatFileSize(_ bytes: Int64) -> String {
+        fileSizeFormatter.string(fromByteCount: bytes)
     }
 }
 

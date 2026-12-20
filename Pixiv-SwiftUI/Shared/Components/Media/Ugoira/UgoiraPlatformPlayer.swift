@@ -1,45 +1,146 @@
 import SwiftUI
 import Kingfisher
-
+import QuartzCore
 #if os(iOS)
 import UIKit
-#elseif os(macOS)
+#else
 import AppKit
 #endif
 
-struct UgoiraPlatformPlayer: View {
-    let frames: [KFCrossPlatformImage]
+struct UgoiraPlatformPlayer {
+    let session: UgoiraFrameCache.PlaybackSession
     let frameDelays: [TimeInterval]
     let isPlaying: Bool
+    let onFirstFrame: (KFCrossPlatformImage) -> Void
+    #if os(iOS)
+    @Environment(\.viewerImageSink) private var viewerImageSink
+    #endif
 
-    var body: some View {
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    @MainActor
+    final class Coordinator: NSObject {
         #if os(iOS)
-        UgoiraUIKitPlayer(
-            frames: frames,
-            frameDelays: frameDelays,
-            isPlaying: isPlaying
-        )
+        weak var imageView: UIImageView?
+        var sink: ViewerImageSink?
         #else
-        UgoiraAppKitPlayer(
-            frames: frames,
-            frameDelays: frameDelays,
-            isPlaying: isPlaying
-        )
+        weak var imageView: NSImageView?
         #endif
+        private var session: UgoiraFrameCache.PlaybackSession?
+        private var delays: [TimeInterval] = []
+        private var index = 0
+        private var isPlaying = false
+        private var displayLink: CADisplayLink?
+        private var deadline: CFTimeInterval = 0
+        private var pending: Task<Void, Never>?
+        private var firstFrame: ((KFCrossPlatformImage) -> Void)?
+
+        func update(_ player: UgoiraPlatformPlayer, active: Bool = true) {
+            let changed = session !== player.session
+            let playing = player.isPlaying && active
+            let resuming = playing && !isPlaying
+            if changed {
+                if session?.frameURLs != player.session.frameURLs { index = 0 }
+                session = player.session
+                delays = player.frameDelays
+                firstFrame = player.onFirstFrame
+            }
+            isPlaying = playing
+            if !playing || changed { pauseClock() }
+            if changed || resuming {
+                #if os(iOS)
+                if let position = sink?.sources.playbackIndex, player.session.frameURLs.indices.contains(position) {
+                    index = position
+                }
+                #endif
+                requestFrame(index)
+            }
+        }
+
+        private func requestFrame(_ next: Int) {
+            guard let session, !session.isStopped else { return }
+            pending?.cancel()
+            pending = nil
+            if let image = session.imageIfLoaded(at: next) {
+                display(image, at: next)
+                return
+            }
+            pending = Task { @MainActor [weak self] in
+                let image = await session.image(at: next)
+                guard let self, !Task.isCancelled, self.session === session else { return }
+                self.pending = nil
+                if let image {
+                    self.display(image, at: next)
+                } else {
+                    self.pauseClock()
+                }
+            }
+        }
+
+        private func display(_ image: KFCrossPlatformImage, at next: Int) {
+            guard let session else { return }
+            index = next
+            imageView?.image = image
+            #if os(iOS)
+            if let sink, (sink.sources.coveredIndex == sink.index) == sink.isFullscreen {
+                sink.sources.recordFrame(image, at: next, for: sink.index)
+            }
+            #endif
+            if let callback = firstFrame {
+                firstFrame = nil
+                Task { @MainActor [weak self] in
+                    guard self?.session === session, !session.isStopped else { return }
+                    callback(image)
+                }
+            }
+            guard isPlaying, session.frameURLs.count > 1 else { return }
+            session.prefetch(after: next)
+            if displayLink == nil {
+                guard let imageView else { return }
+                let selector = #selector(tick(_:))
+                #if os(iOS)
+                let link = CADisplayLink(target: self, selector: selector)
+                #else
+                let link = imageView.displayLink(target: self, selector: selector)
+                #endif
+                link.add(to: .main, forMode: .common)
+                displayLink = link
+                deadline = CACurrentMediaTime() + duration(at: next)
+            }
+        }
+
+        @objc private func tick(_ link: CADisplayLink) {
+            guard link.timestamp >= deadline, pending == nil, let session else { return }
+            var next = index
+            deadline = max(deadline, link.timestamp - 1)
+            repeat {
+                next = (next + 1) % session.frameURLs.count
+                deadline += duration(at: next)
+            } while deadline <= link.timestamp
+            requestFrame(next)
+        }
+
+        private func duration(at position: Int) -> TimeInterval {
+            guard delays.indices.contains(position), delays[position].isFinite else { return 1.0 / 60 }
+            return max(delays[position], 1.0 / 60)
+        }
+
+        private func pauseClock() {
+            displayLink?.invalidate()
+            displayLink = nil
+        }
+
+        func stop() {
+            pauseClock()
+            pending?.cancel()
+            session?.stop()
+            session = nil
+        }
     }
 }
 
 #if os(iOS)
-private struct UgoiraUIKitPlayer: UIViewRepresentable {
-    let frames: [UIImage]
-    @Environment(\.viewerImageSink) private var viewerImageSink
-    let frameDelays: [TimeInterval]
-    let isPlaying: Bool
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-
+extension UgoiraPlatformPlayer: UIViewRepresentable {
     func makeUIView(context: Context) -> UIImageView {
         let imageView = UIImageView()
         imageView.contentMode = .scaleAspectFit
@@ -48,223 +149,27 @@ private struct UgoiraUIKitPlayer: UIViewRepresentable {
     }
 
     func updateUIView(_ imageView: UIImageView, context: Context) {
-        let active = viewerImageSink.map { ($0.sources.coveredIndex == $0.index) == $0.isFullscreen } ?? true
         context.coordinator.imageView = imageView
         context.coordinator.sink = viewerImageSink
-        context.coordinator.update(frames: frames, delays: frameDelays, isPlaying: isPlaying && active)
+        let active = viewerImageSink.map { ($0.sources.coveredIndex == $0.index) == $0.isFullscreen } ?? true
+        context.coordinator.update(self, active: active)
     }
 
-    static func dismantleUIView(_ imageView: UIImageView, coordinator: Coordinator) {
-        coordinator.stopPlayback()
-        coordinator.imageView = nil
-    }
-
-    final class Coordinator: NSObject {
-        weak var imageView: UIImageView?
-        var sink: ViewerImageSink?
-        private var frames: [UIImage] = []
-        private var delays: [TimeInterval] = []
-        private var currentFrameIndex = 0
-        private var lastFrameTime: CFTimeInterval = 0
-        private var accumulatedTime: CFTimeInterval = 0
-        private var displayLink: CADisplayLink?
-        private var displayLinkTarget: DisplayLinkTarget?
-
-        func update(frames: [UIImage], delays: [TimeInterval], isPlaying: Bool) {
-            self.frames = frames
-            self.delays = delays
-            currentFrameIndex = sink?.sources.playbackIndex ?? currentFrameIndex
-            if !frames.indices.contains(currentFrameIndex) { currentFrameIndex = 0 }
-            if !frames.isEmpty { displayFrame() }
-            setPlaying(isPlaying)
-        }
-
-        private func displayFrame() {
-            let image = frames[currentFrameIndex]
-            imageView?.image = image
-            if let sink {
-                sink.sources.recordFrame(image, at: currentFrameIndex, for: sink.index)
-            }
-        }
-
-        func setPlaying(_ isPlaying: Bool) {
-            if isPlaying {
-                startPlayback()
-            } else {
-                stopPlayback()
-            }
-        }
-
-        func startPlayback() {
-            guard frames.count > 1, displayLink == nil else { return }
-
-            lastFrameTime = 0
-            accumulatedTime = 0
-
-            let target = DisplayLinkTarget { [weak self] timestamp in
-                self?.updateFrame(at: timestamp)
-            }
-            displayLinkTarget = target
-
-            let link = CADisplayLink(
-                target: target,
-                selector: #selector(DisplayLinkTarget.handleDisplayLink(_:))
-            )
-            link.add(to: .main, forMode: .common)
-            displayLink = link
-        }
-
-        func stopPlayback() {
-            displayLink?.invalidate()
-            displayLink = nil
-            displayLinkTarget = nil
-            lastFrameTime = 0
-            accumulatedTime = 0
-        }
-
-        private func updateFrame(at timestamp: CFTimeInterval) {
-            guard frames.count > 1 else { return }
-
-            if lastFrameTime == 0 {
-                lastFrameTime = timestamp
-                return
-            }
-
-            let delta = timestamp - lastFrameTime
-            lastFrameTime = timestamp
-
-            if delta > 1.0 {
-                return
-            }
-
-            accumulatedTime += delta
-
-            var updated = false
-            while accumulatedTime >= frameDuration(at: currentFrameIndex) {
-                accumulatedTime -= frameDuration(at: currentFrameIndex)
-                currentFrameIndex = (currentFrameIndex + 1) % frames.count
-                updated = true
-            }
-
-            if updated { displayFrame() }
-        }
-
-        private func frameDuration(at index: Int) -> TimeInterval {
-            guard delays.indices.contains(index), delays[index].isFinite, delays[index] > 0 else {
-                return 1.0 / 60.0
-            }
-            return max(delays[index], 1.0 / 60.0)
-        }
-    }
+    static func dismantleUIView(_ view: UIImageView, coordinator: Coordinator) { coordinator.stop() }
 }
-
-private final class DisplayLinkTarget: NSObject {
-    private let callback: (CFTimeInterval) -> Void
-
-    init(callback: @escaping (CFTimeInterval) -> Void) {
-        self.callback = callback
-        super.init()
-    }
-
-    @objc func handleDisplayLink(_ displayLink: CADisplayLink) {
-        callback(displayLink.timestamp)
-    }
-}
-#elseif os(macOS)
-private struct UgoiraAppKitPlayer: NSViewRepresentable {
-    let frames: [NSImage]
-    let frameDelays: [TimeInterval]
-    let isPlaying: Bool
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-
+#else
+extension UgoiraPlatformPlayer: NSViewRepresentable {
     func makeNSView(context: Context) -> NSImageView {
         let imageView = NSImageView()
         imageView.imageScaling = .scaleProportionallyUpOrDown
-        context.coordinator.imageView = imageView
-        context.coordinator.update(frames: frames, delays: frameDelays, isPlaying: isPlaying)
         return imageView
     }
 
     func updateNSView(_ imageView: NSImageView, context: Context) {
         context.coordinator.imageView = imageView
-        context.coordinator.update(frames: frames, delays: frameDelays, isPlaying: isPlaying)
+        context.coordinator.update(self)
     }
 
-    static func dismantleNSView(_ imageView: NSImageView, coordinator: Coordinator) {
-        coordinator.stopPlayback()
-        coordinator.imageView = nil
-    }
-
-    final class Coordinator: NSObject {
-        weak var imageView: NSImageView?
-        private var frames: [NSImage] = []
-        private var delays: [TimeInterval] = []
-        private var currentFrameIndex = 0
-        private var playbackTask: Task<Void, Never>?
-
-        func update(frames: [NSImage], delays: [TimeInterval], isPlaying: Bool) {
-            let countChanged = self.frames.count != frames.count
-            self.frames = frames
-            self.delays = delays
-
-            if countChanged {
-                if currentFrameIndex >= frames.count {
-                    currentFrameIndex = 0
-                }
-                if imageView?.image == nil, !frames.isEmpty {
-                    imageView?.image = frames[currentFrameIndex]
-                }
-            } else if imageView?.image == nil, !frames.isEmpty {
-                imageView?.image = frames[currentFrameIndex]
-            }
-
-            setPlaying(isPlaying)
-        }
-
-        func setPlaying(_ isPlaying: Bool) {
-            if isPlaying {
-                startPlayback()
-            } else {
-                stopPlayback()
-            }
-        }
-
-        func startPlayback() {
-            guard frames.count > 1, playbackTask == nil else { return }
-
-            playbackTask = Task { @MainActor [weak self] in
-                while !Task.isCancelled {
-                    guard let self, self.frames.count > 1 else { break }
-                    let delay = self.frameDuration(at: self.currentFrameIndex)
-
-                    do {
-                        try await Task.sleep(for: .seconds(delay))
-                    } catch {
-                        break
-                    }
-
-                    guard !Task.isCancelled else { break }
-                    self.currentFrameIndex = (self.currentFrameIndex + 1) % self.frames.count
-                    self.imageView?.image = self.frames[self.currentFrameIndex]
-                    self.imageView?.needsDisplay = true
-                }
-            }
-        }
-
-        func stopPlayback() {
-            playbackTask?.cancel()
-            playbackTask = nil
-        }
-
-        private func frameDuration(at index: Int) -> TimeInterval {
-            guard delays.indices.contains(index), delays[index].isFinite, delays[index] > 0 else {
-                return 1.0 / 60.0
-            }
-            return max(delays[index], 1.0 / 60.0)
-        }
-    }
+    static func dismantleNSView(_ view: NSImageView, coordinator: Coordinator) { coordinator.stop() }
 }
 #endif

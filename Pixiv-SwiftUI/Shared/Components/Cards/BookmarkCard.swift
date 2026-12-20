@@ -102,7 +102,8 @@ struct BookmarkCard: View {
                             return BookmarkCacheService.shared.getCache()
                         }
                         return nil
-                    }()
+                    }(),
+                    ugoiraID: isUgoira ? illust.id : nil
                 )
                 .clipped()
                 .blur(radius: shouldBlur ? 20 : 0)

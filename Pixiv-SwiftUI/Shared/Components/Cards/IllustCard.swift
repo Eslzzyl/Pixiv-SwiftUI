@@ -88,7 +88,8 @@ struct IllustCard: View {
             urlString: ImageURLHelper.getImageURL(from: illust, quality: feedPreviewQuality),
             aspectRatio: aspectRatio,
             idealWidth: columnWidth,
-            expiration: expiration
+            expiration: expiration,
+            ugoiraID: isUgoira ? illust.id : nil
         )
         .frame(width: columnWidth, height: imageHeight)
         .clipped()
