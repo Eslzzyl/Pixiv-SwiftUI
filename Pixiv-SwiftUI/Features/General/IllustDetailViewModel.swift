@@ -35,7 +35,8 @@ final class IllustDetailViewModel {
     @ObservationIgnored private let cache: CacheStorageProtocol
     @ObservationIgnored private let api: PixivAPI
     @ObservationIgnored private var requestGeneration: UInt = 0
-    @ObservationIgnored private var pagePreloadTask: Task<Void, Never>?
+    @ObservationIgnored private let pagePreloader = DetailPagePreloader()
+    @ObservationIgnored private var preloadPage = 0
     @ObservationIgnored private var authorLatestIllustsFetched = false
 
     /// Toast closure — set by the View after environment injection.
@@ -118,7 +119,7 @@ final class IllustDetailViewModel {
                     illust.metaPages = detail.metaPages
                     illust.metaSinglePage = detail.metaSinglePage
                     illust.caption = detail.caption
-                    self.preloadDetailPages(around: 0)
+                    self.preloadDetailPages(around: self.preloadPage)
                 }
             } catch {
                 AppLog.illust.debug("[fetchDetail] FAILED: \(error)")
@@ -245,61 +246,29 @@ final class IllustDetailViewModel {
         }
     }
 
-    func preloadImage(urlString: String) async {
-        guard !Task.isCancelled else { return }
-        guard let url = URL(string: urlString) else { return }
-
-        let source = Source.pixivNetwork(url, priority: ImageRequestPriority.prefetch)
-        let provider = DirectImageDataProvider(
-            url: url,
-            cacheKey: source.cacheKey,
-            priority: ImageRequestPriority.prefetch,
-            usesSegmentedDownload: PixivNetworkConfiguration.isOriginalImageURL(url)
-        )
-        do {
-            let data = try await provider.data()
-            try await ImageCache.default.storeToDisk(
-                data,
-                forKey: source.cacheKey,
-                processorIdentifier: DefaultImageProcessor.default.identifier
-            )
-        } catch {
+    func preloadDetailPages(around page: Int, radius: Int = 2) {
+        preloadPage = page
+        guard radius > 0, illust.metaPages.indices.contains(page) else {
+            pagePreloader.cancelAll()
             return
         }
-    }
-
-    func preloadDetailPages(around page: Int, radius: Int = 2) {
-        guard !illust.metaPages.isEmpty else { return }
-
-        let firstPage = max(0, page - radius)
-        let lastPage = min(illust.metaPages.count - 1, page + radius)
-        let urls = (firstPage...lastPage).compactMap { index -> String? in
-            guard index != page else { return nil }
-            let quality = isManga ? userSettingStore.userSetting.mangaQuality : userSettingStore.userSetting.pictureQuality
-            return ImageURLHelper.getPageImageURL(from: illust, page: index, quality: quality)
+        let settings = userSettingStore.userSetting
+        let quality = isManga ? settings.mangaQuality : settings.pictureQuality
+        func pageURL(_ index: Int) -> URL? {
+            guard let value = ImageURLHelper.getPageImageURL(from: illust, page: index, quality: quality),
+                  !value.isEmpty else { return nil }
+            return URL(string: value)
         }
 
-        pagePreloadTask?.cancel()
-        pagePreloadTask = Task { [weak self] in
-            guard let self else { return }
-
-            await withTaskGroup(of: Void.self) { group in
-                var nextURL = urls.makeIterator()
-                for _ in 0..<min(2, urls.count) {
-                    guard let url = nextURL.next() else { break }
-                    group.addTask { [weak self] in
-                        await self?.preloadImage(urlString: url)
-                    }
-                }
-
-                while await group.next() != nil {
-                    guard !Task.isCancelled, let url = nextURL.next() else { continue }
-                    group.addTask { [weak self] in
-                        await self?.preloadImage(urlString: url)
-                    }
+        var neighbors: [URL] = []
+        for distance in 1...radius {
+            for index in [page + distance, page - distance] where illust.metaPages.indices.contains(index) {
+                if let url = pageURL(index), !neighbors.contains(url) {
+                    neighbors.append(url)
                 }
             }
         }
+        pagePreloader.update(current: pageURL(page), neighbors: neighbors)
     }
 
     // MARK: - Save (iOS)
@@ -415,7 +384,7 @@ final class IllustDetailViewModel {
 
     private func resetForAccountChange() {
         requestGeneration &+= 1
-        pagePreloadTask?.cancel()
+        pagePreloader.cancelAll()
         detailFetched = false
         relatedIllusts = []
         relatedNextUrl = nil
@@ -433,5 +402,74 @@ final class IllustDetailViewModel {
 
     private func isCurrentRequest(generation: UInt, accountGeneration: UInt) -> Bool {
         self.requestGeneration == generation && accountStore.accountGeneration == accountGeneration
+    }
+}
+
+@MainActor
+private final class DetailPagePreloader {
+    private var active: [URL: Task<Void, Never>] = [:]
+    private var pending: [URL] = []
+
+    deinit {
+        for task in active.values { task.cancel() }
+    }
+
+    func cancelAll() {
+        update(current: nil, neighbors: [])
+    }
+
+    func update(current: URL?, neighbors: [URL]) {
+        var cancelled = 0
+        for url in active.keys where url != current && !neighbors.contains(url) {
+            active.removeValue(forKey: url)?.cancel()
+            cancelled += 1
+        }
+        pending = neighbors.filter { $0 != current && active[$0] == nil }
+        let reused = active.count
+        let queued = pending.count
+        if reused + cancelled + queued > 0 {
+            AppLog.network.debug("detail prefetch updated reused=\(reused) cancelled=\(cancelled) queued=\(queued)")
+        }
+        startPending()
+    }
+
+    private func startPending() {
+        while active.count < 2, !pending.isEmpty {
+            let url = pending.removeFirst()
+            active[url] = Task { [weak self] in
+                await Self.preload(url)
+                guard !Task.isCancelled, let self else { return }
+                self.active.removeValue(forKey: url)
+                self.startPending()
+            }
+        }
+    }
+
+    private static func preload(_ url: URL) async {
+        guard !Task.isCancelled else { return }
+        let cache = ImageCache.default
+        let key = url.cacheKey
+        let type = await cache.imageCachedTypeAsync(forKey: key)
+        guard !Task.isCancelled else { return }
+        let imageKey = PixivImageRequestLogContext.key(for: url)
+        guard type == .none else {
+            AppLog.network.debug("detail prefetch hit cache=\(String(describing: type), privacy: .public) imageKey=\(imageKey, privacy: .public)")
+            return
+        }
+        let provider = DirectImageDataProvider(
+            url: url,
+            cacheKey: key,
+            priority: ImageRequestPriority.prefetch,
+            usesSegmentedDownload: PixivNetworkConfiguration.isOriginalImageURL(url)
+        )
+        do {
+            let data = try await provider.data()
+            try Task.checkCancellation()
+            try await cache.storeToDisk(data, forKey: key, processorIdentifier: DefaultImageProcessor.default.identifier)
+            AppLog.network.debug("detail prefetch stored imageKey=\(imageKey, privacy: .public) bytes=\(data.count)")
+        } catch {
+            guard !Task.isCancelled else { return }
+            AppLog.network.debug("detail prefetch failed imageKey=\(imageKey, privacy: .public) error=\(error.localizedDescription)")
+        }
     }
 }
