@@ -12,6 +12,7 @@ struct ProfilePanelView: View {
     @State private var showingLogoutAlert = false
     @State private var showingClearCacheAlert = false
     @State private var switchingAccountId: String?
+    @State private var accountSwitchFeedbackTrigger = 0
     @State private var accountSwitchError: AppError?
     @State private var refreshTokenToExport: String = ""
     private let imageCacheSettings = ImageCacheSettingsStore.shared
@@ -169,9 +170,10 @@ struct ProfilePanelView: View {
                                     VStack(alignment: .leading) {
                                         Text(acc.name)
                                             .font(.body)
+                                            .foregroundStyle(.primary)
                                         Text("@\(acc.account)")
                                             .font(.caption)
-                                            .foregroundColor(.secondary)
+                                            .foregroundStyle(.secondary)
                                     }
 
                                     Spacer()
@@ -185,11 +187,11 @@ struct ProfilePanelView: View {
                                             .foregroundColor(themeManager.currentColor)
                                     }
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
                             .disabled(switchingAccountId != nil)
                         }
-                        .disabled(switchingAccountId != nil)
 
                         Button(action: { showingAuthView = true }) {
                             Label("登录另一个账号...", systemImage: "person.badge.plus")
@@ -332,6 +334,7 @@ struct ProfilePanelView: View {
         }
         .tint(themeManager.currentColor)
         .presentationDetents([.large])
+        .sensoryFeedback(.selection, trigger: accountSwitchFeedbackTrigger)
         .alert("切换账号失败", isPresented: Binding(
             get: { accountSwitchError != nil },
             set: { if !$0 { accountSwitchError = nil } }
@@ -380,18 +383,21 @@ struct ProfilePanelView: View {
                             VStack(alignment: .leading) {
                                 Text(acc.name)
                                     .font(.body)
+                                    .foregroundStyle(.primary)
                                 Text("@\(acc.account)")
                                     .font(.caption)
-                                    .foregroundColor(.secondary)
+                                    .foregroundStyle(.secondary)
                             }
                             Spacer()
                             if switchingAccountId == acc.userId {
                                 ProgressView()
+                                    .tint(themeManager.currentColor)
                                     .accessibilityLabel("正在切换")
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
                     .disabled(switchingAccountId != nil)
                 }
             }
@@ -414,6 +420,7 @@ struct ProfilePanelView: View {
         guard switchingAccountId == nil else { return }
         let current = accountStore.isLoggedIn ? accountStore.currentAccount : nil
         guard current?.userId != account.userId else { return }
+        accountSwitchFeedbackTrigger += 1
         switchingAccountId = account.userId
         Task { @MainActor in
             defer { switchingAccountId = nil }

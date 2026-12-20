@@ -437,6 +437,7 @@ final class AccountStore: AuthSessionProtocol {
 
     /// 切换当前账户
     func switchAccount(_ account: AccountPersist) async throws(AppError) {
+        guard !isLoggedIn || currentAccount?.userId != account.userId else { return }
         let previousTokenExpiry = cachedTokenExpiry
         let credentials = loadTokensFromKeychain(for: account)
         guard let snapshot = credentials.snapshot, !snapshot.refreshToken.isEmpty else {

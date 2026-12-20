@@ -243,6 +243,8 @@ struct MainSplitView: View {
                                                     .lineLimit(1)
                                                 Spacer()
                                             }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .contentShape(Rectangle())
                                         }
                                         .buttonStyle(.plain)
                                         .padding(.horizontal, 12)
