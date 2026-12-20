@@ -34,23 +34,8 @@ struct UpdateAvailableSheet: View {
             .frame(maxHeight: 200)
             #endif
 
-            if let downloadUrl = updateInfo.downloadUrl {
-                UpdateDownloadCopyButton(downloadUrl: downloadUrl)
-            }
-
-            HStack(spacing: 12) {
-                Button("关闭") {
-                    isPresented = false
-                }
-                .buttonStyle(.bordered)
-
-                Button("跳过此版本") {
-                    onSkip()
-                    isPresented = false
-                }
-                .buttonStyle(.bordered)
-
-                Button("查看更新") {
+            VStack(spacing: 12) {
+                Button {
                     if let url = URL(string: updateInfo.releaseUrl) {
                         #if os(macOS)
                         NSWorkspace.shared.open(url)
@@ -59,11 +44,41 @@ struct UpdateAvailableSheet: View {
                         #endif
                     }
                     isPresented = false
+                } label: {
+                    Text("查看更新")
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+
+                HStack(spacing: 12) {
+                    if let downloadUrl = updateInfo.downloadUrl {
+                        UpdateDownloadCopyButton(downloadUrl: downloadUrl)
+                    }
+
+                    Button {
+                        onSkip()
+                        isPresented = false
+                    } label: {
+                        Text("跳过此版本")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
             }
         }
         .padding(30)
+        .overlay(alignment: .topTrailing) {
+            Button {
+                isPresented = false
+            } label: {
+                Image(systemName: "xmark")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("关闭")
+            .padding(8)
+        }
         .withGlobalToast()
         #if os(macOS)
         .frame(width: 420, height: 450)
@@ -76,7 +91,7 @@ private struct UpdateDownloadCopyButton: View {
     let downloadUrl: String
 
     var body: some View {
-        Button("复制下载链接", systemImage: "doc.on.doc") {
+        Button {
             #if os(macOS)
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(downloadUrl, forType: .string)
@@ -84,6 +99,9 @@ private struct UpdateDownloadCopyButton: View {
             UIPasteboard.general.string = downloadUrl
             #endif
             toast.show(String(localized: "下载链接已复制"))
+        } label: {
+            Text("复制下载链接")
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
     }
