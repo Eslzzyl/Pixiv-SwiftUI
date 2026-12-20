@@ -1,13 +1,10 @@
 import SwiftUI
-import Kingfisher
 
 struct GeneralSettingsView: View {
     @Environment(UserSettingStore.self) var userSettingStore
     @Environment(AccountStore.self) var accountStore
-    @State private var cacheSize: String = "计算中..."
     @State private var showingClearCacheAlert = false
-    @State private var isClearingCache = false
-    @State private var imageCacheSettings = ImageCacheSettingsStore.shared
+    private let imageCacheSettings = ImageCacheSettingsStore.shared
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private var usesRegularWidthLayout: Bool {
@@ -37,12 +34,12 @@ struct GeneralSettingsView: View {
         .formStyle(.grouped)
         .navigationTitle(String(localized: "通用"))
         .task {
-            await loadCacheSize()
+            await imageCacheSettings.refreshSize()
         }
         .alert(String(localized: "确认清除缓存"), isPresented: $showingClearCacheAlert) {
             Button(String(localized: "取消"), role: .cancel) { }
             Button(String(localized: "清除"), role: .destructive) {
-                Task { await clearCache() }
+                Task { await imageCacheSettings.clearCache(from: .settings) }
             }
         } message: {
             Text(String(localized: "您确定要清除所有图片缓存吗？此操作不可撤销。"))
@@ -317,7 +314,7 @@ struct GeneralSettingsView: View {
             HStack {
                 Text(String(localized: "图片缓存大小"))
                 Spacer()
-                Text(cacheSize)
+                Text(imageCacheSettings.cacheSize)
                     .foregroundColor(.secondary)
             }
 
@@ -327,7 +324,7 @@ struct GeneralSettingsView: View {
                     set: { limit in
                         Task {
                             await imageCacheSettings.updateDiskLimit(limit)
-                            await loadCacheSize()
+                            await imageCacheSettings.refreshSize()
                         }
                     }
                 )) {
@@ -337,7 +334,7 @@ struct GeneralSettingsView: View {
                 }
                 .tint(.secondary)
                 .pickerStyle(.menu)
-                .disabled(imageCacheSettings.isApplying)
+                .disabled(imageCacheSettings.isApplying || imageCacheSettings.isClearing)
             }
 
             #if os(macOS)
@@ -346,7 +343,7 @@ struct GeneralSettingsView: View {
                     showingClearCacheAlert = true
                 } label: {
                     HStack {
-                        if isClearingCache {
+                        if imageCacheSettings.isClearing {
                             ProgressView()
                                 #if os(macOS)
                                 .controlSize(.small)
@@ -357,14 +354,14 @@ struct GeneralSettingsView: View {
                     }
                 }
                 .buttonStyle(.bordered)
-                .disabled(isClearingCache)
+                .disabled(imageCacheSettings.isClearing)
             }
             #else
             Button(role: .destructive) {
                 showingClearCacheAlert = true
             } label: {
                 ZStack {
-                    if isClearingCache {
+                    if imageCacheSettings.isClearing {
                         ProgressView()
                             .tint(.red)
                     } else {
@@ -374,50 +371,12 @@ struct GeneralSettingsView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
             }
-            .disabled(isClearingCache)
+            .disabled(imageCacheSettings.isClearing)
             #endif
         } header: {
             Text(String(localized: "缓存管理"))
         } footer: {
             Text(String(localized: "清除缓存后将重新下载图片，可能会消耗更多流量。"))
-        }
-    }
-
-    private func loadCacheSize() async {
-        do {
-            async let imageCacheSize = Kingfisher.ImageCache.default.diskStorageSize
-            async let ugoiraCacheSize = UgoiraFrameArchive.diskStorageSize(
-                at: UgoiraResourceLoader.cacheRoot
-            )
-            let (images, frames) = try await (imageCacheSize, ugoiraCacheSize)
-            cacheSize = formatSize(Int64(images) + frames)
-        } catch {
-            cacheSize = "获取失败"
-        }
-    }
-
-    private func clearCache() async {
-        guard !isClearingCache else { return }
-        isClearingCache = true
-        defer { isClearingCache = false }
-
-        Kingfisher.ImageCache.default.clearMemoryCache()
-        await Kingfisher.ImageCache.default.clearDiskCache()
-        do {
-            try await UgoiraResourceLoader.shared.clearCache()
-            await loadCacheSize()
-        } catch {
-            AppLog.cache.error("清理动图缓存失败: \(error)")
-            cacheSize = error.localizedDescription
-        }
-    }
-
-    private func formatSize(_ bytes: Int64) -> String {
-        let mb = Double(bytes) / 1024 / 1024
-        if mb > 1024 {
-            return String(format: "%.2f GB", mb / 1024)
-        } else {
-            return String(format: "%.2f MB", mb)
         }
     }
 }

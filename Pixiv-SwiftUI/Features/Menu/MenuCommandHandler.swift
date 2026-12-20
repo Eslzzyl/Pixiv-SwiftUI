@@ -1,6 +1,5 @@
 import SwiftUI
 import Combine
-import Kingfisher
 import SwiftData
 
 #if os(macOS)
@@ -42,6 +41,7 @@ struct MenuCommandHandler: ViewModifier {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .clearCache)) { _ in
+                guard !ImageCacheSettingsStore.shared.isClearing else { return }
                 showClearCacheAlert = true
             }
             .onReceive(NotificationCenter.default.publisher(for: .clearHistory)) { _ in
@@ -50,10 +50,7 @@ struct MenuCommandHandler: ViewModifier {
             .alert("确认清除缓存", isPresented: $showClearCacheAlert) {
                 Button("取消", role: .cancel) { }
                 Button("清除", role: .destructive) {
-                    Task {
-                        Kingfisher.ImageCache.default.clearMemoryCache()
-                        await Kingfisher.ImageCache.default.clearDiskCache()
-                    }
+                    Task { await ImageCacheSettingsStore.shared.clearCache(from: .menu) }
                 }
             } message: {
                 Text("清除缓存后将重新下载图片，可能会消耗更多流量。")

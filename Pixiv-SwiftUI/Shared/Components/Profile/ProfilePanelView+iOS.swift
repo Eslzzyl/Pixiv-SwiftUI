@@ -1,6 +1,5 @@
 #if os(iOS)
 import SwiftUI
-import Kingfisher
 
 struct ProfilePanelView: View {
     @Bindable var accountStore: AccountStore
@@ -15,7 +14,7 @@ struct ProfilePanelView: View {
     @State private var switchingAccountId: String?
     @State private var accountSwitchError: AppError?
     @State private var refreshTokenToExport: String = ""
-    @State private var cacheSize: String = "计算中..."
+    private let imageCacheSettings = ImageCacheSettingsStore.shared
     @State private var navigationRouter = PixivNavigationRouter()
     @SceneStorage("pixiv.profile.authSheet.presented") private var showingAuthView = false
     @State private var loginWebViewItem: LoginWebViewItem?
@@ -201,12 +200,7 @@ struct ProfilePanelView: View {
                          HStack {
                              Label("图片缓存", systemImage: "photo")
                              Spacer()
-                             Text(cacheSize)
-                                 .foregroundColor(.secondary)
-                             Button(action: { showingClearCacheAlert = true }) {
-                                 Image(systemName: "trash")
-                             }
-                             .buttonStyle(.borderless)
+                             cacheControls
                          }
 
                          NavigationLink(value: PixivNavigationRoute.profile(.about)) {
@@ -302,7 +296,7 @@ struct ProfilePanelView: View {
             .alert("确认清空缓存", isPresented: $showingClearCacheAlert) {
                 Button("取消", role: .cancel) { }
                 Button("清空", role: .destructive) {
-                    Task { await clearCache() }
+                    Task { await imageCacheSettings.clearCache(from: .profile) }
                 }
             } message: {
                 Text("您确定要清空所有图片缓存吗？此操作不可撤销。")
@@ -328,7 +322,7 @@ struct ProfilePanelView: View {
                 Text("通过手动输入 Cookie 中的 PHPSESSID 字段来登录 Web API。")
             }
             .task {
-                await loadCacheSize()
+                await imageCacheSettings.refreshSize()
             }
             .pixivNavigationDestinations(using: navigationRouter)
             .onChange(of: accountStore.accountGeneration) { _, _ in
@@ -411,12 +405,7 @@ struct ProfilePanelView: View {
             HStack {
                 Label("图片缓存", systemImage: "photo")
                 Spacer()
-                Text(cacheSize)
-                    .foregroundColor(.secondary)
-                Button(action: { showingClearCacheAlert = true }) {
-                    Image(systemName: "trash")
-                }
-                .buttonStyle(.borderless)
+                cacheControls
             }
         }
     }
@@ -486,28 +475,20 @@ struct ProfilePanelView: View {
         }
     }
 
-    private func loadCacheSize() async {
-        do {
-            let size = try await Kingfisher.ImageCache.default.diskStorageSize
-            cacheSize = formatSize(Int(size))
-        } catch {
-            cacheSize = "获取失败"
+    @ViewBuilder
+    private var cacheControls: some View {
+        Text(imageCacheSettings.cacheSize)
+            .foregroundStyle(.secondary)
+        Button(action: { showingClearCacheAlert = true }) {
+            if imageCacheSettings.isClearing {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: "trash")
+            }
         }
-    }
-
-    private func clearCache() async {
-        Kingfisher.ImageCache.default.clearMemoryCache()
-        await Kingfisher.ImageCache.default.clearDiskCache()
-        await loadCacheSize()
-    }
-
-    private func formatSize(_ bytes: Int) -> String {
-        let mb = Double(bytes) / 1024 / 1024
-        if mb > 1024 {
-            return String(format: "%.2f GB", mb / 1024)
-        } else {
-            return String(format: "%.2f MB", mb)
-        }
+        .buttonStyle(.borderless)
+        .disabled(imageCacheSettings.isClearing)
+        .accessibilityLabel("清除所有图片缓存")
     }
 
     private func copyToClipboard(_ text: String) {
