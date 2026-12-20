@@ -15,8 +15,7 @@ struct UgoiraWindowContent: View {
     let onClose: () -> Void
 
     @State private var isHovering = false
-    @State private var isPlaying = false
-    @State private var isPaused = false
+    @State private var isPlaying = true
     @State private var showExportPanel = false
 
     private var aspectRatio: CGFloat {
@@ -31,7 +30,6 @@ struct UgoiraWindowContent: View {
                     frameDelays: store.frameDelays,
                     aspectRatio: aspectRatio,
                     expiration: store.expiration,
-                    shouldAutoPlay: true,
                     isPlaying: $isPlaying
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -75,12 +73,7 @@ struct UgoiraWindowContent: View {
 
             UgoiraBottomStatusBar(
                 illust: illust,
-                isPlaying: $isPlaying,
-                isPaused: $isPaused,
-                onTogglePlay: {
-                    isPaused.toggle()
-                    isPlaying = !isPaused
-                }
+                isPlaying: $isPlaying
             )
         }
         .toolbar {
@@ -91,13 +84,10 @@ struct UgoiraWindowContent: View {
                         Label("导出 GIF", systemImage: "square.and.arrow.up")
                     }
 
-                    Button(action: {
-                        isPaused.toggle()
-                        isPlaying = !isPaused
-                    }) {
+                    Button(action: { isPlaying.toggle() }) {
                         Label(
-                            isPaused ? "播放" : "暂停",
-                            systemImage: isPaused ? "play.fill" : "pause.fill"
+                            isPlaying ? "暂停" : "播放",
+                            systemImage: isPlaying ? "pause.fill" : "play.fill"
                         )
                     }
                 } label: {
@@ -131,8 +121,7 @@ struct UgoiraWindowContent: View {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             switch event.keyCode {
             case 49: // Space
-                isPaused.toggle()
-                isPlaying = !isPaused
+                isPlaying.toggle()
                 return nil
             case 53: // Escape
                 onClose()
@@ -179,31 +168,29 @@ struct UgoiraMetadataTag: View {
 struct UgoiraBottomStatusBar: View {
     let illust: Illusts
     @Binding var isPlaying: Bool
-    @Binding var isPaused: Bool
-    let onTogglePlay: () -> Void
 
     var body: some View {
         VStack {
             Spacer()
 
             HStack(spacing: 8) {
-                Button(action: onTogglePlay) {
-                    Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                Button(action: { isPlaying.toggle() }) {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.primary)
                         .frame(width: 30, height: 30)
                 }
                 .adaptiveCircularGlassButtonStyle()
-                .accessibilityLabel(isPaused ? String(localized: "播放") : String(localized: "暂停"))
+                .accessibilityLabel(isPlaying ? String(localized: "暂停") : String(localized: "播放"))
 
                 UgoiraMetadataTag(text: "PID \(illust.id)")
                 UgoiraMetadataTag(text: "\(illust.width)x\(illust.height)")
                 UgoiraMetadataTag(text: "GIF")
 
-                if isPaused {
-                    UgoiraMetadataTag(text: "已暂停")
-                } else if isPlaying {
+                if isPlaying {
                     UgoiraMetadataTag(text: "正在播放")
+                } else {
+                    UgoiraMetadataTag(text: "已暂停")
                 }
 
                 Spacer()

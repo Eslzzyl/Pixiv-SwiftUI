@@ -52,13 +52,18 @@ struct IllustDetailImageSection: View {
         isManga ? userSettingStore.userSetting.mangaQuality : userSettingStore.userSetting.pictureQuality
     }
 
-    private var imageURLs: [String] {
-        if !illust.metaPages.isEmpty {
-            return illust.metaPages.indices.map { index in
-                ImageURLHelper.getPageImageURL(from: illust, page: index, quality: displayQuality) ?? ""
-            }
+    private var imageCount: Int {
+        illust.metaPages.isEmpty ? 1 : illust.metaPages.count
+    }
+
+    private func imageURL(for page: Int) -> String? {
+        if illust.metaPages.isEmpty {
+            return page == 0
+                ? ImageURLHelper.getImageURL(from: illust, quality: displayQuality)
+                : nil
         }
-        return [ImageURLHelper.getImageURL(from: illust, quality: displayQuality)]
+        guard illust.metaPages.indices.contains(page) else { return nil }
+        return ImageURLHelper.getPageImageURL(from: illust, page: page, quality: displayQuality)
     }
 
     var body: some View {
@@ -110,10 +115,10 @@ struct IllustDetailImageSection: View {
     private var singlePageImageSection: some View {
         ZStack {
             Group {
-                if isUgoira, let store = ugoiraStore {
+                if isUgoira {
                     UgoiraLoader(
                         illust: illust,
-                        store: store,
+                        store: ugoiraStore,
                         isFullscreen: $isFullscreen,
                         allowsFullscreenPresentation: allowsFullscreenPresentation
                     )
@@ -169,23 +174,24 @@ struct IllustDetailImageSection: View {
             let containerHeight = fixedContainerHeight
             ZStack {
                 #if os(macOS)
-                if imageURLs.indices.contains(currentPage) {
+                if currentPage >= 0 && currentPage < imageCount {
                     pageImage(page: currentPage, containerHeight: containerHeight)
                         .frame(width: containerWidth)
                         .id(currentPage)
                 }
                 #else
                 TabView(selection: $currentPage) {
-                    ForEach(0..<imageURLs.count, id: \.self) { index in
+                    ForEach(0..<imageCount, id: \.self) { index in
                         ZStack {
-                            if abs(index - currentPage) <= 2 {
+                            if isCurrent
+                                ? abs(index - currentPage) <= 2
+                                : index == 0 {
                                 pageImage(page: index, containerHeight: nil)
-                                    // 只在当前插画的当前页上报告 frame，避免多页或邻近插画同时上报导致 PreferenceKey 取到错误的值
-                                    .reportImageFrame(when: isCurrent && index == currentPage)
                             } else {
                                 Color.clear
                             }
                         }
+                        .reportImageFrame(when: isCurrent && index == currentPage)
                         .tag(index)
                     }
                 }
@@ -196,7 +202,7 @@ struct IllustDetailImageSection: View {
                 if isMultiPage {
                     MacOSPageNavigationOverlay(
                         currentPage: $currentPage,
-                        totalPages: imageURLs.count,
+                        totalPages: imageCount,
                         isHovering: isHoveringImage
                     )
                 }
@@ -232,7 +238,7 @@ struct IllustDetailImageSection: View {
 
     private var multiPageStripSection: some View {
         LazyVStack(spacing: 0) {
-            ForEach(0..<imageURLs.count, id: \.self) { index in
+            ForEach(0..<imageCount, id: \.self) { index in
                 stripPageItem(page: index)
                     .id("illust-strip-page-\(index)")
             }
@@ -249,24 +255,32 @@ struct IllustDetailImageSection: View {
             openPage(page)
         } label: {
             ZStack(alignment: .bottomTrailing) {
-                ProgressiveMultiPageAsyncImage(
-                    illust: illust,
-                    targetQuality: displayQuality,
-                    currentPage: page,
-                    aspectRatio: ratio,
-                    idealWidth: containerWidth,
-                    expiration: DefaultCacheExpiration.illustDetail,
-                    onSizeChange: { size in
-                        handleSizeChange(size: size, for: page)
+                ZStack {
+                    if isCurrent || page == 0 {
+                        ProgressiveMultiPageAsyncImage(
+                            illust: illust,
+                            targetQuality: displayQuality,
+                            currentPage: page,
+                            aspectRatio: ratio,
+                            idealWidth: containerWidth,
+                            expiration: DefaultCacheExpiration.illustDetail,
+                            onSizeChange: { size in
+                                handleSizeChange(size: size, for: page)
+                            }
+                        )
+                        #if os(iOS)
+                        .viewerSource(sources, index: page)
+                        #endif
+                    } else {
+                        Color.clear
                     }
-                )
+                }
+                .frame(width: containerWidth, height: pageHeight)
                 #if os(iOS)
-                .viewerSource(sources, index: page)
                 .reportImageFrame(when: isCurrent && page == currentPage)
                 #endif
-                .frame(width: containerWidth, height: pageHeight)
 
-                stripPageIndicator(page: page, total: imageURLs.count)
+                stripPageIndicator(page: page, total: imageCount)
             }
         }
         .buttonStyle(ViewerImageButtonStyle())
@@ -274,7 +288,7 @@ struct IllustDetailImageSection: View {
             String.localizedStringWithFormat(
                 String(localized: "第 %lld 页，共 %lld 页"),
                 page + 1,
-                imageURLs.count
+                imageCount
             )
         )
         .accessibilityHint(String(localized: "查看大图"))
@@ -412,7 +426,7 @@ struct IllustDetailImageSection: View {
     }
 
     private var pageIndicator: some View {
-        Text("\(currentPage + 1) / \(imageURLs.count)")
+        Text("\(currentPage + 1) / \(imageCount)")
             .font(.caption)
             .fontWeight(.medium)
             .padding(.horizontal, 10)
@@ -432,10 +446,10 @@ struct IllustDetailImageSection: View {
 
     private func translateCurrentImage() {
         let url: String
-        if imageURLs.indices.contains(currentPage), !imageURLs[currentPage].isEmpty {
-            url = imageURLs[currentPage]
-        } else if let first = imageURLs.first(where: { !$0.isEmpty }) {
-            url = first
+        if let currentURL = imageURL(for: currentPage), !currentURL.isEmpty {
+            url = currentURL
+        } else if let firstURL = imageURL(for: 0), !firstURL.isEmpty {
+            url = firstURL
         } else {
             return
         }
@@ -447,10 +461,10 @@ struct IllustDetailImageSection: View {
 
     private func explainCurrentImage() {
         let url: String
-        if imageURLs.indices.contains(currentPage), !imageURLs[currentPage].isEmpty {
-            url = imageURLs[currentPage]
-        } else if let first = imageURLs.first(where: { !$0.isEmpty }) {
-            url = first
+        if let currentURL = imageURL(for: currentPage), !currentURL.isEmpty {
+            url = currentURL
+        } else if let firstURL = imageURL(for: 0), !firstURL.isEmpty {
+            url = firstURL
         } else {
             return
         }

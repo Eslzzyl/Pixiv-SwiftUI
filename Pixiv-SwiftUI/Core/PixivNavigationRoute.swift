@@ -6,8 +6,7 @@ enum PixivNavigationRoute: Hashable {
     case illust(
         target: IllustDetailNavigationTarget,
         transitionNamespace: Namespace.ID?,
-        transitionSource: IllustDetailTransitionSource?,
-        transitionSourceID: AnyHashable?
+        transitionSource: IllustDetailTransitionSource?
     )
     case novel(id: Int)
     case novelDetail(novel: Novel, transitionNamespace: Namespace.ID?)

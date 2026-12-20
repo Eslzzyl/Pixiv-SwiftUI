@@ -5,7 +5,26 @@ import UniformTypeIdentifiers
 enum IllustDetailNavigationDirection {
     case previous
     case next
+
+    static func committedSwipe(translation: CGFloat, velocity: CGFloat, pageWidth: CGFloat) -> Self? {
+        let projected = translation + velocity * 0.12
+        guard translation * projected >= 0,
+              abs(translation) >= max(pageWidth * 0.25, 80)
+                || abs(projected) >= max(pageWidth * 0.5, 160)
+                || abs(velocity) >= 900 else { return nil }
+        return projected < 0 ? .next : .previous
+    }
 }
+
+#if os(iOS)
+private struct IllustSwipeOffset: ViewModifier {
+    @Binding var offset: CGFloat
+
+    func body(content: Content) -> some View {
+        content.offset(x: offset)
+    }
+}
+#endif
 
 typealias IllustDetailNavigationContextProvider = @MainActor () -> [Illusts]
 typealias IllustDetailNavigationLoadMore = @MainActor () async -> Void
@@ -97,8 +116,7 @@ final class IllustDetailNavigationSessionStore {
         return .illust(
             target: target,
             transitionNamespace: nil,
-            transitionSource: nil,
-            transitionSourceID: nil
+            transitionSource: nil
         )
     }
 }
@@ -133,7 +151,7 @@ final class IllustDetailNavigationSessionStore {
 
     NavigationStack {
         IllustDetailNavigationLink(illust: illust, context: [illust]) {
-            IllustDetailSwipePreview(illust: illust, width: 360, quality: 1)
+            Text(illust.title)
         }
     }
 }
@@ -203,8 +221,7 @@ struct IllustDetailNavigationLink<Label: View>: View {
             value: PixivNavigationRoute.illust(
                 target: target,
                 transitionNamespace: activeTransitionNamespace,
-                transitionSource: activeTransitionSource,
-                transitionSourceID: transitionSourceID
+                transitionSource: activeTransitionSource
             )
         ) {
             sourceLabel
@@ -228,16 +245,12 @@ struct IllustDetailNavigationLink<Label: View>: View {
         activeTransitionSource?.sourceID(for: target.illust.id) ?? AnyHashable(target.illust.id)
     }
 
-    private var transitionSourceID: AnyHashable {
-        scrollID
-    }
-
     @ViewBuilder
     private var sourceLabel: some View {
         #if os(iOS)
         if #available(iOS 18.0, *) {
             label()
-                .matchedTransitionSource(id: transitionSourceID, in: activeTransitionNamespace)
+                .matchedTransitionSource(id: scrollID, in: activeTransitionNamespace)
         } else {
             label()
         }
@@ -268,11 +281,13 @@ struct IllustDetailBrowserView: View {
     @State private var loadMoreRequestID = 0
     @State private var pendingNavigationDirection: IllustDetailNavigationDirection?
     @State private var horizontalDragOffset: CGFloat = 0
+    @State private var horizontalNeighbor: IllustDetailNavigationDirection?
     @State private var isHorizontalGestureActive = false
     @State private var horizontalTransitionToken = 0
     @State private var horizontalTransitionSourceID: Int?
     @State private var horizontalTransitionDestinationID: Int?
     @State private var currentDetailSubpage: Int = 0
+    private let transitionNamespace: Namespace.ID?
     private let transitionSource: IllustDetailTransitionSource?
     #if os(iOS)
     @State private var currentImageFrame: CGRect = .zero
@@ -290,6 +305,7 @@ struct IllustDetailBrowserView: View {
         contextProvider: IllustDetailNavigationContextProvider? = nil,
         hasMore: IllustDetailNavigationLoadingState? = nil,
         loadMore: IllustDetailNavigationLoadMore? = nil,
+        transitionNamespace: Namespace.ID? = nil,
         transitionSource: IllustDetailTransitionSource? = nil
     ) {
         let session = target.session
@@ -299,6 +315,7 @@ struct IllustDetailBrowserView: View {
         self.contextProvider = contextProvider ?? session.contextProvider
         self.hasMore = hasMore ?? session.hasMore
         self.loadMore = loadMore ?? session.loadMore
+        self.transitionNamespace = transitionNamespace
         self.transitionSource = transitionSource
         _currentIllustID = State(initialValue: target.illust.id)
         _currentDetailViewModel = State(initialValue: IllustDetailViewModel(illust: target.illust))
@@ -368,10 +385,6 @@ struct IllustDetailBrowserView: View {
     }
     #endif
 
-    private var isBrowsingPagingActive: Bool {
-        isHorizontalGestureActive || horizontalDragOffset != 0
-    }
-
     var body: some View {
         Group {
             #if os(iOS)
@@ -382,6 +395,10 @@ struct IllustDetailBrowserView: View {
             browserBody(width: 1)
             #endif
         }
+        .pixivDetailTransition(
+            sourceID: transitionSource?.sourceID(for: currentIllustID) ?? AnyHashable(currentIllustID),
+            namespace: transitionNamespace
+        )
         .onChange(of: contextProvider?(), initial: true) { _, latest in
             synchronizeContext(with: latest)
             requestMoreIfNeeded()
@@ -424,7 +441,7 @@ struct IllustDetailBrowserView: View {
             #endif
             #if os(iOS)
             .onPreferenceChange(ImageFramePreferenceKey.self) { frame in
-                if frame != .zero {
+                if !isHorizontalGestureActive, horizontalNeighbor == nil, frame != .zero {
                     currentImageFrame = frame
                 }
             }
@@ -433,20 +450,12 @@ struct IllustDetailBrowserView: View {
             }
             #endif
             .onChange(of: currentIllustID) { _, currentIllustID in
-                horizontalTransitionToken += 1
-                horizontalTransitionSourceID = nil
-                horizontalTransitionDestinationID = nil
                 prepareReturnSource(for: currentIllustID)
                 requestMoreIfNeeded()
                 #if os(iOS)
                 prefetchAdjacentDetailPreviews()
                 #endif
                 isInspectorPresented = true
-                showPagesWaterfall = false
-                #if os(iOS)
-                currentImageFrame = .zero
-                #endif
-                currentDetailSubpage = 0
             }
             .task(id: loadMoreRequestID) {
                 guard loadMoreRequestID > 0 else { return }
@@ -707,83 +716,60 @@ struct IllustDetailBrowserView: View {
     @ViewBuilder
     private func browserContent(width: CGFloat) -> some View {
         if let currentIndex {
+            #if os(iOS)
+            let first = horizontalNeighbor == .previous ? max(currentIndex - 1, 0) : currentIndex
+            let last = horizontalNeighbor == .next ? min(currentIndex + 1, context.count - 1) : currentIndex
             ZStack(alignment: .topLeading) {
-                if let currentIllust {
-                    detailPage(
-                        illust: currentIllust,
-                        width: width,
-                        isCurrent: true
+                ForEach(context[first...last], id: \.id) { illust in
+                    let isCurrent = illust.id == currentIllustID
+                    IllustDetailView(
+                        illust: illust,
+                        currentPage: isCurrent ? $currentDetailSubpage : .constant(0),
+                        containerWidth: width,
+                        viewModel: isCurrent ? currentDetailViewModel : nil,
+                        showPagesWaterfall: isCurrent ? $showPagesWaterfall : .constant(false)
                     )
-                    .offset(x: horizontalDragOffset)
-                }
-
-                if isBrowsingPagingActive, currentIndex > 0 {
-                    detailPreview(
-                        illust: context[currentIndex - 1],
-                        width: width
-                    )
-                    .offset(x: -width + horizontalDragOffset)
-                }
-
-                if isBrowsingPagingActive, currentIndex + 1 < context.count {
-                    detailPreview(
-                        illust: context[currentIndex + 1],
-                        width: width
-                    )
-                    .offset(x: width + horizontalDragOffset)
+                    .frame(width: width)
+                    .allowsHitTesting(isCurrent)
+                    .accessibilityHidden(!isCurrent)
+                    .offset(x: isCurrent ? 0 : (horizontalNeighbor == .previous ? -width : width))
+                    .transition(.identity)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .modifier(IllustSwipeOffset(offset: $horizontalDragOffset))
+            #else
+            IllustDetailView(
+                illust: context[currentIndex],
+                currentPage: $currentDetailSubpage,
+                containerWidth: nil,
+                viewModel: currentDetailViewModel,
+                showPagesWaterfall: $showPagesWaterfall
+            )
+            .id(currentIllustID)
+            .frame(maxWidth: .infinity)
+            #endif
         } else {
             ContentUnavailableView("作品不可用", systemImage: "photo.badge.exclamationmark")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    @ViewBuilder
-    private func detailPage(illust: Illusts, width: CGFloat, isCurrent: Bool) -> some View {
-        #if os(macOS)
-        let detailContainerWidth: CGFloat? = nil
-        #else
-        let detailContainerWidth: CGFloat? = width
-        #endif
-
-        IllustDetailView(
-            illust: illust,
-            isCurrent: isCurrent,
-            currentPage: isCurrent ? $currentDetailSubpage : nil,
-            containerWidth: detailContainerWidth,
-            viewModel: isCurrent ? currentDetailViewModel : nil,
-            showPagesWaterfall: isCurrent ? $showPagesWaterfall : nil
-        )
-        .id(illust.id)
-        #if os(macOS)
-        .frame(maxWidth: .infinity)
-        #else
-        .frame(width: max(width, 1))
-        #endif
-    }
-
-    @ViewBuilder
-    private func detailPreview(illust: Illusts, width: CGFloat) -> some View {
-        IllustDetailSwipePreview(
-            illust: illust,
-            width: width,
-            quality: illust.type == "manga"
-                ? userSettingStore.userSetting.mangaQuality
-                : userSettingStore.userSetting.pictureQuality
-        )
-        .id(illust.id)
-    }
-
     private func handleHorizontalDragChanged(_ translation: CGFloat) {
         if !isHorizontalGestureActive {
+            if let destinationID = horizontalTransitionDestinationID,
+               let sourceID = horizontalTransitionSourceID,
+               let direction = horizontalNeighbor {
+                commitHorizontalNavigation(direction, destinationID: destinationID, sourceID: sourceID)
+            }
             horizontalTransitionToken += 1
             horizontalTransitionSourceID = currentIllustID
-            horizontalTransitionDestinationID = nil
+            pendingNavigationDirection = nil
+            isHorizontalGestureActive = true
         }
-        isHorizontalGestureActive = true
-        let hasTarget = translation < 0 ? hasNextIllust : hasPreviousIllust
+        let direction: IllustDetailNavigationDirection = translation < 0 ? .next : .previous
+        let hasTarget = direction == .next ? hasNextIllust : hasPreviousIllust
+        let neighbor = hasTarget ? direction : nil
+        if horizontalNeighbor != neighbor { horizontalNeighbor = neighbor }
         horizontalDragOffset = hasTarget ? translation : translation * 0.25
     }
 
@@ -794,17 +780,15 @@ struct IllustDetailBrowserView: View {
         }
 
         isHorizontalGestureActive = false
-        let projectedTranslation = translation + velocity * 0.12
-        let direction: IllustDetailNavigationDirection = projectedTranslation < 0 ? .next : .previous
+        guard let direction = IllustDetailNavigationDirection.committedSwipe(
+            translation: translation, velocity: velocity, pageWidth: pageWidth
+        ) else {
+            resetHorizontalDrag()
+            return
+        }
         let hasTarget = direction == .next ? hasNextIllust : hasPreviousIllust
-        let distanceThreshold = max(pageWidth * 0.25, 80)
-        let projectedThreshold = max(pageWidth * 0.5, 160)
-        let shouldCommit = abs(translation) >= distanceThreshold
-            || abs(projectedTranslation) >= projectedThreshold
-            || abs(velocity) >= 900
-
-        guard shouldCommit, hasTarget else {
-            if shouldCommit, !hasTarget, direction == .next, hasMore?() == true {
+        guard hasTarget else {
+            if direction == .next, hasMore?() == true {
                 pendingNavigationDirection = .next
                 requestMoreIfNeeded()
             } else {
@@ -827,6 +811,7 @@ struct IllustDetailBrowserView: View {
         }
 
         let destinationID = context[destinationIndex].id
+        horizontalNeighbor = direction
         horizontalTransitionDestinationID = destinationID
         prepareReturnSource(for: destinationID)
 
@@ -850,8 +835,12 @@ struct IllustDetailBrowserView: View {
 
     private func resetHorizontalDrag() {
         horizontalTransitionToken += 1
-        withAnimation(.interactiveSpring(response: 0.35, dampingFraction: 0.86)) {
+        let transitionToken = horizontalTransitionToken
+        withAnimation(.interactiveSpring(response: 0.35, dampingFraction: 0.86), completionCriteria: .removed) {
             horizontalDragOffset = 0
+        } completion: {
+            guard transitionToken == horizontalTransitionToken else { return }
+            horizontalNeighbor = nil
         }
         isHorizontalGestureActive = false
         horizontalTransitionSourceID = nil
@@ -876,12 +865,6 @@ struct IllustDetailBrowserView: View {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             selectCurrentIllust(destination, at: destinationIndex)
-            horizontalDragOffset = 0
-            horizontalTransitionSourceID = nil
-            horizontalTransitionDestinationID = nil
-            #if os(iOS)
-            replaceNavigationRoute(with: destination)
-            #endif
         }
     }
 
@@ -908,15 +891,23 @@ struct IllustDetailBrowserView: View {
 
     private func move(to index: Int) {
         guard context.indices.contains(index) else { return }
-        horizontalTransitionToken += 1
         prepareReturnSource(for: context[index].id)
         withAnimation(.easeInOut(duration: 0.25)) {
             selectCurrentIllust(context[index], at: index)
-            horizontalDragOffset = 0
         }
     }
 
     private func selectCurrentIllust(_ illust: Illusts, at index: Int) {
+        horizontalTransitionToken += 1
+        horizontalDragOffset = 0
+        horizontalNeighbor = nil
+        horizontalTransitionSourceID = nil
+        horizontalTransitionDestinationID = nil
+        currentDetailSubpage = 0
+        showPagesWaterfall = false
+        #if os(iOS)
+        currentImageFrame = .zero
+        #endif
         currentContextIndex = index
         currentDetailViewModel = IllustDetailViewModel(illust: illust)
         currentIllustID = illust.id
@@ -925,30 +916,6 @@ struct IllustDetailBrowserView: View {
     private func prepareReturnSource(for illustID: Int) {
         transitionSource?.coordinator.prepareReturnSource(for: illustID)
     }
-
-    #if os(iOS)
-    private func replaceNavigationRoute(with illust: Illusts) {
-        guard let navigationRouter,
-              let routeIndex = navigationRouter.path.indices.last,
-              case let .illust(_, transitionNamespace, transitionSource, _) = navigationRouter.path[routeIndex]
-        else { return }
-
-        let target = IllustDetailNavigationTarget(
-            illust: illust,
-            context: context,
-            contextProvider: contextProvider,
-            hasMore: hasMore,
-            loadMore: loadMore
-        )
-        let transitionSourceID = transitionSource?.sourceID(for: illust.id) ?? AnyHashable(illust.id)
-        navigationRouter.path[routeIndex] = .illust(
-            target: target,
-            transitionNamespace: transitionNamespace,
-            transitionSource: transitionSource,
-            transitionSourceID: transitionSourceID
-        )
-    }
-    #endif
 
     #if os(iOS)
     private func prefetchAdjacentDetailPreviews() {
@@ -1027,71 +994,5 @@ struct IllustDetailBrowserView: View {
         } else if hasMore?() != true {
             pendingNavigationDirection = nil
         }
-    }
-}
-
-private struct IllustDetailSwipePreview: View {
-    let illust: Illusts
-    let width: CGFloat
-    let quality: Int
-
-    private var targetURL: String {
-        if !illust.metaPages.isEmpty, let image = ImageURLHelper.getPageImageURL(from: illust, page: 0, quality: quality) {
-            return image
-        }
-        return ImageURLHelper.getImageURL(
-            from: illust,
-            quality: quality,
-            isPicture: illust.type != "manga"
-        )
-    }
-
-    private var fallbackURLs: [String] {
-        if !illust.metaPages.isEmpty {
-            return ImageQualityHelper.getLowerQualityPageURLs(from: illust, targetQuality: quality, page: 0)
-        }
-        return ImageQualityHelper.getLowerQualityURLs(
-            from: illust,
-            targetQuality: quality,
-            isManga: illust.type == "manga"
-        )
-    }
-
-    private var idealImageWidth: CGFloat? {
-        #if os(macOS)
-        nil
-        #else
-        width
-        #endif
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ProgressiveCachedAsyncImage(
-                targetURL: targetURL,
-                fallbackURLs: fallbackURLs,
-                aspectRatio: illust.safeAspectRatio,
-                contentMode: .fit,
-                idealWidth: idealImageWidth,
-                expiration: DefaultCacheExpiration.illustDetail,
-                showsProgressRing: false
-            )
-            .frame(maxWidth: .infinity)
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(illust.title)
-                    .font(.headline)
-                    .lineLimit(2)
-                Text(illust.user.name)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

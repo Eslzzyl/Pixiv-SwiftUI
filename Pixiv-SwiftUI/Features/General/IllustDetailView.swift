@@ -10,16 +10,16 @@ import AppKit
 struct IllustDetailView: View {
     @Environment(UserSettingStore.self) var userSettingStore
     @Environment(AccountStore.self) var accountStore
+    @Environment(IllustStore.self) private var illustStore
     @Environment(ToastPresenter.self) var toast
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.pixivNavigationRouter) private var navigationRouter
     let illust: Illusts
-    let isCurrent: Bool
-    @Binding private var externalCurrentPage: Int
-    @State private var internalCurrentPage: Int = 0
-    private let hasExternalCurrentPage: Bool
-    @State private var vm: IllustDetailViewModel
-    @State private var illustStore = IllustStore()
+    @Binding var currentPage: Int
+    let containerWidth: CGFloat?
+    let viewModel: IllustDetailViewModel?
+    @Binding var showPagesWaterfall: Bool
+    private var isCurrent: Bool { viewModel != nil }
     @State private var isCommentsPanelPresented = false
     @State private var isFullscreen = false
     #if os(iOS)
@@ -35,76 +35,12 @@ struct IllustDetailView: View {
     @Namespace private var animation
     @Environment(\.dismiss) private var dismiss
 
-    @Binding private var externalShowPagesWaterfall: Bool
-    @State private var internalShowPagesWaterfall = false
-    private let hasExternalShowPagesWaterfall: Bool
-    private let containerWidth: CGFloat?
-
-    private var currentPageBinding: Binding<Int> {
-        Binding(
-            get: { hasExternalCurrentPage ? externalCurrentPage : internalCurrentPage },
-            set: { newValue in
-                if hasExternalCurrentPage {
-                    externalCurrentPage = newValue
-                } else {
-                    internalCurrentPage = newValue
-                }
-            }
-        )
-    }
-
-    private var currentPage: Int {
-        get { currentPageBinding.wrappedValue }
-        nonmutating set { currentPageBinding.wrappedValue = newValue }
-    }
-
     private var allowsFullscreenPresentation: Bool {
         #if os(iOS)
         !isInitialFullscreenPresentationBlocked
         #else
         true
         #endif
-    }
-
-    init(
-        illust: Illusts,
-        isCurrent: Bool = true,
-        currentPage: Binding<Int>? = nil,
-        containerWidth: CGFloat? = nil,
-        viewModel: IllustDetailViewModel? = nil,
-        showPagesWaterfall: Binding<Bool>? = nil
-    ) {
-        self.illust = illust
-        self.isCurrent = isCurrent
-        self.containerWidth = containerWidth
-        if let currentPage {
-            self._externalCurrentPage = currentPage
-            self.hasExternalCurrentPage = true
-        } else {
-            self._externalCurrentPage = .constant(0)
-            self.hasExternalCurrentPage = false
-        }
-        if let showPagesWaterfall {
-            self._externalShowPagesWaterfall = showPagesWaterfall
-            self.hasExternalShowPagesWaterfall = true
-        } else {
-            self._externalShowPagesWaterfall = .constant(false)
-            self.hasExternalShowPagesWaterfall = false
-        }
-        _vm = State(initialValue: viewModel ?? IllustDetailViewModel(illust: illust))
-    }
-
-    private var showPagesWaterfallBinding: Binding<Bool> {
-        Binding(
-            get: { hasExternalShowPagesWaterfall ? externalShowPagesWaterfall : internalShowPagesWaterfall },
-            set: { newValue in
-                if hasExternalShowPagesWaterfall {
-                    externalShowPagesWaterfall = newValue
-                } else {
-                    internalShowPagesWaterfall = newValue
-                }
-            }
-        )
     }
 
     var body: some View {
@@ -127,34 +63,26 @@ struct IllustDetailView: View {
                                     userSettingStore: userSettingStore,
                                     isFullscreen: $isFullscreen,
                                     animation: animation,
-                                    currentPage: currentPageBinding,
+                                    currentPage: $currentPage,
                                     isCurrent: isCurrent,
                                     containerWidth: contentWidth,
                                     minContainerHeight: isStripMode ? nil : proxy.size.height * 0.6,
                                     currentAspectRatio: $currentImageAspectRatio,
                                     disableAspectRatioAnimation: true,
-                                    ugoiraStore: vm.ugoiraStore,
+                                    ugoiraStore: viewModel?.ugoiraStore,
                                     allowsFullscreenPresentation: allowsFullscreenPresentation
                                 )
 
-                                IllustDetailRelatedSection(
-                                    illustId: illust.id,
-                                    isLoggedIn: vm.isLoggedIn,
-                                    relatedIllusts: $vm.relatedIllusts,
-                                    isLoadingRelated: $vm.isLoadingRelated,
-                                    isFetchingMoreRelated: $vm.isFetchingMoreRelated,
-                                    relatedNextUrl: $vm.relatedNextUrl,
-                                    hasMoreRelated: $vm.hasMoreRelated,
-                                    relatedIllustError: $vm.relatedIllustError,
-                                    width: contentWidth
-                                )
-                                .frame(width: contentWidth, alignment: .leading)
+                                if let viewModel {
+                                    relatedSection(for: viewModel, width: contentWidth)
+                                        .frame(width: contentWidth, alignment: .leading)
+                                }
                             }
                             .frame(width: contentWidth, alignment: .leading)
                         }
                         .illustDetailNavigationSourceScope()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .onChange(of: showPagesWaterfallBinding.wrappedValue) { _, isPresented in
+                        .onChange(of: showPagesWaterfall) { _, isPresented in
                             if !isPresented && isStripMode {
                                 withAnimation(.easeInOut(duration: 0.25)) {
                                     scrollProxy.scrollTo("illust-strip-page-\(currentPage)", anchor: .top)
@@ -172,51 +100,23 @@ struct IllustDetailView: View {
                                 userSettingStore: userSettingStore,
                                 isFullscreen: $isFullscreen,
                                 animation: animation,
-                                currentPage: currentPageBinding,
+                                currentPage: $currentPage,
                                 isCurrent: isCurrent,
                                 containerWidth: containerWidth,
-                                disableAspectRatioAnimation: isFullscreen || showPagesWaterfallBinding.wrappedValue,
-                                ugoiraStore: vm.ugoiraStore,
+                                disableAspectRatioAnimation: isFullscreen || showPagesWaterfall,
+                                ugoiraStore: viewModel?.ugoiraStore,
                                 allowsFullscreenPresentation: allowsFullscreenPresentation,
                                 sources: sources
                             )
 
-                            VStack(alignment: .leading, spacing: 0) {
-                                IllustDetailInfoSection(
-                                    illust: illust,
-                                    userSettingStore: userSettingStore,
-                                    accountStore: accountStore,
-                                    colorScheme: colorScheme,
-                                    authorLatestIllusts: vm.authorLatestIllusts,
-                                    isLoadingAuthorLatestIllusts: vm.isLoadingAuthorLatestIllusts,
-                                    onFetchAuthorLatestIllusts: vm.fetchAuthorLatestIllustsIfNeeded,
-                                    isFollowed: $vm.isFollowed,
-                                    isBookmarked: $vm.isBookmarked,
-                                    totalComments: $vm.totalComments,
-                                    isBlockTriggered: $vm.isBlockTriggered,
-                                    isCommentsPanelPresented: $isCommentsPanelPresented
-                                )
-                                .padding()
-                                .frame(width: containerWidth, alignment: .leading)
-
-                                IllustDetailRelatedSection(
-                                    illustId: illust.id,
-                                    isLoggedIn: vm.isLoggedIn,
-                                    relatedIllusts: $vm.relatedIllusts,
-                                    isLoadingRelated: $vm.isLoadingRelated,
-                                    isFetchingMoreRelated: $vm.isFetchingMoreRelated,
-                                    relatedNextUrl: $vm.relatedNextUrl,
-                                    hasMoreRelated: $vm.hasMoreRelated,
-                                    relatedIllustError: $vm.relatedIllustError,
-                                    width: max((containerWidth ?? 1) - 16, 1)
-                                )
-                                .padding(.trailing, 16)
+                            if let viewModel {
+                                detailInformation(for: viewModel)
+                            } else {
+                                swipeSummary
                             }
-                            .frame(width: containerWidth, alignment: .leading)
                         }
                     }
                     .illustDetailNavigationSourceScope()
-                    .scrollDisabled(!isCurrent)
                     .onChange(of: sources.coveredIndex) { previous, next in
                         guard previous != nil, let next,
                               userSettingStore.userSetting.multiPageBrowseMode == 1,
@@ -224,7 +124,7 @@ struct IllustDetailView: View {
                         scrollProxy.scrollTo("illust-strip-page-\(next)", anchor: .top)
                     }
                     .onChange(of: currentPage) { _, page in
-                        guard showPagesWaterfallBinding.wrappedValue,
+                        guard showPagesWaterfall,
                               userSettingStore.userSetting.multiPageBrowseMode == 1 else { return }
                         scrollProxy.scrollTo("illust-strip-page-\(page)", anchor: .top)
                     }
@@ -246,45 +146,35 @@ struct IllustDetailView: View {
                 )
             }
             #endif
-            .onAppear {
-                vm.showToast = { toast.show($0) }
-                vm.fetchDetailIfNeeded()
-                if vm.isUgoira && vm.ugoiraStore == nil {
-                    vm.ugoiraStore = UgoiraStore(illustId: illust.id, expiration: .hours(1))
+            .task(id: isCurrent) {
+                guard let viewModel else { return }
+                viewModel.showToast = { toast.show($0) }
+                viewModel.fetchDetailIfNeeded()
+                if viewModel.isUgoira && viewModel.ugoiraStore == nil {
+                    viewModel.ugoiraStore = UgoiraStore(illustId: illust.id, expiration: .hours(1))
                 }
-            }
-            .task {
-                guard isCurrent else { return }
                 try? illustStore.recordGlance(illust.id, illust: illust)
             }
-            .task {
-                await vm.ugoiraStore?.loadIfNeeded()
-            }
-            .onChange(of: isCurrent) { _, newValue in
-                if newValue {
-                    try? illustStore.recordGlance(illust.id, illust: illust)
-                }
-            }
-            .onChange(of: currentPageBinding.wrappedValue) { _, newPage in
-                vm.preloadDetailPages(around: newPage)
+            .onChange(of: currentPage) { _, newPage in
+                viewModel?.preloadDetailPages(around: newPage)
             }
             #if os(iOS)
             .background {
-                if showPagesWaterfallBinding.wrappedValue {
+                if showPagesWaterfall {
                     IllustPagesPresenter(
                         illust: illust,
-                        currentPage: currentPageBinding,
-                        isPresented: showPagesWaterfallBinding,
+                        currentPage: $currentPage,
+                        isPresented: $showPagesWaterfall,
                         detailSources: sources
                     )
                 }
             }
             .toolbar {
-                if isCurrent {
+                if let vm = viewModel {
                     if vm.isMultiPage && !vm.isUgoira && !illust.metaPages.isEmpty {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button {
-                                showPagesWaterfallBinding.wrappedValue = true
+                                showPagesWaterfall = true
                             } label: {
                                 Image(systemName: "square.grid.2x2")
                             }
@@ -297,7 +187,7 @@ struct IllustDetailView: View {
                     }
 
                     ToolbarItem(placement: .topBarTrailing) {
-                        illustMenuButton
+                        illustMenuButton(for: vm)
                     }
                 }
             }
@@ -306,23 +196,23 @@ struct IllustDetailView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         #if os(iOS)
         .background {
-            if isCurrent {
+            if let viewModel {
                 NavigationTransitionCompletionObserver {
                     isInitialFullscreenPresentationBlocked = false
                 }
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
-            }
 
-            FullscreenImageView(
-                pages: makeFullscreenPages,
-                currentPage: currentPageBinding,
-                isPresented: $isFullscreen,
-                sources: sources,
-                ugoiraStore: vm.isUgoira ? vm.ugoiraStore : nil
-            )
-            .transaction { transaction in
-                transaction.disablesAnimations = true
+                FullscreenImageView(
+                    pages: { makeFullscreenPages(for: viewModel) },
+                    currentPage: $currentPage,
+                    isPresented: $isFullscreen,
+                    sources: sources,
+                    ugoiraStore: viewModel.ugoiraStore
+                )
+                .transaction { transaction in
+                    transaction.disablesAnimations = true
+                }
             }
         }
         #endif
@@ -362,6 +252,21 @@ struct IllustDetailView: View {
             }
             return .systemAction
         })
+    }
+
+    private func relatedSection(for model: IllustDetailViewModel, width: CGFloat) -> some View {
+        @Bindable var vm = model
+        return IllustDetailRelatedSection(
+            illustId: illust.id,
+            isLoggedIn: vm.isLoggedIn,
+            relatedIllusts: $vm.relatedIllusts,
+            isLoadingRelated: $vm.isLoadingRelated,
+            isFetchingMoreRelated: $vm.isFetchingMoreRelated,
+            relatedNextUrl: $vm.relatedNextUrl,
+            hasMoreRelated: $vm.hasMoreRelated,
+            relatedIllustError: $vm.relatedIllustError,
+            width: width
+        )
     }
 
     private func copyToClipboard(_ text: String) {
@@ -428,7 +333,7 @@ private final class NavigationTransitionObserverController: UIViewController {
 
 #if os(iOS)
 private extension IllustDetailView {
-    private func makeFullscreenPages() -> [ViewerPage] {
+    private func makeFullscreenPages(for vm: IllustDetailViewModel) -> [ViewerPage] {
         let quality = vm.isManga
             ? userSettingStore.userSetting.mangaQuality
             : userSettingStore.userSetting.zoomQuality
@@ -476,7 +381,46 @@ private extension IllustDetailView {
         return pages
     }
 
-    var illustMenuButton: some View {
+    var swipeSummary: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(illust.title)
+                .font(.title2.bold())
+                .padding(.top, 2)
+            Text(illust.user.name)
+                .font(.headline)
+                .padding(.leading, 60)
+        }
+        .padding()
+        .frame(width: containerWidth, alignment: .leading)
+    }
+
+    func detailInformation(for model: IllustDetailViewModel) -> some View {
+        @Bindable var vm = model
+        return VStack(alignment: .leading, spacing: 0) {
+            IllustDetailInfoSection(
+                illust: illust,
+                userSettingStore: userSettingStore,
+                accountStore: accountStore,
+                colorScheme: colorScheme,
+                authorLatestIllusts: vm.authorLatestIllusts,
+                isLoadingAuthorLatestIllusts: vm.isLoadingAuthorLatestIllusts,
+                onFetchAuthorLatestIllusts: vm.fetchAuthorLatestIllustsIfNeeded,
+                isFollowed: $vm.isFollowed,
+                isBookmarked: $vm.isBookmarked,
+                totalComments: $vm.totalComments,
+                isBlockTriggered: $vm.isBlockTriggered,
+                isCommentsPanelPresented: $isCommentsPanelPresented
+            )
+            .padding()
+            .frame(width: containerWidth, alignment: .leading)
+
+            relatedSection(for: vm, width: max((containerWidth ?? 1) - 16, 1))
+                .padding(.trailing, 16)
+        }
+        .frame(width: containerWidth, alignment: .leading)
+    }
+
+    func illustMenuButton(for vm: IllustDetailViewModel) -> some View {
         Menu {
             Button(action: { copyToClipboard(String(illust.id)) }) {
                 Label(String(localized: "复制 ID"), systemImage: "doc.on.doc")

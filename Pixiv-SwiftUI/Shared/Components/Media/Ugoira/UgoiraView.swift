@@ -28,7 +28,6 @@ struct UgoiraView: View {
         aspectRatio: CGFloat,
         expiration: CacheExpiration = .hours(1),
         thumbnailURL: String? = nil,
-        shouldAutoPlay: Bool = true,
         isPlaying: Binding<Bool> = .constant(true),
         onSizeChange: ((CGSize) -> Void)? = nil
     ) {
@@ -81,13 +80,13 @@ struct UgoiraView: View {
                     displayScale: displayScale
                 )
             ) {
-                guard targetSize.width > 0, targetSize.height > 0 else { return }
+                guard !frameURLs.isEmpty, targetSize.width > 0, targetSize.height > 0 else { return }
                 if let frames = await UgoiraFrameCache.shared.load(
                     frameURLs: frameURLs,
                     targetSize: targetSize,
                     displayScale: displayScale,
                     expiration: expiration
-                ), !frames.isEmpty {
+                ), !Task.isCancelled, !frames.isEmpty {
                     preparedFrames = frames
                     if let image = frames.first {
                         onSizeChange?(image.size)

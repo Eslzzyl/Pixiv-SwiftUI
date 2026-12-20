@@ -47,7 +47,9 @@ final class UgoiraStore {
     var frameURLs: [URL] = []
     var frameDelays: [TimeInterval] = []
 
-    private var downloadTask: Task<Void, Never>?
+    @ObservationIgnored private var downloadTask: Task<Void, Never>?
+    @ObservationIgnored private var downloadRequested = false
+    @ObservationIgnored private var loadGeneration = 0
     private let temporaryDir: URL
     private let frameRootDirectory: URL
     private let userSettingStore: UserSettingStore
@@ -88,17 +90,43 @@ final class UgoiraStore {
     }
 
     func loadIfNeeded() async {
-        guard status == .idle else { return }
-        await loadMetadata()
-        if userSettingStore.userSetting.autoPlayUgoira && !isReady {
-            startDownload()
-            await downloadTask?.value
-        }
+        guard status == .idle, !Task.isCancelled else { return }
+        requestLoad(download: userSettingStore.userSetting.autoPlayUgoira)
+        await downloadTask?.value
     }
 
-    func loadMetadata() async {
-        await LogContext.withContext(["ugoira": String(illustId)]) {
-            await performLoadMetadata()
+    func startDownload() {
+        requestLoad(download: true)
+    }
+
+    private func requestLoad(download: Bool) {
+        guard !isReady else { return }
+        if download { downloadRequested = true }
+        guard downloadTask == nil else { return }
+        loadGeneration += 1
+        let generation = loadGeneration
+        downloadTask = Task {
+            defer {
+                if generation == loadGeneration {
+                    downloadTask = nil
+                    downloadRequested = false
+                }
+            }
+            guard !Task.isCancelled else { return }
+            await LogContext.withContext(["ugoira": String(illustId)]) {
+                if self.metadata == nil {
+                    AppLog.ugoira.debug("没有 metadata，先调用 loadMetadata()")
+                    await self.performLoadMetadata()
+                } else {
+                    AppLog.ugoira.debug("使用已有的 metadata")
+                }
+                guard !Task.isCancelled, self.downloadRequested, !self.isReady else { return }
+                guard let metadata = self.metadata else {
+                    AppLog.ugoira.debug("loadMetadata 后 metadata 仍为 nil，返回")
+                    return
+                }
+                await self.performDownload(metadata: metadata)
+            }
         }
     }
 
@@ -108,11 +136,12 @@ final class UgoiraStore {
 
         do {
             let response = try await PixivAPI.shared.illustAPI.getUgoiraMetadata(illustId: self.illustId)
+            try Task.checkCancellation()
             AppLog.ugoira.info("API 请求成功，frames.count=\(response.ugoiraMetadata.frames.count)")
             self.metadata = response.ugoiraMetadata
             self.frameDelays = response.ugoiraMetadata.frames.map { $0.delayTimeInterval }
 
-            let framesExist = await checkFramesExist()
+            let framesExist = checkFramesExist()
             AppLog.ugoira.debug("checkFramesExist()=\(framesExist)，frameURLs.count=\(self.frameURLs.count)")
 
             if framesExist {
@@ -124,41 +153,18 @@ final class UgoiraStore {
         } catch let error where error is CancellationError ||
                                (error as? URLError)?.code == .cancelled {
             AppLog.ugoira.info("加载元数据被取消")
-            status = .idle
+            if !Task.isCancelled { status = .idle }
         } catch {
+            guard !Task.isCancelled else { return }
             AppLog.ugoira.error("API 请求失败: \(error.localizedDescription)")
             status = .error(error.localizedDescription)
         }
     }
 
-    func startDownload() {
-        downloadTask?.cancel()
-        downloadTask = Task {
-            await LogContext.withContext(["ugoira": String(self.illustId)]) {
-                await self.performDownload()
-            }
-        }
-    }
-
-    private func performDownload() async {
+    private func performDownload(metadata: UgoiraMetadata) async {
             AppLog.ugoira.debug("startDownload() illustId=\(self.illustId, privacy: .public)")
 
             do {
-                let metadata: UgoiraMetadata
-                if let existingMetadata = self.metadata {
-                    AppLog.ugoira.debug("使用已有的 metadata")
-                    metadata = existingMetadata
-                } else {
-                    AppLog.ugoira.debug("没有 metadata，先调用 loadMetadata()")
-                    await loadMetadata()
-                    try Task.checkCancellation()
-                    guard let fetchedMetadata = self.metadata else {
-                        AppLog.ugoira.debug("loadMetadata 后 metadata 仍为 nil，返回")
-                        return
-                    }
-                    metadata = fetchedMetadata
-                }
-
                 resetProgressTracking()
                 status = .downloading(receivedBytes: 0, totalBytes: nil)
                 let quality = userSettingStore.userSetting.downloadQuality
@@ -187,17 +193,21 @@ final class UgoiraStore {
             } catch let error where error is CancellationError ||
                                    (error as? URLError)?.code == .cancelled {
                 AppLog.ugoira.info("下载被取消")
-                status = .idle
+                if !Task.isCancelled { status = .idle }
             } catch {
+                guard !Task.isCancelled else { return }
                 AppLog.ugoira.error("错误: \(error.localizedDescription)")
                 status = .error(error.localizedDescription)
             }
     }
 
     func cancelDownload() {
-        downloadTask?.cancel()
+        guard let task = downloadTask else { return }
+        loadGeneration += 1
+        task.cancel()
         downloadTask = nil
-        status = .idle
+        downloadRequested = false
+        if !isReady { status = .idle }
     }
 
     private func downloadZip(from remoteURL: String, to localURL: URL, tmpURL: URL) async throws {
@@ -217,19 +227,19 @@ final class UgoiraStore {
         }
 
         let concurrency = userSettingStore.userSetting.downloadConcurrency
+        let generation = loadGeneration
         let (tempURL, response) = try await NetworkClient.shared.concurrentDownload(from: url, headers: headers, destinationURL: tmpURL, concurrency: concurrency) { receivedBytes, totalBytes in
             Task { @MainActor in
-                guard self.downloadTask != nil else { return }
+                guard self.loadGeneration == generation, case .downloading = self.status else { return }
                 self.updateDownloadProgress(receivedBytes: receivedBytes, totalBytes: totalBytes)
             }
         }
 
+        try Task.checkCancellation()
         let downloadedFileSize = ((try? FileManager.default.attributesOfItem(atPath: tempURL.path(percentEncoded: false))[.size]) as? NSNumber)?.int64Value ?? 0
         updateDownloadProgress(receivedBytes: downloadedFileSize, totalBytes: downloadedFileSize, force: true)
 
         AppLog.ugoira.debug("下载响应: \(response)")
-
-        try Task.checkCancellation()
 
         guard let httpResponse = response as? HTTPURLResponse,
               (200...299).contains(httpResponse.statusCode) else {
@@ -473,7 +483,7 @@ final class UgoiraStore {
     }
     #endif
 
-    private func checkFramesExist() async -> Bool {
+    private func checkFramesExist() -> Bool {
         guard let frameCount = metadata?.frames.count, frameCount > 0 else {
             return false
         }

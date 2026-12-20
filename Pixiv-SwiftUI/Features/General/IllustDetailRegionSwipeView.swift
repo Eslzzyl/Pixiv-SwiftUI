@@ -2,6 +2,24 @@
 import SwiftUI
 import UIKit
 
+private enum IllustSwipeRegion {
+    case content
+    case embeddedScroll
+    case pages(first: Bool, last: Bool)
+
+    static func isBackEdge(x: CGFloat, width: CGFloat, rightToLeft: Bool) -> Bool {
+        (rightToLeft ? width - x : x) <= 24
+    }
+
+    func switchesIllust(velocityX: CGFloat) -> Bool {
+        switch self {
+        case .content: true
+        case .embeddedScroll: false
+        case .pages(let first, let last): first && velocityX > 0 || last && velocityX < 0
+        }
+    }
+}
+
 struct IllustDetailRegionSwipeView: UIViewRepresentable {
     let excludedFrame: CGRect
     let fallbackAspectRatio: CGFloat
@@ -73,6 +91,8 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
         var onChanged: (CGFloat) -> Void
         var onEnded: (CGFloat, CGFloat) -> Void
         var onCancelled: () -> Void
+        private var isDrivingPagingGesture = false
+        private var region = IllustSwipeRegion.content
         weak var captureViewReference: SwipeCaptureView?
 
         init(
@@ -95,71 +115,105 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
             self.onCancelled = onCancelled
         }
 
-        @objc func handlePan(_ gestureRecognizer: UIPanGestureRecognizer) {
-            guard let view = gestureRecognizer.view else { return }
-            let translation = gestureRecognizer.translation(in: view).x
+        @objc func handlePan(_ pan: UIPanGestureRecognizer) {
+            guard let view = pan.view, captureViewReference?.isCurrentContent == true else {
+                cancelActiveGesture()
+                return
+            }
 
-            switch gestureRecognizer.state {
+            switch pan.state {
             case .began:
-                onChanged(translation)
+                isDrivingPagingGesture = region.switchesIllust(velocityX: pan.velocity(in: view).x)
+                fallthrough
             case .changed:
-                onChanged(translation)
+                if isDrivingPagingGesture {
+                    onChanged(pan.translation(in: view).x)
+                }
             case .ended:
-                onEnded(translation, gestureRecognizer.velocity(in: view).x)
+                if isDrivingPagingGesture {
+                    isDrivingPagingGesture = false
+                    onEnded(pan.translation(in: view).x, pan.velocity(in: view).x)
+                }
             case .cancelled, .failed:
-                onCancelled()
+                cancelActiveGesture()
             default:
                 break
             }
         }
 
+        func cancelActiveGesture() {
+            guard isDrivingPagingGesture else { return }
+            isDrivingPagingGesture = false
+            onCancelled()
+        }
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let panGestureRecognizer = gestureRecognizer as? UIPanGestureRecognizer,
-                  let view = gestureRecognizer.view
-            else { return false }
-
-            let location = panGestureRecognizer.location(in: view)
-            guard !isSystemBackEdge(location, in: view) else { return false }
-
-            let velocity = panGestureRecognizer.velocity(in: view)
-            guard abs(velocity.x) > abs(velocity.y) * 1.25 else { return false }
-
-            guard isLocationInsideImage(location, in: view), isMultiPage else { return true }
-            return isFirstPage && velocity.x > 0 || isLastPage && velocity.x < 0
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer,
+                  captureViewReference?.isCurrentContent == true else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y)
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard let view = gestureRecognizer.view else { return false }
+            guard let view = gestureRecognizer.view, captureViewReference?.isCurrentContent == true else { return false }
             let location = touch.location(in: view)
+            guard !IllustSwipeRegion.isBackEdge(
+                x: location.x,
+                width: view.bounds.width,
+                rightToLeft: view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+            ) else { return false }
 
-            guard !isSystemBackEdge(location, in: view) else { return false }
-            if isLocationInsideImage(location, in: view) {
-                return true
+            if isMultiPage, isLocationInsideImage(location, in: view) {
+                region = .pages(first: isFirstPage, last: isLastPage)
+            } else {
+                region = .content
             }
-            return horizontalScrollView(for: touch) == nil
+            var ancestor = touch.view
+            while let candidate = ancestor, candidate !== view {
+                if let scroll = candidate as? UIScrollView {
+                    if scroll.zoomScale > scroll.minimumZoomScale + 0.01 {
+                        region = .embeddedScroll
+                        break
+                    }
+                    if case .content = region, hasHorizontalContent(scroll) {
+                        region = .embeddedScroll
+                        break
+                    }
+                }
+                ancestor = candidate.superview
+            }
+            return true
         }
 
         func gestureRecognizer(
             _ gestureRecognizer: UIGestureRecognizer,
             shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
         ) -> Bool {
+            if let navigation = captureViewReference?.navigationController {
+                if #available(iOS 26.0, *), otherGestureRecognizer === navigation.interactiveContentPopGestureRecognizer {
+                    return true
+                }
+                if otherGestureRecognizer.view === navigation.view,
+                   otherGestureRecognizer is UIPanGestureRecognizer,
+                   !(otherGestureRecognizer is UIScreenEdgePanGestureRecognizer) {
+                    return true
+                }
+            }
             guard let scroll = otherGestureRecognizer.view as? UIScrollView,
-                  otherGestureRecognizer === scroll.panGestureRecognizer else { return false }
+                  otherGestureRecognizer === scroll.panGestureRecognizer,
+                  let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
             if hasVerticalContent(scroll) && !hasHorizontalContent(scroll) { return true }
-            guard isMultiPage, let view = gestureRecognizer.view else { return false }
-            return isLocationInsideImage(gestureRecognizer.location(in: view), in: view)
+            return region.switchesIllust(velocityX: pan.velocity(in: pan.view).x)
         }
 
-        private func horizontalScrollView(for touch: UITouch) -> UIScrollView? {
-            var currentView: UIView? = touch.view
-            while let view = currentView {
-                if let scrollView = view as? UIScrollView,
-                   hasHorizontalContent(scrollView) {
-                    return scrollView
-                }
-                currentView = view.superview
-            }
-            return nil
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            guard let scroll = otherGestureRecognizer.view as? UIScrollView,
+                  otherGestureRecognizer === scroll.panGestureRecognizer,
+                  let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            return !region.switchesIllust(velocityX: pan.velocity(in: pan.view).x)
         }
 
         private func hasHorizontalContent(_ scrollView: UIScrollView) -> Bool {
@@ -170,12 +224,6 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
         private func hasVerticalContent(_ scrollView: UIScrollView) -> Bool {
             scrollView.alwaysBounceVertical
                 || scrollView.contentSize.height > scrollView.bounds.height + 1
-        }
-
-        private func isSystemBackEdge(_ location: CGPoint, in view: UIView) -> Bool {
-            guard view.window != nil else { return false }
-            let edgeThreshold = min(max(28, view.bounds.width * 0.06), 44)
-            return location.x <= edgeThreshold
         }
 
         private func isLocationInsideImage(_ location: CGPoint, in view: UIView) -> Bool {
@@ -220,20 +268,43 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
             coordinateNavigationGesturesIfNeeded()
         }
 
-        func coordinateNavigationGesturesIfNeeded() {
-            guard let targetVC = parentViewController ?? parentNavigationController else { return }
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            coordinateNavigationGesturesIfNeeded()
+        }
 
-            if coordinatedViewController !== targetVC || panGestureRecognizer.view !== targetVC.view {
-                panGestureRecognizer.view?.removeGestureRecognizer(panGestureRecognizer)
-                coordinatedViewController = targetVC
-                targetVC.view.addGestureRecognizer(panGestureRecognizer)
+        func coordinateNavigationGesturesIfNeeded() {
+            guard window != nil, let target = parentViewController else {
+                detachNavigationGesture()
+                return
             }
+            guard coordinatedViewController !== target || panGestureRecognizer.view !== target.view else { return }
+            detachNavigationGesture()
+            coordinatedViewController = target
+            target.view.addGestureRecognizer(panGestureRecognizer)
+        }
+
+        private func detachNavigationGesture() {
+            coordinator.cancelActiveGesture()
+            panGestureRecognizer.view?.removeGestureRecognizer(panGestureRecognizer)
+            coordinatedViewController = nil
+        }
+
+        fileprivate var navigationController: UINavigationController? {
+            coordinatedViewController?.navigationController
+        }
+
+        fileprivate var isCurrentContent: Bool {
+            guard let host = coordinatedViewController, window != nil,
+                  host.presentedViewController == nil else { return false }
+            guard let navigationController else { return true }
+            guard let top = navigationController.topViewController else { return false }
+            return host === top || host.view.isDescendant(of: top.view)
         }
 
         override func willMove(toWindow newWindow: UIWindow?) {
             if newWindow == nil {
-                panGestureRecognizer.view?.removeGestureRecognizer(panGestureRecognizer)
-                coordinatedViewController = nil
+                detachNavigationGesture()
             }
             super.willMove(toWindow: newWindow)
         }
@@ -243,17 +314,6 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
             while let nextResponder = responder?.next {
                 if let viewController = nextResponder as? UIViewController {
                     return viewController
-                }
-                responder = nextResponder
-            }
-            return nil
-        }
-
-        fileprivate var parentNavigationController: UINavigationController? {
-            var responder: UIResponder? = self
-            while let nextResponder = responder?.next {
-                if let viewController = nextResponder as? UIViewController {
-                    return viewController.navigationController ?? (viewController as? UINavigationController)
                 }
                 responder = nextResponder
             }

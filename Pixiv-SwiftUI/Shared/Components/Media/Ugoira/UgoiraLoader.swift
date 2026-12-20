@@ -3,7 +3,7 @@ import Kingfisher
 
 struct UgoiraLoader: View {
     let illust: Illusts
-    let store: UgoiraStore
+    let store: UgoiraStore?
     let expiration: CacheExpiration
     @Binding var isFullscreen: Bool
     var allowsFullscreenPresentation = true
@@ -13,7 +13,7 @@ struct UgoiraLoader: View {
 
     init(
         illust: Illusts,
-        store: UgoiraStore,
+        store: UgoiraStore?,
         isFullscreen: Binding<Bool>,
         expiration: CacheExpiration = .hours(1),
         allowsFullscreenPresentation: Bool = true
@@ -36,7 +36,7 @@ struct UgoiraLoader: View {
     var body: some View {
         ZStack {
             Button(action: {
-                if store.isReady {
+                if let store, store.isReady {
                     #if os(macOS)
                     ImageViewerWindowManager.shared.showUgoira(illust: illust, store: store)
                     #else
@@ -50,10 +50,12 @@ struct UgoiraLoader: View {
             }
             .buttonStyle(ViewerImageButtonStyle())
 
-            statusOverlay
+            if let store {
+                statusOverlay(for: store)
+            }
         }
-        .task {
-            await store.loadIfNeeded()
+        .task(id: store?.illustId) {
+            await store?.loadIfNeeded()
         }
         .onAppear {
             if userSettingStore.userSetting.autoPlayUgoira {
@@ -61,54 +63,26 @@ struct UgoiraLoader: View {
             }
         }
         .onDisappear {
-            store.cancelDownload()
+            store?.cancelDownload()
         }
     }
 
-    @ViewBuilder
     private var content: some View {
-        switch store.status {
-        case .idle, .downloading, .unzipping:
-            thumbnailView
-
-        case .ready, .playing:
-            if store.isReady, !store.frameURLs.isEmpty {
-                UgoiraView(
-                    frameURLs: store.frameURLs,
-                    frameDelays: store.frameDelays,
-                    aspectRatio: aspectRatio,
-                    expiration: expiration,
-                    thumbnailURL: thumbnailURLString,
-                    isPlaying: $isPlaying
-                )
-            } else {
-                thumbnailView
-            }
-
-        case .error:
-            thumbnailView
-                .overlay(alignment: .center) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.largeTitle)
-                        .foregroundColor(.red)
-                }
-        }
-    }
-
-    private var thumbnailView: some View {
-        CachedAsyncImage(
-            urlString: thumbnailURLString,
+        UgoiraView(
+            frameURLs: store?.frameURLs ?? [],
+            frameDelays: store?.frameDelays ?? [],
             aspectRatio: aspectRatio,
-            contentMode: .fit
+            expiration: expiration,
+            thumbnailURL: thumbnailURLString,
+            isPlaying: $isPlaying
         )
-        .clipped()
     }
 
     @ViewBuilder
-    private var statusOverlay: some View {
+    private func statusOverlay(for store: UgoiraStore) -> some View {
         switch store.status {
         case .idle:
-            playButton
+            playButton(for: store)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
 
         case .downloading(let receivedBytes, let totalBytes):
@@ -128,12 +102,12 @@ struct UgoiraLoader: View {
 
         case .ready, .playing:
             if !isPlaying || !userSettingStore.userSetting.autoPlayUgoira {
-                playButton
+                playButton(for: store)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
 
         case .error:
-            Button(action: { store.startDownload() }) {
+            Button(action: { handlePlayAction(store) }) {
                 Image(systemName: "arrow.clockwise")
                     .font(.caption)
                     .foregroundColor(.white)
@@ -148,8 +122,8 @@ struct UgoiraLoader: View {
         }
     }
 
-    private var playButton: some View {
-        Button(action: { handlePlayAction() }) {
+    private func playButton(for store: UgoiraStore) -> some View {
+        Button(action: { handlePlayAction(store) }) {
             Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                 .font(.title2)
                 .foregroundColor(.black)
@@ -161,7 +135,7 @@ struct UgoiraLoader: View {
         .padding(12)
     }
 
-    private func handlePlayAction() {
+    private func handlePlayAction(_ store: UgoiraStore) {
         if !store.isReady {
             isPlaying = true
             store.startDownload()

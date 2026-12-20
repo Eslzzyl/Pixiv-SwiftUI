@@ -51,24 +51,17 @@ private struct PixivNavigationDestination: View {
     @ViewBuilder
     var body: some View {
         switch route {
-        case .illust(let target, let transitionNamespace, let transitionSource, let transitionSourceID):
-            let sourceID = transitionSourceID ?? AnyHashable(target.illust.id)
-            pixivDetailDestination(
-                IllustDetailBrowserView(
-                    target: target,
-                    transitionSource: transitionSource
-                ),
-                sourceID: sourceID,
-                transitionNamespace: transitionNamespace
+        case .illust(let target, let transitionNamespace, let transitionSource):
+            IllustDetailBrowserView(
+                target: target,
+                transitionNamespace: transitionNamespace,
+                transitionSource: transitionSource
             )
         case .novel(let id):
             NovelLoaderView(novelId: id)
         case .novelDetail(let novel, let transitionNamespace):
-            pixivDetailDestination(
-                NovelDetailView(novel: novel),
-                sourceID: novel.id,
-                transitionNamespace: transitionNamespace
-            )
+            NovelDetailView(novel: novel)
+                .pixivDetailTransition(sourceID: novel.id, namespace: transitionNamespace)
         case .user(let id):
             UserDetailView(userId: id)
         case .illustLoader(let id):
@@ -154,22 +147,19 @@ private struct PixivNavigationDestination: View {
             }
         }
     }
+}
 
+extension View {
     @ViewBuilder
-    private func pixivDetailDestination<Content: View, SourceID: Hashable>(
-        _ content: Content,
-        sourceID: SourceID,
-        transitionNamespace: Namespace.ID?
-    ) -> some View {
+    func pixivDetailTransition(sourceID: some Hashable, namespace: Namespace.ID?) -> some View {
         #if os(iOS)
-        if #available(iOS 18.0, *), let transitionNamespace {
-            content
-                .navigationTransition(.zoom(sourceID: sourceID, in: transitionNamespace))
+        if #available(iOS 18.0, *), let namespace {
+            navigationTransition(.zoom(sourceID: sourceID, in: namespace))
         } else {
-            content
+            self
         }
         #else
-        content
+        self
         #endif
     }
 }
