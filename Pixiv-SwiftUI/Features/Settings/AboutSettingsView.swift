@@ -11,7 +11,7 @@ struct AboutSettingsView: View {
 
     @State private var isCheckingUpdate = false
     @State private var updateInfo: AppUpdateInfo?
-    @State private var showingUpdateAlert = false
+    @State private var showingUpdateSheet = false
     @State private var showingNoUpdateAlert = false
     @State private var checkError: String?
 
@@ -50,26 +50,21 @@ struct AboutSettingsView: View {
             resetButton
         }
         #endif
-        .alert("发现新版本", isPresented: $showingUpdateAlert) {
-            Button("取消", role: .cancel) { }
-            Button("跳过此版本") {
-                if let version = updateInfo?.version {
-                    UpdateChecker.shared.skipVersion(version)
-                }
-            }
-            Button("查看") {
-                if let urlString = updateInfo?.releaseUrl,
-                   let url = URL(string: urlString) {
-                    #if os(macOS)
-                    NSWorkspace.shared.open(url)
-                    #else
-                    UIApplication.shared.open(url)
-                    #endif
-                }
-            }
-        } message: {
+        .sheet(isPresented: $showingUpdateSheet) {
             if let info = updateInfo {
-                Text("版本 \(info.version)\n\n\(info.releaseNotes)")
+                UpdateAvailableSheet(updateInfo: info, isPresented: $showingUpdateSheet) {
+                    UpdateChecker.shared.skipVersion(info.version)
+                }
+            }
+        }
+        .alert("检查更新失败", isPresented: Binding(
+            get: { checkError != nil },
+            set: { if !$0 { checkError = nil } }
+        )) {
+            Button("确定", role: .cancel) { }
+        } message: {
+            if let checkError {
+                Text(checkError)
             }
         }
         .alert("已是最新版本", isPresented: $showingNoUpdateAlert) {
@@ -212,7 +207,7 @@ struct AboutSettingsView: View {
                 if let info = result {
                     updateInfo = info
                     if info.isNewerThanCurrent {
-                        showingUpdateAlert = true
+                        showingUpdateSheet = true
                     } else {
                         showingNoUpdateAlert = true
                     }
