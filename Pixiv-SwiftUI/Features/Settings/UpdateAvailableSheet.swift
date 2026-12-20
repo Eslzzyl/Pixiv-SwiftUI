@@ -1,4 +1,5 @@
 import SwiftUI
+import MarkdownUI
 #if canImport(UIKit)
 import UIKit
 #elseif canImport(AppKit)
@@ -25,7 +26,8 @@ struct UpdateAvailableSheet: View {
                 .foregroundColor(.secondary)
 
             ScrollView {
-                Text(LocalizedStringKey(stringLiteral: updateInfo.releaseNotes))
+                Markdown(updateInfo.releaseNotes)
+                    .markdownTheme(.gitHub)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             #if os(macOS)

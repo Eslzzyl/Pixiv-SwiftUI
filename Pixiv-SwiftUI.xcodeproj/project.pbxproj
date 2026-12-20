@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A6FA22212F0970730087ACA1 /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = A6FA22222F0970730087ACA1 /* MarkdownUI */; };
 		850566782F0970730087ACA1 /* Gzip in Frameworks */ = {isa = PBXBuildFile; productRef = 850566772F0970730087ACA1 /* Gzip */; };
 		854758372F2F1B7F00F0736E /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 854758362F2F1B7F00F0736E /* ZIPFoundation */; };
 		854CDC7F2F4C3377009EB48D /* Kanna in Frameworks */ = {isa = PBXBuildFile; productRef = 854CDC7E2F4C3377009EB48D /* Kanna */; };
@@ -32,6 +33,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A6FA22212F0970730087ACA1 /* MarkdownUI in Frameworks */,
 				85FAD0F22F0687E500A878C7 /* Kingfisher in Frameworks */,
 				850566782F0970730087ACA1 /* Gzip in Frameworks */,
 				854758372F2F1B7F00F0736E /* ZIPFoundation in Frameworks */,
@@ -72,6 +74,7 @@
 			);
 			name = "Pixiv-SwiftUI";
 			packageProductDependencies = (
+				A6FA22222F0970730087ACA1 /* MarkdownUI */,
 				85FAD0F12F0687E500A878C7 /* Kingfisher */,
 				850566772F0970730087ACA1 /* Gzip */,
 				854758362F2F1B7F00F0736E /* ZIPFoundation */,
@@ -109,6 +112,7 @@
 			mainGroup = 85E8CE5A2EF03BF300AD181E;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				A6FA22232F0970730087ACA1 /* XCRemoteSwiftPackageReference "swift-markdown-ui" */,
 				85FAD0F02F0687E500A878C7 /* XCRemoteSwiftPackageReference "Kingfisher" */,
 				850566762F0970730087ACA1 /* XCRemoteSwiftPackageReference "GzipSwift" */,
 				85B5CA152F23182900ABA8E6 /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */,
@@ -418,6 +422,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		A6FA22232F0970730087ACA1 /* XCRemoteSwiftPackageReference "swift-markdown-ui" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/gonzalezreal/swift-markdown-ui.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.4.1;
+			};
+		};
 		850566762F0970730087ACA1 /* XCRemoteSwiftPackageReference "GzipSwift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/1024jp/GzipSwift.git";
@@ -461,6 +473,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		A6FA22222F0970730087ACA1 /* MarkdownUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A6FA22232F0970730087ACA1 /* XCRemoteSwiftPackageReference "swift-markdown-ui" */;
+			productName = MarkdownUI;
+		};
 		850566772F0970730087ACA1 /* Gzip */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 850566762F0970730087ACA1 /* XCRemoteSwiftPackageReference "GzipSwift" */;
