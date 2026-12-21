@@ -7,6 +7,7 @@ struct FeedFooter: View {
     let error: String?
     let generation: UInt
     let paused: Bool
+    let pausedDescription: LocalizedStringKey?
     let load: @MainActor (Bool) async -> Void
 
     @Environment(\.scenePhase) private var phase
@@ -16,21 +17,24 @@ struct FeedFooter: View {
     @State private var appeared = false
 
     init(cursor: AnyHashable?, count: Int, isLoading: Bool, error: String? = nil, generation: UInt = 0,
-         paused: Bool = false, load: @escaping @MainActor (Bool) async -> Void) {
+         paused: Bool = false, pausedDescription: LocalizedStringKey? = nil,
+         load: @escaping @MainActor (Bool) async -> Void) {
         self.cursor = cursor
         self.hasItems = count > 0
         self.isLoading = isLoading
         self.error = error
         self.generation = generation
         self.paused = paused
+        self.pausedDescription = pausedDescription
         self.load = load
     }
 
-    init<Cursor>(pager: FeedPagination<Cursor>, count: Int, load: @escaping @MainActor (Bool) async -> Void) {
+    init<Cursor>(pager: FeedPagination<Cursor>, count: Int, pausedDescription: LocalizedStringKey? = nil,
+                 load: @escaping @MainActor (Bool) async -> Void) {
         let cursor = pager.next
         let generation = pager.generation
         self.init(cursor: cursor, count: count, isLoading: pager.isLoading, error: pager.error?.localizedDescription,
-                  generation: generation, paused: pager.isPaused) { manual in
+                  generation: generation, paused: pager.isPaused, pausedDescription: pausedDescription) { manual in
             guard generation == pager.generation, cursor == pager.next else { return }
             await load(manual)
         }
@@ -57,6 +61,10 @@ struct FeedFooter: View {
                 Button("重试") { request(manual: true) }
             } else if cursor != nil {
                 if paused || demand.needsButton(for: cursor) {
+                    if paused, let pausedDescription {
+                        Text("已连续跳过多页被屏蔽内容").font(.caption).foregroundStyle(.secondary)
+                        Text(pausedDescription).font(.caption).foregroundStyle(.secondary)
+                    }
                     Button("继续加载") { request(manual: true) }
                 } else {
                     Color.clear.frame(height: 1)

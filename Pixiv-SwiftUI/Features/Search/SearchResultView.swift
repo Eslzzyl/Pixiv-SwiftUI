@@ -88,7 +88,8 @@ struct SearchResultView: View {
                 shouldBlur: { vm.shouldBlurFromCache(for: $0) },
                 showsBookmarkCount: vm.shouldShowIllustBookmarkCount
             )
-            FeedFooter(pager: vm.illustPager, count: vm.filteredIllusts.count) { manual in
+            FeedFooter(pager: vm.illustPager, count: vm.filteredIllusts.count,
+                       pausedDescription: "继续加载会再向后查找可显示的插画") { manual in
                 if vm.illustPager.failedRefresh {
                     await vm.performIllustSearch()
                 } else {
@@ -113,7 +114,8 @@ struct SearchResultView: View {
                 }
             }
             .padding(.horizontal)
-            FeedFooter(pager: vm.novelPager, count: vm.filteredNovels.count) { manual in
+            FeedFooter(pager: vm.novelPager, count: vm.filteredNovels.count,
+                       pausedDescription: "继续加载会再向后查找可显示的小说") { manual in
                 if vm.novelPager.failedRefresh {
                     await vm.performNovelSearch(force: true)
                 } else {
@@ -125,7 +127,10 @@ struct SearchResultView: View {
 
     private func userTabContent(columnCount: Int) -> some View {
         VStack(spacing: 12) {
-            if vm.filteredUsers.isEmpty && !store.isLoading && store.userPager.next == nil && !store.userPager.isLoading && store.userPager.error == nil {
+            if vm.filteredUsers.isEmpty && !store.userResults.isEmpty && !store.isLoading && !store.userPager.isLoading && store.userPager.error == nil {
+                ContentUnavailableView("没有找到画师", systemImage: "eye.slash", description: Text("您已屏蔽所有搜索到的画师"))
+                    .frame(minHeight: 300)
+            } else if vm.filteredUsers.isEmpty && !store.isLoading && store.userPager.next == nil && !store.userPager.isLoading && store.userPager.error == nil {
                 ContentUnavailableView("没有找到画师", systemImage: "person", description: Text("尝试搜索其他标签"))
                     .frame(minHeight: 300)
             }

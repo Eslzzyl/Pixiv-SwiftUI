@@ -649,190 +649,6 @@
         }
       }
     },
-    "1 列" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 Column"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1列"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 欄"
-          }
-        }
-      }
-    },
-    "2 列" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "2 Columns"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "2列"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "2 欄"
-          }
-        }
-      }
-    },
-    "3 列" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3 Columns"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3列"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3 欄"
-          }
-        }
-      }
-    },
-    "4 列" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "4 Columns"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "4列"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "4 欄"
-          }
-        }
-      }
-    },
-    "5 列" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "5 Columns"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "5列"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "5 欄"
-          }
-        }
-      }
-    },
-    "6 列" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "6 Columns"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "6列"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "6 欄"
-          }
-        }
-      }
-    },
-    "7 列" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "7 Columns"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "7列"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "7 欄"
-          }
-        }
-      }
-    },
-    "8 列" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "8 Columns"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "8列"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "8 欄"
-          }
-        }
-      }
-    },
     "AI" : {
       "localizations" : {
         "en" : {
@@ -1653,34 +1469,6 @@
         }
       }
     },
-    "Pixiv 直连请求失败，请切换到标准模式并启用系统 VPN，或配置自定义代理后重试。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pixiv direct request failed. Switch to Standard mode with a system VPN, or configure Custom Proxy mode, then retry."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pixivへの直接接続に失敗しました。標準モードに切り替えてシステムVPNを有効にするか、カスタムプロキシを設定してから再試行してください。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pixiv 直连请求失败，请切换到标准模式并启用系统 VPN，或配置自定义代理后重试。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pixiv 直連請求失敗，請切換至標準模式並啟用系統 VPN，或設定自訂代理後重試。"
-          }
-        }
-      }
-    },
     "Pixiv 连通正常 (%lld ms)" : {
       "localizations" : {
         "en" : {
@@ -1749,29 +1537,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pixiv-SwiftUI 圖示匯出工具"
-          }
-        }
-      }
-    },
-    "Pixiv-SwiftUI 帮助" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pixiv-SwiftUI Help"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pixiv-SwiftUIヘルプ"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pixiv-SwiftUI 說明"
           }
         }
       }
@@ -2874,29 +2639,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "中等"
-          }
-        }
-      }
-    },
-    "中等画质节省流量，大图画质更清晰，原图画质最高清（可能消耗更多流量）" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Medium: saves data, Large: clearer, Original: highest (uses more data)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "中画質は通信量を節約し、大画質はより鮮明で、元画像が最高画質です（通信量が増える場合があります）。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "中等畫質節省流量，大圖畫質更清晰，原圖畫質最高（可能消耗更多流量）"
           }
         }
       }
@@ -5455,56 +5197,6 @@
         }
       }
     },
-    "加载失败，点击重试" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Load failed, tap to retry"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "読み込みに失敗しました。タップして再試行してください"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "加载失败，点击重试"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "載入失敗，點擊重試"
-          }
-        }
-      }
-    },
-    "加载更多失败" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed to load more"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "追加読み込みに失敗しました"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "載入更多失敗"
-          }
-        }
-      }
-    },
     "动图" : {
       "localizations" : {
         "en" : {
@@ -5767,35 +5459,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "原文連結"
-          }
-        }
-      }
-    },
-    "去登录" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Log in"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ログインする"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "去登录"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前往登入"
           }
         }
       }
@@ -12128,28 +11791,6 @@
         }
       }
     },
-    "查看" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "View"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "表示"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "檢視"
-          }
-        }
-      }
-    },
     "查看作者" : {
       "localizations" : {
         "en" : {
@@ -12718,29 +12359,6 @@
         }
       }
     },
-    "横屏列数" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Landscape Columns"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "横向き時の列数"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "橫向列數"
-          }
-        }
-      }
-    },
     "欢迎" : {
       "localizations" : {
         "en" : {
@@ -12853,28 +12471,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在載入…"
-          }
-        }
-      }
-    },
-    "正在加载更多结果" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading more results"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "さらに結果を読み込み中"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在載入更多結果"
           }
         }
       }
@@ -14617,34 +14213,6 @@
         }
       }
     },
-    "版本 %@\n\n%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Version %1$@\n\n%2$@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バージョン %@\n\n%@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "版本 %1$@\n\n%2$@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "版本 %@\n\n%@"
-          }
-        }
-      }
-    },
     "用于移动端 App API 鉴权与令牌刷新" : {
       "localizations" : {
         "en" : {
@@ -15939,29 +15507,6 @@
         }
       }
     },
-    "竖屏列数" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Portrait Columns"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "縦向き時の列数"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "直向列數"
-          }
-        }
-      }
-    },
     "端口（如 7890）" : {
       "localizations" : {
         "en" : {
@@ -17084,29 +16629,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自動播放動圖"
-          }
-        }
-      }
-    },
-    "自动更新" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatic Updates"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自動更新"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自動更新"
           }
         }
       }
