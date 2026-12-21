@@ -12,23 +12,26 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: native-curl-release-${{ inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
-  build-and-release:
+  validate:
     runs-on: xcode-27
-    timeout-minutes: 180
+    outputs:
+      commit: ${{ steps.tag.outputs.commit }}
+      tag_object: ${{ steps.tag.outputs.tag_object }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.release_tag || github.ref }}
+          ref: refs/tags/${{ inputs.release_tag || github.ref_name }}
 
       - name: Validate release tag
+        id: tag
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
@@ -39,7 +42,12 @@ jobs:
             echo "Invalid native release tag (expected native-MAJOR.MINOR.PATCH)" >&2
             exit 1
           fi
-          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" >/dev/null
+          tag_object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha)
+          git fetch --force origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          if [[ "$(git rev-parse "refs/tags/$RELEASE_TAG")" != "$tag_object" || "$(git rev-parse "refs/tags/$RELEASE_TAG^{}")" != "$(git rev-parse HEAD)" ]]; then
+            echo "Release tag changed during validation: $RELEASE_TAG" >&2
+            exit 1
+          fi
           error_file=$(mktemp)
           if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" >/dev/null 2>"$error_file"; then
             rm -f "$error_file"
@@ -51,22 +59,75 @@ jobs:
             exit 1
           fi
           rm -f "$error_file"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "tag_object=$tag_object" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: validate
+    runs-on: xcode-27
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { slice: macos-arm64, sdk: macosx, arch: arm64, deployment: '-mmacosx-version-min=14.0' }
+          - { slice: macos-x86_64, sdk: macosx, arch: x86_64, deployment: '-mmacosx-version-min=14.0' }
+          - { slice: ios-arm64, sdk: iphoneos, arch: arm64, deployment: '-miphoneos-version-min=17.0' }
+          - { slice: simulator-arm64, sdk: iphonesimulator, arch: arm64, deployment: '-mios-simulator-version-min=17.0' }
+          - { slice: simulator-x86_64, sdk: iphonesimulator, arch: x86_64, deployment: '-mios-simulator-version-min=17.0' }
+    steps:
+      - name: Checkout validated commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
 
       - name: Install build tools
         shell: bash
         run: |
           set -euo pipefail
-          for tool in cmake ninja pkgconf; do
+          for tool in cmake ninja pkgconf ccache; do
             if ! brew list --versions "$tool" >/dev/null; then
               brew install "$tool"
             fi
           done
 
-      - name: Build XCFramework
+      - name: Identify toolchain
+        id: toolchain
         shell: bash
-        run: ./scripts/build_native_curl.sh
+        run: |
+          set -euo pipefail
+          key=$( { xcodebuild -version; xcrun --sdk '${{ matrix.sdk }}' --show-sdk-build-version; clang --version; ccache --version; } | shasum -a 256 | cut -d ' ' -f 1)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
 
-      - name: Verify static library links
+      - name: Cache source downloads
+        uses: actions/cache@v6
+        with:
+          path: build/native-curl/downloads
+          key: native-downloads-v1-${{ hashFiles('scripts/build_native_curl.sh') }}
+
+      - name: Cache compiler outputs
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ccache
+          key: native-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.slice }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('scripts/build_native_curl.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            native-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.slice }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('scripts/build_native_curl.sh') }}-
+
+      - name: Build slice
+        env:
+          CC: ccache clang
+          CCACHE_DIR: ~/.cache/ccache
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_COMPILERCHECK: content
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CCACHE_DIR="$HOME/.cache/ccache"
+          ccache --max-size=300M
+          ./scripts/build_native_curl.sh --slice '${{ matrix.slice }}'
+          ccache --show-stats
+
+      - name: Verify static library link
         shell: bash
         run: |
           set -euo pipefail
@@ -81,20 +142,55 @@ jobs:
             '  curl_easy_cleanup(curl);' \
             '  return (int)result;' \
             '}' > "$source_file"
-          while read -r slice sdk arch deployment; do
-            sdk_path=$(xcrun --sdk "$sdk" --show-sdk-path)
-            xcrun --sdk "$sdk" clang -arch "$arch" -isysroot "$sdk_path" "$deployment" \
-              -I "build/native-curl/$slice/prefix/include" "$source_file" \
-              "build/native-curl/$slice/libNativeCurlCore.a" \
-              -framework Security -framework CoreFoundation -framework SystemConfiguration \
-              -lz -lresolv -liconv -licucore -o "$RUNNER_TEMP/native-curl-link-$slice"
-          done <<'SLICES'
-          macos-arm64 macosx arm64 -mmacosx-version-min=14.0
-          macos-x86_64 macosx x86_64 -mmacosx-version-min=14.0
-          ios-arm64 iphoneos arm64 -miphoneos-version-min=17.0
-          simulator-arm64 iphonesimulator arm64 -mios-simulator-version-min=17.0
-          simulator-x86_64 iphonesimulator x86_64 -mios-simulator-version-min=17.0
-          SLICES
+          sdk_path=$(xcrun --sdk '${{ matrix.sdk }}' --show-sdk-path)
+          xcrun --sdk '${{ matrix.sdk }}' clang -arch '${{ matrix.arch }}' -isysroot "$sdk_path" '${{ matrix.deployment }}' \
+            -I 'build/native-curl/${{ matrix.slice }}/prefix/include' "$source_file" \
+            'build/native-curl/${{ matrix.slice }}/libNativeCurlCore.a' \
+            -framework Security -framework CoreFoundation -framework SystemConfiguration \
+            -lz -lresolv -liconv -licucore -o "$RUNNER_TEMP/native-curl-link-${{ matrix.slice }}"
+
+      - name: Archive slice
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -C build/native-curl -cf "$RUNNER_TEMP/${{ matrix.slice }}.tar" \
+            '${{ matrix.slice }}/libNativeCurlCore.a' '${{ matrix.slice }}/prefix/include'
+
+      - name: Upload slice
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-slice-${{ matrix.slice }}
+          path: ${{ runner.temp }}/${{ matrix.slice }}.tar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  release:
+    needs: [validate, build]
+    runs-on: xcode-27
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout validated commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+
+      - name: Download slices
+        uses: actions/download-artifact@v8
+        with:
+          pattern: native-slice-*
+          path: build/native-curl/slice-archives
+          merge-multiple: true
+
+      - name: Assemble XCFramework
+        shell: bash
+        run: |
+          set -euo pipefail
+          for slice in macos-arm64 macos-x86_64 ios-arm64 simulator-arm64 simulator-x86_64; do
+            tar -C build/native-curl -xf "build/native-curl/slice-archives/$slice.tar"
+          done
+          ./scripts/build_native_curl.sh --assemble
 
       - name: Package and calculate checksum
         id: package
@@ -120,10 +216,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          VALIDATED_COMMIT: ${{ needs.validate.outputs.commit }}
+          VALIDATED_TAG_OBJECT: ${{ needs.validate.outputs.tag_object }}
           CHECKSUM: ${{ steps.package.outputs.checksum }}
         shell: bash
         run: |
           set -euo pipefail
+          git fetch --force origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          if [[ "$(git rev-parse "refs/tags/$RELEASE_TAG")" != "$VALIDATED_TAG_OBJECT" || "$(git rev-parse "refs/tags/$RELEASE_TAG^{}")" != "$VALIDATED_COMMIT" ]]; then
+            echo "Release tag changed during the build: $RELEASE_TAG" >&2
+            exit 1
+          fi
           notes="$RUNNER_TEMP/native-curl-release-notes.md"
           {
             echo '此 Release 包含开发构建使用的原生库，普通用户可忽略。'

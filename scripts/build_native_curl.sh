@@ -6,7 +6,6 @@ WORK="$ROOT/build/native-curl"
 DOWNLOADS="$WORK/downloads"
 SOURCES="$WORK/src"
 JOBS="${JOBS:-$(sysctl -n hw.ncpu)}"
-mkdir -p "$DOWNLOADS" "$SOURCES"
 
 fetch() {
     local file="$1" url="$2" hash="$3"
@@ -17,21 +16,25 @@ fetch() {
     echo "$hash  $DOWNLOADS/$file" | shasum -a 256 -c -
     if [[ ! -d "$SOURCES/${file%.tar.*}" ]]; then tar -xf "$DOWNLOADS/$file" -C "$SOURCES"; fi
 }
+fetch_sources() {
+    mkdir -p "$DOWNLOADS" "$SOURCES"
 fetch openssl-3.5.4.tar.gz https://www.openssl.org/source/openssl-3.5.4.tar.gz 967311f84955316969bdb1d8d4b983718ef42338639c621ec4c34fddef355e99
 fetch nghttp2-1.67.1.tar.gz https://github.com/nghttp2/nghttp2/releases/download/v1.67.1/nghttp2-1.67.1.tar.gz da8d640f55036b1f5c9cd950083248ec956256959dc74584e12c43550d6ec0ef
 fetch nghttp3-1.13.1.tar.gz https://github.com/ngtcp2/nghttp3/releases/download/v1.13.1/nghttp3-1.13.1.tar.gz 07160f28af3ddc3e8b95c8bbefe08c650e7cf303375141b6ca35cc89b319f70d
 fetch ngtcp2-1.16.0.tar.gz https://github.com/ngtcp2/ngtcp2/releases/download/v1.16.0/ngtcp2-1.16.0.tar.gz ac033722d41094aac74be10ae7f36133f1f355c5555c539cf2a5426dbdfd3854
 fetch curl-8.17.0.tar.xz https://curl.se/download/curl-8.17.0.tar.xz 955f6e729ad6b3566260e8fef68620e76ba3c31acf0a18524416a185acf77992
+}
 
 build_slice() {
     local name="$1" sdk="$2" arch="$3" target="$4" deployment="$5" system="$6"
     local dir="$WORK/$name" prefix="$WORK/$name/prefix" sdkpath
     sdkpath="$(xcrun --sdk "$sdk" --show-sdk-path)"
+    export SDKROOT="$sdkpath"
     mkdir -p "$dir" "$prefix"
     if [[ ! -f "$prefix/lib/libcrypto.a" ]]; then
         mkdir -p "$dir/openssl"
         (cd "$dir/openssl" &&
-            SDKROOT="$sdkpath" "$SOURCES/openssl-3.5.4/Configure" "$target" no-shared no-tests no-apps --prefix="$prefix" --openssldir="$prefix/ssl" "$deployment" &&
+            "$SOURCES/openssl-3.5.4/Configure" "$target" no-shared no-tests no-apps --prefix="$prefix" --openssldir="$prefix/ssl" "$deployment" &&
             make -j"$JOBS" build_libs && make install_dev)
     fi
     local common=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix"
@@ -58,12 +61,18 @@ build_slice() {
     libtool -static -o "$dir/libNativeCurlCore.a" "$prefix/lib/libcurl.a" "$prefix/lib/libnghttp2.a" "$prefix/lib/libnghttp3.a" "$prefix/lib/libngtcp2.a" "$prefix/lib/libngtcp2_crypto_ossl.a" "$prefix/lib/libssl.a" "$prefix/lib/libcrypto.a"
 }
 
-build_slice macos-arm64 macosx arm64 darwin64-arm64 -mmacosx-version-min=14.0 Darwin
-build_slice macos-x86_64 macosx x86_64 darwin64-x86_64 -mmacosx-version-min=14.0 Darwin
-build_slice ios-arm64 iphoneos arm64 ios64-xcrun -miphoneos-version-min=17.0 iOS
-build_slice simulator-arm64 iphonesimulator arm64 iossimulator-arm64-xcrun -mios-simulator-version-min=17.0 iOS
-build_slice simulator-x86_64 iphonesimulator x86_64 iossimulator-x86_64-xcrun -mios-simulator-version-min=17.0 iOS
+build_named_slice() {
+    case "$1" in
+        macos-arm64) build_slice macos-arm64 macosx arm64 darwin64-arm64 -mmacosx-version-min=14.0 Darwin ;;
+        macos-x86_64) build_slice macos-x86_64 macosx x86_64 darwin64-x86_64 -mmacosx-version-min=14.0 Darwin ;;
+        ios-arm64) build_slice ios-arm64 iphoneos arm64 ios64-xcrun -miphoneos-version-min=17.0 iOS ;;
+        simulator-arm64) build_slice simulator-arm64 iphonesimulator arm64 iossimulator-arm64-xcrun -mios-simulator-version-min=17.0 iOS ;;
+        simulator-x86_64) build_slice simulator-x86_64 iphonesimulator x86_64 iossimulator-x86_64-xcrun -mios-simulator-version-min=17.0 iOS ;;
+        *) echo "Unknown slice: $1" >&2; return 1 ;;
+    esac
+}
 
+assemble() {
 mkdir -p "$WORK/macos" "$WORK/simulator" "$WORK/headers"
 lipo -create "$WORK/macos-arm64/libNativeCurlCore.a" "$WORK/macos-x86_64/libNativeCurlCore.a" -output "$WORK/macos/libNativeCurlCore.a"
 lipo -create "$WORK/simulator-arm64/libNativeCurlCore.a" "$WORK/simulator-x86_64/libNativeCurlCore.a" -output "$WORK/simulator/libNativeCurlCore.a"
@@ -74,3 +83,24 @@ xcodebuild -create-xcframework -library "$WORK/macos/libNativeCurlCore.a" -heade
 mkdir -p "$ROOT/NativeCurl/Artifacts"
 rm -rf "$ROOT/NativeCurl/Artifacts/NativeCurlCore.xcframework"
 cp -R "$WORK/NativeCurlCore.xcframework" "$ROOT/NativeCurl/Artifacts/"
+}
+
+case "${1:-}" in
+    '')
+        fetch_sources
+        for slice in macos-arm64 macos-x86_64 ios-arm64 simulator-arm64 simulator-x86_64; do
+            build_named_slice "$slice"
+        done
+        assemble
+        ;;
+    --slice)
+        [[ $# -eq 2 ]] || { echo "Usage: $0 [--slice NAME | --assemble]" >&2; exit 2; }
+        fetch_sources
+        build_named_slice "$2"
+        ;;
+    --assemble)
+        [[ $# -eq 1 ]] || { echo "Usage: $0 [--slice NAME | --assemble]" >&2; exit 2; }
+        assemble
+        ;;
+    *) echo "Usage: $0 [--slice NAME | --assemble]" >&2; exit 2 ;;
+esac
