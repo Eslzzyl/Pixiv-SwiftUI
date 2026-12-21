@@ -66,6 +66,36 @@ jobs:
         shell: bash
         run: ./scripts/build_native_curl.sh
 
+      - name: Verify static library links
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_file="$RUNNER_TEMP/native-curl-link-check.c"
+          printf '%s\n' \
+            '#include <curl/curl.h>' \
+            'int main(int argc, char **argv) {' \
+            '  CURL *curl = curl_easy_init();' \
+            '  curl_global_init(CURL_GLOBAL_DEFAULT);' \
+            '  curl_easy_setopt(curl, CURLOPT_URL, argc > 1 ? argv[1] : "https://example.com");' \
+            '  CURLcode result = curl_easy_perform(curl);' \
+            '  curl_easy_cleanup(curl);' \
+            '  return (int)result;' \
+            '}' > "$source_file"
+          while read -r slice sdk arch deployment; do
+            sdk_path=$(xcrun --sdk "$sdk" --show-sdk-path)
+            xcrun --sdk "$sdk" clang -arch "$arch" -isysroot "$sdk_path" "$deployment" \
+              -I "build/native-curl/$slice/prefix/include" "$source_file" \
+              "build/native-curl/$slice/libNativeCurlCore.a" \
+              -framework Security -framework CoreFoundation -framework SystemConfiguration \
+              -lz -lresolv -liconv -licucore -o "$RUNNER_TEMP/native-curl-link-$slice"
+          done <<'SLICES'
+          macos-arm64 macosx arm64 -mmacosx-version-min=14.0
+          macos-x86_64 macosx x86_64 -mmacosx-version-min=14.0
+          ios-arm64 iphoneos arm64 -miphoneos-version-min=17.0
+          simulator-arm64 iphonesimulator arm64 -mios-simulator-version-min=17.0
+          simulator-x86_64 iphonesimulator x86_64 -mios-simulator-version-min=17.0
+          SLICES
+
       - name: Package and calculate checksum
         id: package
         env:

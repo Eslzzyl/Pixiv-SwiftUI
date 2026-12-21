@@ -52,7 +52,7 @@ build_slice() {
     cmake -S "$SOURCES/ngtcp2-1.16.0" -B "$dir/ngtcp2" "${common[@]}" -DENABLE_LIB_ONLY=ON -DENABLE_SHARED_LIB=OFF -DENABLE_STATIC_LIB=ON -DENABLE_OPENSSL=ON -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=ON
     cmake --build "$dir/ngtcp2" -j "$JOBS"
     cmake --install "$dir/ngtcp2"
-    cmake -S "$SOURCES/curl-8.17.0" -B "$dir/curl" "${common[@]}" -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_CURL_EXE=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DCURL_USE_OPENSSL=ON -DUSE_APPLE_SECTRUST=ON -DUSE_NGTCP2=ON -DUSE_NGHTTP2=ON -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=ON -DCURL_USE_LIBPSL=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DHAVE_PIPE2=0 -DUSE_LIBIDN2=OFF -DUSE_APPLE_IDN=ON -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON
+    cmake -S "$SOURCES/curl-8.17.0" -B "$dir/curl" "${common[@]}" -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_CURL_EXE=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DCURL_USE_OPENSSL=ON -DUSE_APPLE_SECTRUST=ON -DUSE_NGTCP2=ON -DUSE_NGHTTP2=ON -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=ON -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_USE_LIBSSH=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DHAVE_PIPE2=0 -DUSE_LIBIDN2=OFF -DUSE_APPLE_IDN=ON -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON
     cmake --build "$dir/curl" -j "$JOBS"
     cmake --install "$dir/curl"
     libtool -static -o "$dir/libNativeCurlCore.a" "$prefix/lib/libcurl.a" "$prefix/lib/libnghttp2.a" "$prefix/lib/libnghttp3.a" "$prefix/lib/libngtcp2.a" "$prefix/lib/libngtcp2_crypto_ossl.a" "$prefix/lib/libssl.a" "$prefix/lib/libcrypto.a"
