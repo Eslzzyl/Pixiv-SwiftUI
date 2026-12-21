@@ -7,6 +7,7 @@ CURLcode native_curl_setopt_off_t(CURL *c, CURLoption o, curl_off_t v) { return 
 CURLcode native_curl_setopt_write_callback(CURL *c, CURLoption o, curl_write_callback v) { return curl_easy_setopt(c, o, v); }
 CURLcode native_curl_setopt_read_callback(CURL *c, CURLoption o, curl_read_callback v) { return curl_easy_setopt(c, o, v); }
 CURLcode native_curl_setopt_progress_callback(CURL *c, CURLoption o, curl_xferinfo_callback v) { return curl_easy_setopt(c, o, v); }
+CURLcode native_curl_setopt_prereq_callback(CURL *c, CURLoption o, curl_prereq_callback v) { return curl_easy_setopt(c, o, v); }
 CURLcode native_curl_getinfo_long(CURL *c, CURLINFO i, long *v) { return curl_easy_getinfo(c, i, v); }
 CURLcode native_curl_getinfo_off_t(CURL *c, CURLINFO i, curl_off_t *v) { return curl_easy_getinfo(c, i, v); }
 CURLcode native_curl_getinfo_double(CURL *c, CURLINFO i, double *v) { return curl_easy_getinfo(c, i, v); }
