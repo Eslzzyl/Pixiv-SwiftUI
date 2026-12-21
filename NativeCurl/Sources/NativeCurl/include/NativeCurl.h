@@ -7,6 +7,7 @@
 extern "C" {
 #endif
 
+CURLMcode native_curl_multi_setopt_long(CURLM *multi, CURLMoption option, long value);
 CURLcode native_curl_setopt_long(CURL *curl, CURLoption option, long value);
 CURLcode native_curl_setopt_string(CURL *curl, CURLoption option, const char *value);
 CURLcode native_curl_setopt_pointer(CURL *curl, CURLoption option, void *value);

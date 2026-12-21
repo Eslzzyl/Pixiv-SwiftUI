@@ -91,63 +91,14 @@ nonisolated struct PixivBeforeSendFailure: Error {
     init(_ underlying: any Error) { self.underlying = underlying }
 }
 
-nonisolated private struct PixivCurlKey: Hashable {
-    let host: String
-    let port: Int
-    let address: String
-    let tcp: Bool
-}
-
-// An easy handle owns its connection cache and must never be used concurrently.
-nonisolated private final class PixivCurlPool: @unchecked Sendable {
-    private let lock = NSLock()
-    private let capacity = 16
-    private var idle: [(key: PixivCurlKey, handle: UnsafeMutableRawPointer)] = []
-    private var generation: UInt64 = 0
-
-    init() { curl_global_init(Int(CURL_GLOBAL_DEFAULT)) }
-
-    func acquire(_ key: PixivCurlKey) throws -> (UnsafeMutableRawPointer, UInt64) {
-        lock.lock()
-        let current = generation
-        let index = idle.lastIndex { $0.key == key }
-        let handle = index.map { idle.remove(at: $0).handle }
-        lock.unlock()
-        guard let handle = handle ?? curl_easy_init() else { throw PixivDirectConnectionError.allEndpointsFailed }
-        return (handle, current)
-    }
-
-    func release(_ handle: UnsafeMutableRawPointer, key: PixivCurlKey, generation: UInt64) {
-        lock.lock()
-        guard self.generation == generation else {
-            lock.unlock()
-            curl_easy_cleanup(handle)
-            return
-        }
-        let evicted = idle.count == capacity ? idle.removeFirst().handle : nil
-        idle.append((key, handle))
-        lock.unlock()
-        if let evicted { curl_easy_cleanup(evicted) }
-    }
-
-    func reset() {
-        lock.lock()
-        generation &+= 1
-        let handles = idle
-        idle = []
-        lock.unlock()
-        handles.forEach { curl_easy_cleanup($0.handle) }
-    }
-}
-
 nonisolated private final class PixivCurlTransfer: @unchecked Sendable {
+    var headers: UnsafeMutablePointer<curl_slist>?
+    var connectTo: UnsafeMutablePointer<curl_slist>?
     let request: URLRequest
     let deadline: PixivRequestDeadline
     let firstResponseDeadline: DispatchTime
     let onResponse: (@Sendable (HTTPURLResponse) throws -> Void)?
     let onBody: (@Sendable (Data) throws -> Void)?
-    private let lock = NSRecursiveLock()
-    private var cancelled = false
     var reachedSendPhase = false
     private(set) var error: Error?
     private(set) var response: HTTPURLResponse?
@@ -167,12 +118,13 @@ nonisolated private final class PixivCurlTransfer: @unchecked Sendable {
         self.onBody = onBody
     }
 
-    func cancel() { lock.lock(); cancelled = true; lock.unlock() }
-    var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
+    deinit {
+        curl_slist_free_all(headers)
+        curl_slist_free_all(connectTo)
+    }
+
     var headerTimedOut: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return response == nil && DispatchTime.now() >= firstResponseDeadline
+        response == nil && DispatchTime.now() >= firstResponseDeadline
     }
 
     func endpointRetryFailure(_ cause: Error) -> Error? {
@@ -184,9 +136,7 @@ nonisolated private final class PixivCurlTransfer: @unchecked Sendable {
     }
 
     func receiveHeader(_ bytes: UnsafeRawPointer, count: Int) -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !cancelled, error == nil else { return 0 }
+        guard error == nil else { return 0 }
         headerBytes += count
         guard headerBytes <= 128 * 1024,
               let line = String(data: Data(bytes: bytes, count: count), encoding: .isoLatin1) else {
@@ -221,9 +171,7 @@ nonisolated private final class PixivCurlTransfer: @unchecked Sendable {
     }
 
     func receiveBody(_ bytes: UnsafeRawPointer, count: Int) -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !cancelled, error == nil else { return 0 }
+        guard error == nil else { return 0 }
         guard responseDelivered else { error = PixivDirectConnectionError.invalidResponse; return 0 }
         if onBody == nil && count > maxResponseBytes - data.count {
             error = PixivDirectConnectionError.responseTooLarge
@@ -265,12 +213,12 @@ nonisolated private let pixivCurlBodyCallback: curl_write_callback = { ptr, size
 nonisolated private let pixivCurlProgressCallback: curl_xferinfo_callback = { userdata, _, _, _, _ in
     guard let userdata else { return 1 }
     let transfer = Unmanaged<PixivCurlTransfer>.fromOpaque(userdata).takeUnretainedValue()
-    return transfer.isCancelled || transfer.deadline.remainingTimeInterval <= 0 || transfer.headerTimedOut ? 1 : 0
+    return transfer.deadline.remainingTimeInterval <= 0 || transfer.headerTimedOut ? 1 : 0
 }
 
 nonisolated final class PixivDirectConnection: @unchecked Sendable {
     static let shared = PixivDirectConnection()
-    private let pool = PixivCurlPool()
+    private let multi = PixivCurlMulti()
     private let endpointHealth = PixivDirectEndpointHealth()
     private let fallbackAddresses = ["104.18.42.239", "172.64.145.17"]
     private init() {}
@@ -296,7 +244,7 @@ nonisolated final class PixivDirectConnection: @unchecked Sendable {
     }
 
     func networkPathChanged() async {
-        pool.reset()
+        multi.reset()
         await PixivDirectDNSResolver.shared.reset()
         await endpointHealth.reset()
     }
@@ -318,18 +266,13 @@ nonisolated final class PixivDirectConnection: @unchecked Sendable {
             try deadline.check()
             guard DispatchTime.now() < firstResponseDeadline else { throw lastError ?? PixivDirectConnectionError.timedOut }
             let transfer = PixivCurlTransfer(request: request, deadline: deadline, firstResponseDeadline: firstResponseDeadline, onResponse: onResponse, onBody: onBody)
-            let key = PixivCurlKey(host: host.lowercased(), port: url.port ?? 443, address: address, tcp: tcp)
             let started = Date()
             do {
-                try await withTaskCancellationHandler {
-                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                        DispatchQueue.global(qos: .utility).async {
-                            do { try self.run(transfer, key: key); continuation.resume() } catch { continuation.resume(throwing: error) }
-                        }
-                    }
-                } onCancel: { transfer.cancel() }
+                let code = try await multi.perform { handle in
+                    try self.configure(handle, transfer: transfer, address: address, tcp: tcp)
+                }
                 try Task.checkCancellation()
-                try deadline.check()
+                try self.validate(code, transfer: transfer)
                 guard let response = transfer.response else { throw PixivDirectConnectionError.invalidResponse }
                 await endpointHealth.reportSuccess(address, host: host, latency: Date().timeIntervalSince(started))
                 return (transfer, response)
@@ -342,16 +285,8 @@ nonisolated final class PixivDirectConnection: @unchecked Sendable {
         throw lastError ?? PixivDirectConnectionError.allEndpointsFailed
     }
 
-    private func run(_ transfer: PixivCurlTransfer, key: PixivCurlKey) throws {
-        let (handle, generation) = try pool.acquire(key)
-        var headers: UnsafeMutablePointer<curl_slist>?
-        var resolve: UnsafeMutablePointer<curl_slist>?
-        defer {
-            curl_easy_reset(handle)
-            curl_slist_free_all(headers)
-            curl_slist_free_all(resolve)
-            pool.release(handle, key: key, generation: generation)
-        }
+    private func configure(_ handle: UnsafeMutableRawPointer, transfer: PixivCurlTransfer, address: String, tcp: Bool) throws {
+        try transfer.deadline.check()
         func check(_ code: CURLcode) throws {
             guard code == CURLE_OK else { throw PixivDirectConnectionError.transportFailure(String(cString: curl_easy_strerror(code)), isRetryable: false) }
         }
@@ -365,7 +300,8 @@ nonisolated final class PixivDirectConnection: @unchecked Sendable {
         try long(CURLOPT_SSL_VERIFYPEER, 1)
         try long(CURLOPT_SSL_VERIFYHOST, 2)
         try long(CURLOPT_FOLLOWLOCATION, 0)
-        try long(CURLOPT_HTTP_VERSION, key.tcp ? Int(CURL_HTTP_VERSION_1_1) : Int(CURL_HTTP_VERSION_3ONLY))
+        try long(CURLOPT_HTTP_VERSION, tcp ? Int(CURL_HTTP_VERSION_1_1) : Int(CURL_HTTP_VERSION_3ONLY))
+        if !tcp { try long(CURLOPT_PIPEWAIT, 1) }
         let context = Unmanaged.passUnretained(transfer).toOpaque()
         if !pixivCanReplay(request) {
             try long(CURLOPT_FRESH_CONNECT, 1)
@@ -383,10 +319,10 @@ nonisolated final class PixivDirectConnection: @unchecked Sendable {
         try check(native_curl_setopt_pointer(handle, CURLOPT_HEADERDATA, context))
         try check(native_curl_setopt_write_callback(handle, CURLOPT_WRITEFUNCTION, pixivCurlBodyCallback))
         try check(native_curl_setopt_pointer(handle, CURLOPT_WRITEDATA, context))
-        let address = key.address.contains(":") ? "[\(key.address)]" : key.address
-        resolve = curl_slist_append(nil, "\(key.host):\(key.port):\(address)")
-        guard let resolve else { throw PixivDirectConnectionError.allEndpointsFailed }
-        try check(native_curl_setopt_pointer(handle, CURLOPT_RESOLVE, UnsafeMutableRawPointer(resolve)))
+        let target = address.contains(":") ? "[\(address)]" : address
+        transfer.connectTo = curl_slist_append(nil, "::\(target):")
+        guard let connectTo = transfer.connectTo else { throw PixivDirectConnectionError.allEndpointsFailed }
+        try check(native_curl_setopt_pointer(handle, CURLOPT_CONNECT_TO, UnsafeMutableRawPointer(connectTo)))
         let method = request.httpMethod?.uppercased() ?? "GET"
         try string(CURLOPT_CUSTOMREQUEST, method)
         if method == "HEAD" { try long(CURLOPT_NOBODY, 1) }
@@ -412,13 +348,13 @@ nonisolated final class PixivDirectConnection: @unchecked Sendable {
         if transfer.onBody != nil { try long(CURLOPT_HTTP_CONTENT_DECODING, 0) }
         for (name, value) in fields where !excluded.contains(name.lowercased()) {
             guard !name.contains("\r"), !name.contains("\n"), !value.contains("\r"), !value.contains("\n") else { throw PixivDirectConnectionError.invalidRequest }
-            guard let next = curl_slist_append(headers, "\(name): \(value)") else { throw PixivDirectConnectionError.allEndpointsFailed }
-            headers = next
+            guard let next = curl_slist_append(transfer.headers, "\(name): \(value)") else { throw PixivDirectConnectionError.allEndpointsFailed }
+            transfer.headers = next
         }
-        if let headers { try check(native_curl_setopt_pointer(handle, CURLOPT_HTTPHEADER, UnsafeMutableRawPointer(headers))) }
-        if transfer.isCancelled { throw CancellationError() }
-        let code = curl_easy_perform(handle)
-        if transfer.isCancelled { throw CancellationError() }
+        if let headers = transfer.headers { try check(native_curl_setopt_pointer(handle, CURLOPT_HTTPHEADER, UnsafeMutableRawPointer(headers))) }
+    }
+
+    private func validate(_ code: CURLcode, transfer: PixivCurlTransfer) throws {
         if let error = transfer.error { throw error }
         if transfer.deadline.remainingTimeInterval <= 0 || transfer.headerTimedOut { throw PixivDirectConnectionError.timedOut }
         guard code == CURLE_OK else {
