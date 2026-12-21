@@ -13,6 +13,7 @@
 		854CDC7F2F4C3377009EB48D /* Kanna in Frameworks */ = {isa = PBXBuildFile; productRef = 854CDC7E2F4C3377009EB48D /* Kanna */; };
 		85F253A82F30A8E500DA40B4 /* tags.json in Resources */ = {isa = PBXBuildFile; fileRef = 85F253A72F30A8E500DA40B4 /* tags.json */; };
 		85FAD0F22F0687E500A878C7 /* Kingfisher in Frameworks */ = {isa = PBXBuildFile; productRef = 85FAD0F12F0687E500A878C7 /* Kingfisher */; };
+		C00100012F00000000000001 /* NativeCurl in Frameworks */ = {isa = PBXBuildFile; productRef = C00100022F00000000000001 /* NativeCurl */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -33,6 +34,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C00100012F00000000000001 /* NativeCurl in Frameworks */,
 				A6FA22212F0970730087ACA1 /* MarkdownUI in Frameworks */,
 				85FAD0F22F0687E500A878C7 /* Kingfisher in Frameworks */,
 				850566782F0970730087ACA1 /* Gzip in Frameworks */,
@@ -74,6 +76,7 @@
 			);
 			name = "Pixiv-SwiftUI";
 			packageProductDependencies = (
+				C00100022F00000000000001 /* NativeCurl */,
 				A6FA22222F0970730087ACA1 /* MarkdownUI */,
 				85FAD0F12F0687E500A878C7 /* Kingfisher */,
 				850566772F0970730087ACA1 /* Gzip */,
@@ -112,6 +115,7 @@
 			mainGroup = 85E8CE5A2EF03BF300AD181E;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				C00100032F00000000000001 /* XCLocalSwiftPackageReference "NativeCurl" */,
 				A6FA22232F0970730087ACA1 /* XCRemoteSwiftPackageReference "swift-markdown-ui" */,
 				85FAD0F02F0687E500A878C7 /* XCRemoteSwiftPackageReference "Kingfisher" */,
 				850566762F0970730087ACA1 /* XCRemoteSwiftPackageReference "GzipSwift" */,
@@ -421,6 +425,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		C00100032F00000000000001 /* XCLocalSwiftPackageReference "NativeCurl" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = NativeCurl;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		A6FA22232F0970730087ACA1 /* XCRemoteSwiftPackageReference "swift-markdown-ui" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -502,6 +513,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 85FAD0F02F0687E500A878C7 /* XCRemoteSwiftPackageReference "Kingfisher" */;
 			productName = Kingfisher;
+		};
+		C00100022F00000000000001 /* NativeCurl */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C00100032F00000000000001 /* XCLocalSwiftPackageReference "NativeCurl" */;
+			productName = NativeCurl;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

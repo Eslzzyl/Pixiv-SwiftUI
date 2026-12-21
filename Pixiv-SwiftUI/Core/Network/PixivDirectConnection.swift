@@ -1,8 +1,5 @@
 import Foundation
-import Network
-import Security
-import os.log
-import Gzip
+import NativeCurl
 
 nonisolated private struct PixivDirectEndpointKey: Hashable {
     let host: String
@@ -11,56 +8,41 @@ nonisolated private struct PixivDirectEndpointKey: Hashable {
 
 private actor PixivDirectEndpointHealth {
     private var scores: [PixivDirectEndpointKey: Double] = [:]
-    private var latencySeconds: [PixivDirectEndpointKey: Double] = [:]
+    private var latencySeconds: [PixivDirectEndpointKey: TimeInterval] = [:]
     private var unavailableUntil: [PixivDirectEndpointKey: Date] = [:]
-    private let failureCooldown: TimeInterval = 15
 
     func ordered(_ addresses: [String], host: String) -> [String] {
         let now = Date()
-        return addresses.enumerated()
-            .sorted { lhs, rhs in
-                let lhsKey = PixivDirectEndpointKey(host: host, address: lhs.element)
-                let rhsKey = PixivDirectEndpointKey(host: host, address: rhs.element)
-                let lhsUnavailable = (unavailableUntil[lhsKey] ?? .distantPast) > now
-                let rhsUnavailable = (unavailableUntil[rhsKey] ?? .distantPast) > now
-                if lhsUnavailable != rhsUnavailable {
-                    return !lhsUnavailable
-                }
-
-                let lhsScore = scores[lhsKey] ?? 1
-                let rhsScore = scores[rhsKey] ?? 1
-                if lhsScore != rhsScore {
-                    return lhsScore > rhsScore
-                }
-                let lhsLatency = latencySeconds[lhsKey] ?? .infinity
-                let rhsLatency = latencySeconds[rhsKey] ?? .infinity
-                return lhsLatency == rhsLatency
-                    ? lhs.offset < rhs.offset
-                    : lhsLatency < rhsLatency
-            }
-            .map(\.element)
+        return addresses.enumerated().sorted { lhs, rhs in
+            let leftKey = PixivDirectEndpointKey(host: host, address: lhs.element)
+            let rightKey = PixivDirectEndpointKey(host: host, address: rhs.element)
+            let leftUnavailable = (unavailableUntil[leftKey] ?? .distantPast) > now
+            let rightUnavailable = (unavailableUntil[rightKey] ?? .distantPast) > now
+            if leftUnavailable != rightUnavailable { return !leftUnavailable }
+            if scores[leftKey, default: 1] != scores[rightKey, default: 1] { return scores[leftKey, default: 1] > scores[rightKey, default: 1] }
+            let leftLatency = latencySeconds[leftKey] ?? .infinity
+            let rightLatency = latencySeconds[rightKey] ?? .infinity
+            return leftLatency == rightLatency ? lhs.offset < rhs.offset : leftLatency < rightLatency
+        }.map(\.element)
     }
 
-    func reportSuccess(_ address: String, host: String, latency: TimeInterval? = nil) {
+    func reportSuccess(_ address: String, host: String, latency: TimeInterval) {
         let key = PixivDirectEndpointKey(host: host, address: address)
-        scores[key] = min(1, (scores[key] ?? 1) + 0.1)
-        if let latency, latency.isFinite, latency > 0 {
-            let old = latencySeconds[key] ?? latency
-            latencySeconds[key] = old * 0.7 + latency * 0.3
-        }
+        scores[key] = min(1, scores[key, default: 1] + 0.1)
+        if latency > 0 { latencySeconds[key] = (latencySeconds[key] ?? latency) * 0.7 + latency * 0.3 }
         unavailableUntil.removeValue(forKey: key)
     }
 
     func reportFailure(_ address: String, host: String) {
         let key = PixivDirectEndpointKey(host: host, address: address)
-        scores[key] = max(0.1, (scores[key] ?? 1) - 0.2)
-        unavailableUntil[key] = Date().addingTimeInterval(failureCooldown)
+        scores[key] = max(0.1, scores[key, default: 1] - 0.2)
+        unavailableUntil[key] = Date().addingTimeInterval(15)
     }
 
     func reset() {
-        scores.removeAll(keepingCapacity: true)
-        latencySeconds.removeAll(keepingCapacity: true)
-        unavailableUntil.removeAll(keepingCapacity: true)
+        scores.removeAll()
+        latencySeconds.removeAll()
+        unavailableUntil.removeAll()
     }
 }
 
@@ -76,8 +58,7 @@ nonisolated struct PixivRequestDeadline: Sendable {
 
     init(timeoutInterval: TimeInterval) {
         let requestedInterval = timeoutInterval.isFinite ? max(0, timeoutInterval) : 60
-        expiresAtNanoseconds = DispatchTime.now().uptimeNanoseconds
-            + UInt64(requestedInterval * 1_000_000_000)
+        expiresAtNanoseconds = DispatchTime.now().uptimeNanoseconds + UInt64(requestedInterval * 1_000_000_000)
     }
 
     var remainingTimeInterval: TimeInterval {
@@ -88,998 +69,339 @@ nonisolated struct PixivRequestDeadline: Sendable {
 
     func apply(to request: inout URLRequest) throws {
         let remaining = remainingTimeInterval
-        guard remaining > 0 else {
-            throw PixivDirectConnectionError.timedOut
-        }
-
-        let requestTimeout = request.timeoutInterval.isFinite && request.timeoutInterval > 0
-            ? request.timeoutInterval
-            : remaining
-        request.timeoutInterval = min(requestTimeout, remaining)
+        guard remaining > 0 else { throw PixivDirectConnectionError.timedOut }
+        let timeout = request.timeoutInterval.isFinite && request.timeoutInterval > 0 ? request.timeoutInterval : remaining
+        request.timeoutInterval = min(timeout, remaining)
     }
 
     func check() throws {
-        guard remainingTimeInterval > 0 else {
-            throw PixivDirectConnectionError.timedOut
-        }
+        guard remainingTimeInterval > 0 else { throw PixivDirectConnectionError.timedOut }
     }
 }
 
 nonisolated func pixivCanReplay(_ request: URLRequest) -> Bool {
     switch request.httpMethod?.uppercased() ?? "GET" {
-    case "GET", "HEAD":
-        return true
-    default:
-        return false
-    }
-}
-
-nonisolated final class PixivDirectResponse: @unchecked Sendable {
-    let data: Data
-    let response: HTTPURLResponse
-    let negotiatedProtocol: String
-    let bodyByteCount: Int64
-
-    init(data: Data, response: HTTPURLResponse, negotiatedProtocol: String, bodyByteCount: Int64? = nil) {
-        self.data = data
-        self.response = response
-        self.negotiatedProtocol = negotiatedProtocol
-        self.bodyByteCount = bodyByteCount ?? Int64(data.count)
-    }
-}
-
-nonisolated struct PixivDirectResponseCallbackError: Error, @unchecked Sendable {
-    let underlying: any Error
-
-    init(_ underlying: any Error) {
-        self.underlying = underlying
+    case "GET", "HEAD": true
+    default: false
     }
 }
 
 nonisolated struct PixivBeforeSendFailure: Error {
     let underlying: any Error
+    init(_ underlying: any Error) { self.underlying = underlying }
+}
 
-    init(_ underlying: any Error) {
-        self.underlying = underlying
+nonisolated private struct PixivCurlKey: Hashable {
+    let host: String
+    let port: Int
+    let address: String
+    let tcp: Bool
+}
+
+// An easy handle owns its connection cache and must never be used concurrently.
+nonisolated private final class PixivCurlPool: @unchecked Sendable {
+    private let lock = NSLock()
+    private var idle: [PixivCurlKey: [UnsafeMutableRawPointer]] = [:]
+    private var generation: UInt64 = 0
+
+    init() { curl_global_init(Int(CURL_GLOBAL_DEFAULT)) }
+
+    func acquire(_ key: PixivCurlKey) throws -> (UnsafeMutableRawPointer, UInt64) {
+        lock.lock()
+        let current = generation
+        let handle = idle[key]?.popLast()
+        lock.unlock()
+        guard let handle = handle ?? curl_easy_init() else { throw PixivDirectConnectionError.allEndpointsFailed }
+        curl_easy_reset(handle)
+        return (handle, current)
+    }
+
+    func release(_ handle: UnsafeMutableRawPointer, key: PixivCurlKey, generation: UInt64) {
+        lock.lock()
+        if self.generation == generation && idle.values.reduce(0, { $0 + $1.count }) < 16 {
+            idle[key, default: []].append(handle)
+            lock.unlock()
+        } else {
+            lock.unlock()
+            curl_easy_cleanup(handle)
+        }
+    }
+
+    func reset() {
+        lock.lock()
+        generation &+= 1
+        let handles = idle.values.flatMap { $0 }
+        idle.removeAll()
+        lock.unlock()
+        handles.forEach { curl_easy_cleanup($0) }
     }
 }
 
-nonisolated private final class PixivDirectStreamByteCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var count: Int64 = 0
+nonisolated private final class PixivCurlTransfer: @unchecked Sendable {
+    let request: URLRequest
+    let deadline: PixivRequestDeadline
+    let firstResponseDeadline: DispatchTime
+    let onResponse: (@Sendable (HTTPURLResponse) throws -> Void)?
+    let onBody: (@Sendable (Data) throws -> Void)?
+    private let lock = NSRecursiveLock()
+    private var cancelled = false
+    private(set) var error: Error?
+    private(set) var response: HTTPURLResponse?
+    private(set) var data = Data()
+    private(set) var bodyBytes: Int64 = 0
+    private var status = 0
+    private var fields: [String: String] = [:]
+    private var headerBytes = 0
+    private var responseDelivered = false
+    private let maxResponseBytes = 128 * 1024 * 1024
 
-    func add(_ byteCount: Int) {
-        lock.lock()
-        count += Int64(byteCount)
-        lock.unlock()
+    init(request: URLRequest, deadline: PixivRequestDeadline, firstResponseDeadline: DispatchTime, onResponse: (@Sendable (HTTPURLResponse) throws -> Void)?, onBody: (@Sendable (Data) throws -> Void)?) {
+        self.request = request
+        self.deadline = deadline
+        self.firstResponseDeadline = firstResponseDeadline
+        self.onResponse = onResponse
+        self.onBody = onBody
     }
 
-    var value: Int64 {
+    func cancel() { lock.lock(); cancelled = true; lock.unlock() }
+    var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
+    var headerTimedOut: Bool {
         lock.lock()
         defer { lock.unlock() }
+        return response == nil && DispatchTime.now() >= firstResponseDeadline
+    }
+
+    func receiveHeader(_ bytes: UnsafeRawPointer, count: Int) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !cancelled, error == nil else { return 0 }
+        headerBytes += count
+        guard headerBytes <= 128 * 1024,
+              let line = String(data: Data(bytes: bytes, count: count), encoding: .isoLatin1) else {
+            error = PixivDirectConnectionError.invalidResponse
+            return 0
+        }
+        if line.hasPrefix("HTTP/") {
+            let parts = line.split(separator: " ", maxSplits: 2)
+            guard parts.count >= 2, let code = Int(parts[1]) else { error = PixivDirectConnectionError.invalidResponse; return 0 }
+            status = code
+            fields.removeAll()
+            responseDelivered = false
+        } else if line == "\r\n" || line == "\n" {
+            if (100...199).contains(status) || responseDelivered { return count }
+            var responseFields = fields
+            if onBody == nil, fields.contains(where: { $0.key.lowercased() == "content-encoding" && $0.value.lowercased() != "identity" }) {
+                responseFields = fields.filter { !["content-encoding", "content-length"].contains($0.key.lowercased()) }
+            }
+            guard status >= 200, let url = request.url,
+                  let result = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: responseFields) else {
+                error = PixivDirectConnectionError.invalidResponse
+                return 0
+            }
+            response = result
+            do { try onResponse?(result); responseDelivered = true } catch { self.error = error; return 0 }
+        } else if let colon = line.firstIndex(of: ":"), !responseDelivered {
+            let name = String(line[..<colon])
+            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
+            if let existing = fields[name] { fields[name] = existing + ", " + value } else { fields[name] = value }
+        }
+        return count
+    }
+
+    func receiveBody(_ bytes: UnsafeRawPointer, count: Int) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !cancelled, error == nil else { return 0 }
+        guard responseDelivered else { error = PixivDirectConnectionError.invalidResponse; return 0 }
+        if onBody == nil && count > maxResponseBytes - data.count {
+            error = PixivDirectConnectionError.responseTooLarge
+            return 0
+        }
+        let chunk = Data(bytes: bytes, count: count)
+        do {
+            if let onBody { try onBody(chunk) } else { data.append(chunk) }
+            bodyBytes += Int64(count)
+        } catch { self.error = error; return 0 }
         return count
     }
 }
 
-final class PixivDirectConnection: @unchecked Sendable {
+nonisolated private let pixivCurlHeaderCallback: curl_write_callback = { ptr, size, nmemb, userdata in
+    guard let ptr, let userdata else { return 0 }
+    let (count, overflow) = size.multipliedReportingOverflow(by: nmemb)
+    guard !overflow else { return 0 }
+    return Unmanaged<PixivCurlTransfer>.fromOpaque(userdata).takeUnretainedValue().receiveHeader(ptr, count: count)
+}
+
+nonisolated private let pixivCurlBodyCallback: curl_write_callback = { ptr, size, nmemb, userdata in
+    guard let ptr, let userdata else { return 0 }
+    let (count, overflow) = size.multipliedReportingOverflow(by: nmemb)
+    guard !overflow else { return 0 }
+    return Unmanaged<PixivCurlTransfer>.fromOpaque(userdata).takeUnretainedValue().receiveBody(ptr, count: count)
+}
+
+nonisolated private let pixivCurlProgressCallback: curl_xferinfo_callback = { userdata, _, _, _, _ in
+    guard let userdata else { return 1 }
+    let transfer = Unmanaged<PixivCurlTransfer>.fromOpaque(userdata).takeUnretainedValue()
+    return transfer.isCancelled || transfer.deadline.remainingTimeInterval <= 0 || transfer.headerTimedOut ? 1 : 0
+}
+
+nonisolated final class PixivDirectConnection: @unchecked Sendable {
     static let shared = PixivDirectConnection()
-
-    private static let cloudflareFallbackAddresses = [
-        "104.18.42.239",
-        "172.64.145.17",
-    ]
-    private static let perEndpointAttemptTimeout: TimeInterval = 3.5
-
+    private let pool = PixivCurlPool()
     private let endpointHealth = PixivDirectEndpointHealth()
-    private let connectionPool = PixivHTTP3ConnectionPool()
-    private let maxResponseBytes = 128 * 1024 * 1024
-    private let maxRequestBytes = 32 * 1024 * 1024
-
+    private let fallbackAddresses = ["104.18.42.239", "172.64.145.17"]
     private init() {}
 
-    func data(
-        for request: URLRequest,
-        deadline: PixivRequestDeadline? = nil
-    ) async throws -> (Data, HTTPURLResponse) {
-        let result = try await perform(
-            request,
-            deadline: deadline,
-            maxResponseBytes: maxResponseBytes,
-            onResponse: nil,
-            onBody: nil
-        )
-        let decodedResult = try decodeContentEncoding(in: result)
-        return (decodedResult.data, decodedResult.response)
+    func data(for request: URLRequest, deadline: PixivRequestDeadline? = nil) async throws -> (Data, HTTPURLResponse) {
+        let (transfer, response) = try await perform(request, deadline: deadline, tcp: false, onResponse: nil, onBody: nil)
+        return (transfer.data, response)
     }
 
-    func stream(
-        for request: URLRequest,
-        deadline: PixivRequestDeadline? = nil,
-        onResponse: @escaping @Sendable (HTTPURLResponse) throws -> Void,
-        onBody: @escaping @Sendable (Data) throws -> Void
-    ) async throws -> (HTTPURLResponse, Int64) {
-        let result = try await perform(
-            request,
-            deadline: deadline,
-            maxResponseBytes: nil,
-            onResponse: onResponse,
-            onBody: onBody
-        )
-        return (result.response, result.bodyByteCount)
+    func tcpData(for request: URLRequest, deadline: PixivRequestDeadline? = nil) async throws -> (Data, HTTPURLResponse) {
+        let (transfer, response) = try await perform(request, deadline: deadline, tcp: true, onResponse: nil, onBody: nil)
+        return (transfer.data, response)
     }
 
-    private func perform(
-        _ request: URLRequest,
-        deadline requestedDeadline: PixivRequestDeadline?,
-        maxResponseBytes: Int?,
-        onResponse: (@Sendable (HTTPURLResponse) throws -> Void)?,
-        onBody: (@Sendable (Data) throws -> Void)?
-    ) async throws -> PixivDirectResponse {
-        let deadline = requestedDeadline ?? PixivRequestDeadline(timeoutInterval: request.timeoutInterval)
-        guard let url = request.url,
-              let host = url.host,
-              url.scheme?.lowercased() == "https" else {
-            throw PixivDirectConnectionError.invalidRequest
-        }
-
-        try deadline.check()
-        guard PixivNetworkConfiguration.supportsHTTP3DirectConnection(host: host) else {
-            throw PixivDirectConnectionError.unsupportedHost
-        }
-        let candidateAddresses = await PixivDirectDNSResolver.shared.addresses(
-            for: host,
-            fallbackAddresses: Self.cloudflareFallbackAddresses,
-            deadline: deadline
-        )
-        let addresses = await endpointHealth.ordered(candidateAddresses, host: host)
-        let canReplay = pixivCanReplay(request)
-        let firstResponseDeadline = DispatchTime.now() + min(deadline.remainingTimeInterval, 10)
-
-        let method = request.httpMethod?.uppercased() ?? "GET"
-        let payload = try makeRequestPayload(request, host: host)
-        let portValue = url.port ?? 443
-        guard (1...65_535).contains(portValue) else {
-            throw PixivDirectConnectionError.invalidRequest
-        }
-        let port = UInt16(portValue)
-        var lastError: Error?
-        let streamedBodyBytes = PixivDirectStreamByteCounter()
-        let trackedBodyConsumer: (@Sendable (Data) throws -> Void)?
-        if let onBody {
-            trackedBodyConsumer = { data in
-                try onBody(data)
-                streamedBodyBytes.add(data.count)
-            }
-        } else {
-            trackedBodyConsumer = nil
-        }
-
-        for address in addresses {
-            let remainingTime = deadline.remainingTimeInterval
-            guard remainingTime > 0 else {
-                throw PixivDirectConnectionError.timedOut
-            }
-            try Task.checkCancellation()
-            guard DispatchTime.now() < firstResponseDeadline else {
-                throw lastError ?? PixivDirectConnectionError.timedOut
-            }
-            var attemptSession: PixivHTTP3Session?
-            do {
-                let key = PixivHTTP3ConnectionKey(
-                    scheme: url.scheme?.lowercased() ?? "https",
-                    host: host.lowercased(),
-                    port: port,
-                    address: address,
-                    tlsServerName: host.lowercased()
-                )
-                let connection = await connectionPool.connection(
-                    for: key,
-                    host: host,
-                    address: address
-                )
-                let session = PixivHTTP3Session(
-                    requestURL: url,
-                    requestMethod: method,
-                    host: host,
-                    payload: payload,
-                    timeout: remainingTime,
-                    handshakeTimeout: min(remainingTime, Self.perEndpointAttemptTimeout),
-                    headerLimit: firstResponseDeadline,
-                    maxResponseBytes: maxResponseBytes,
-                    onResponse: onResponse,
-                    onBody: trackedBodyConsumer,
-                    connection: connection
-                )
-                attemptSession = session
-                let result: PixivDirectResponse
-                do {
-                    result = try await session.run()
-                } catch {
-                    await connectionPool.release(connection, for: key)
-                    throw error
-                }
-                await connectionPool.release(connection, for: key)
-                try deadline.check()
-                await endpointHealth.reportSuccess(address, host: host, latency: session.timer?.latency)
-                AppLog.network.debug(
-                    "HTTP/3 直连传输完成 host=\(host, privacy: .public) endpoint=\(address, privacy: .public) protocol=\(result.negotiatedProtocol, privacy: .public) sni=\(host, privacy: .public) status=\(result.response.statusCode) \(session.timer?.summary ?? "", privacy: .public)"
-                )
-                return result
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch let error as PixivDirectResponseCallbackError {
-                throw error.underlying
-            } catch let error as PixivDirectConnectionError where error.isResponseDecodingFailure {
-                throw error
-            } catch let error as PixivDirectConnectionError where error.isResponseValidationFailure {
-                throw error
-            } catch let error as PixivBeforeSendFailure {
-                await endpointHealth.reportFailure(address, host: host)
-                lastError = error
-                continue
-            } catch {
-                if !canReplay, attemptSession?.requestMayHaveBeenSent == true {
-                    throw error
-                }
-                await endpointHealth.reportFailure(address, host: host)
-                if streamedBodyBytes.value > 0 {
-                    throw error
-                }
-                if deadline.remainingTimeInterval == 0 {
-                    throw PixivDirectConnectionError.timedOut
-                }
-                lastError = error
-                AppLog.network.debug(
-                    "HTTP/3 直连节点失败 host=\(host, privacy: .public) endpoint=\(address, privacy: .public) error=\(error.localizedDescription, privacy: .public)"
-                )
-            }
-        }
-
-        throw lastError ?? PixivDirectConnectionError.allEndpointsFailed
+    func stream(for request: URLRequest, deadline: PixivRequestDeadline? = nil, onResponse: @escaping @Sendable (HTTPURLResponse) throws -> Void, onBody: @escaping @Sendable (Data) throws -> Void) async throws -> (HTTPURLResponse, Int64) {
+        let (transfer, response) = try await perform(request, deadline: deadline, tcp: false, onResponse: onResponse, onBody: onBody)
+        return (response, transfer.bodyBytes)
     }
 
-    func tcpData(
-        for request: URLRequest,
-        deadline: PixivRequestDeadline? = nil
-    ) async throws -> (Data, HTTPURLResponse) {
-        let result = try await performTCP(
-            request,
-            deadline: deadline,
-            maxResponseBytes: maxResponseBytes,
-            onResponse: nil,
-            onBody: nil
-        )
-        return (result.data, result.response)
-    }
-
-    func tcpStream(
-        for request: URLRequest,
-        deadline: PixivRequestDeadline? = nil,
-        onResponse: @escaping @Sendable (HTTPURLResponse) throws -> Void,
-        onBody: @escaping @Sendable (Data) throws -> Void
-    ) async throws -> (HTTPURLResponse, Int64) {
-        let result = try await performTCP(
-            request,
-            deadline: deadline,
-            maxResponseBytes: nil,
-            onResponse: onResponse,
-            onBody: onBody
-        )
-        return (result.response, result.bodyByteCount)
-    }
-
-    private func performTCP(
-        _ request: URLRequest,
-        deadline requestedDeadline: PixivRequestDeadline?,
-        maxResponseBytes: Int?,
-        onResponse: (@Sendable (HTTPURLResponse) throws -> Void)?,
-        onBody: (@Sendable (Data) throws -> Void)?
-    ) async throws -> PixivDirectResponse {
-        let deadline = requestedDeadline ?? PixivRequestDeadline(timeoutInterval: request.timeoutInterval)
-        guard let url = request.url,
-              let host = url.host,
-              url.scheme?.lowercased() == "https" else {
-            throw PixivDirectConnectionError.invalidRequest
-        }
-
-        try deadline.check()
-        guard PixivNetworkConfiguration.supportsHTTP3DirectConnection(host: host) else {
-            throw PixivDirectConnectionError.unsupportedHost
-        }
-
-        let candidateAddresses = await PixivDirectDNSResolver.shared.addresses(
-            for: host,
-            fallbackAddresses: Self.cloudflareFallbackAddresses,
-            deadline: deadline
-        )
-        let addresses = await endpointHealth.ordered(candidateAddresses, host: host)
-        let canReplay = pixivCanReplay(request)
-        let firstResponseDeadline = DispatchTime.now() + min(deadline.remainingTimeInterval, 8)
-        var lastError: Error?
-        let streamedBodyBytes = PixivDirectStreamByteCounter()
-        let trackedBodyConsumer: (@Sendable (Data) throws -> Void)?
-        if let onBody {
-            trackedBodyConsumer = { data in
-                try onBody(data)
-                streamedBodyBytes.add(data.count)
-            }
-        } else {
-            trackedBodyConsumer = nil
-        }
-
-        for address in addresses {
-            let remainingTime = deadline.remainingTimeInterval
-            guard remainingTime > 0 else {
-                throw PixivDirectConnectionError.timedOut
-            }
-            try Task.checkCancellation()
-            guard DispatchTime.now() < firstResponseDeadline else {
-                throw lastError ?? PixivDirectConnectionError.timedOut
-            }
-            var session: PixivTCPHTTPSession?
-            do {
-                let currentSession = PixivTCPHTTPSession(
-                    request: request,
-                    host: host,
-                    address: address,
-                    timeout: remainingTime,
-                    handshakeTimeout: min(remainingTime, Self.perEndpointAttemptTimeout),
-                    headerLimit: firstResponseDeadline,
-                    maxResponseBytes: maxResponseBytes,
-                    onResponse: onResponse,
-                    onBody: trackedBodyConsumer
-                )
-                session = currentSession
-                let result = try await currentSession.run()
-                try deadline.check()
-                await endpointHealth.reportSuccess(address, host: host, latency: currentSession.timer?.latency)
-                AppLog.network.debug(
-                    "HTTP/1.1 TCP 传输完成 host=\(host, privacy: .public) endpoint=\(address, privacy: .public) status=\(result.response.statusCode) \(currentSession.timer?.summary ?? "", privacy: .public)"
-                )
-                return result
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch let error as PixivDirectResponseCallbackError {
-                throw error.underlying
-            } catch let error as PixivDirectConnectionError where error.isResponseDecodingFailure {
-                throw error
-            } catch let error as PixivDirectConnectionError where error.isResponseValidationFailure {
-                throw error
-            } catch let error as PixivBeforeSendFailure {
-                await endpointHealth.reportFailure(address, host: host)
-                lastError = error
-                continue
-            } catch {
-                if !canReplay, session?.requestMayHaveBeenSent == true {
-                    throw error
-                }
-                await endpointHealth.reportFailure(address, host: host)
-                if streamedBodyBytes.value > 0 {
-                    throw error
-                }
-                if deadline.remainingTimeInterval == 0 {
-                    throw PixivDirectConnectionError.timedOut
-                }
-                lastError = error
-                AppLog.network.debug(
-                    "HTTP/1.1 TCP 节点失败 host=\(host, privacy: .public) endpoint=\(address, privacy: .public) error=\(error.localizedDescription, privacy: .public)"
-                )
-            }
-        }
-
-        throw lastError ?? PixivDirectConnectionError.allEndpointsFailed
+    func tcpStream(for request: URLRequest, deadline: PixivRequestDeadline? = nil, onResponse: @escaping @Sendable (HTTPURLResponse) throws -> Void, onBody: @escaping @Sendable (Data) throws -> Void) async throws -> (HTTPURLResponse, Int64) {
+        let (transfer, response) = try await perform(request, deadline: deadline, tcp: true, onResponse: onResponse, onBody: onBody)
+        return (response, transfer.bodyBytes)
     }
 
     func networkPathChanged() async {
+        pool.reset()
         await PixivDirectDNSResolver.shared.reset()
         await endpointHealth.reset()
-        await connectionPool.reset()
     }
 
-    private func decodeContentEncoding(in result: PixivDirectResponse) throws -> PixivDirectResponse {
-        guard let fieldValue = result.response.value(forHTTPHeaderField: "Content-Encoding") else {
-            return result
-        }
-        guard !result.data.isEmpty else {
-            return result
-        }
-
-        let codings = fieldValue
-            .split(separator: ",", omittingEmptySubsequences: false)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-        guard !codings.isEmpty, codings.allSatisfy({ !$0.isEmpty }) else {
-            throw PixivDirectConnectionError.contentDecodingFailed
-        }
-
-        var decodedData = result.data
-        for coding in codings.reversed() {
-            switch coding {
-            case "identity":
-                continue
-            case "gzip", "x-gzip":
-                do {
-                    decodedData = try decodedData.gunzipped()
-                } catch {
-                    AppLog.network.error(
-                        "HTTP/3 gzip decompression failed host=\(result.response.url?.host ?? "", privacy: .public) inputBytes=\(result.data.count) error=\(error.localizedDescription, privacy: .public)"
-                    )
-                    throw PixivDirectConnectionError.contentDecodingFailed
-                }
-                guard decodedData.count <= maxResponseBytes else {
-                    throw PixivDirectConnectionError.decompressedResponseTooLarge
-                }
-            default:
-                throw PixivDirectConnectionError.unsupportedContentEncoding
-            }
-        }
-
-        var headers: [String: String] = [:]
-        for (key, value) in result.response.allHeaderFields {
-            guard let key = key as? String else { continue }
-            headers[key] = String(describing: value)
-        }
-        headers = headers.filter { key, _ in
-            let normalizedKey = key.lowercased()
-            return normalizedKey != "content-encoding" && normalizedKey != "content-length"
-        }
-        guard let url = result.response.url,
-              let response = HTTPURLResponse(
-                  url: url,
-                  statusCode: result.response.statusCode,
-                  httpVersion: "HTTP/3",
-                  headerFields: headers
-              ) else {
-            throw PixivDirectConnectionError.invalidResponse
-        }
-
-        return PixivDirectResponse(
-            data: decodedData,
-            response: response,
-            negotiatedProtocol: result.negotiatedProtocol
-        )
-    }
-
-    private func makeRequestPayload(_ request: URLRequest, host: String) throws -> Data {
-        guard let url = request.url else {
-            throw PixivDirectConnectionError.invalidRequest
-        }
-
-        let method = request.httpMethod?.uppercased() ?? "GET"
-        let encodedPath = url.path(percentEncoded: true)
-        let path = encodedPath.isEmpty ? "/" : encodedPath
-        let target = if let query = url.query(percentEncoded: true), !query.isEmpty {
-            "\(path)?\(query)"
-        } else {
-            path
-        }
-        let body = request.httpBody ?? Data()
-        var headers = normalizedHeaders(request.allHTTPHeaderFields ?? [:])
-
-        let connectionOptions = headers["connection"]?
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() } ?? []
-        var connectionSpecificFields: Set<String> = [
-            "host",
-            "connection",
-            "keep-alive",
-            "proxy-connection",
-            "transfer-encoding",
-            "upgrade"
-        ]
-        connectionSpecificFields.formUnion(connectionOptions)
-        let contentLengthIsConnectionSpecific = connectionSpecificFields.contains("content-length")
-        for field in connectionSpecificFields {
-            headers.removeValue(forKey: field)
-        }
-        if let teHeader = headers["te"],
-           teHeader.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("trailers") != .orderedSame {
-            headers.removeValue(forKey: "te")
-        }
-        if let encoding = headers["accept-encoding"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), encoding == "identity" {
-            headers["accept-encoding"] = "identity"
-        } else {
-            headers["accept-encoding"] = "gzip"
-        }
-
-        if headers["user-agent"] == nil {
-            headers["user-agent"] = "PixivIOSApp/7.13.3 (iOS 14.6; iPhone13,2)"
-        }
-
-        if contentLengthIsConnectionSpecific {
-            headers.removeValue(forKey: "content-length")
-        } else if !body.isEmpty || headers["content-length"] != nil {
-            headers["content-length"] = String(body.count)
-        }
-
-        var authority = host
-        if let port = url.port, port != 443 {
-            authority += ":\(port)"
-        }
-
-        let headerBlock = PixivQPACKEncoder.encode(
-            method: method,
-            scheme: url.scheme ?? "https",
-            authority: authority,
-            path: target,
-            headers: headers
-        )
-
-        var payload = PixivHTTP3Frame.make(type: 0x01, payload: headerBlock)
-        if !body.isEmpty {
-            payload.append(PixivHTTP3Frame.make(type: 0x00, payload: body))
-        }
-
-        guard payload.count <= maxRequestBytes else {
-            throw PixivDirectConnectionError.requestTooLarge
-        }
-        return payload
-    }
-
-    private func normalizedHeaders(_ headers: [String: String]) -> [String: String] {
-        var normalized: [String: String] = [:]
-        for (key, value) in headers {
-            normalized[key.lowercased()] = value
-        }
-        return normalized
-    }
-}
-
-nonisolated private final class PixivHTTP3Session: @unchecked Sendable {
-    private let requestURL: URL
-    private let host: String
-    private let payload: Data
-    private let timeout: TimeInterval
-    private let handshakeTimeout: TimeInterval
-    private let headerLimit: DispatchTime
-    private let responseParser: PixivHTTP3ResponseParser
-    private let connection: PixivHTTP3PooledConnection
-    private let queue: DispatchQueue
-    private let lock = NSLock()
-
-    private var requestConnection: NWConnection?
-    private var continuation: CheckedContinuation<PixivDirectResponse, Error>?
-    private(set) var timer: PixivAttemptTimer?
-    private var readinessTask: Task<Void, Never>?
-    private var isFinished = false
-    private var requestReady = false
-    private var requestSent = false
-    private var responseReceiveStarted = false
-
-    var requestMayHaveBeenSent: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return requestSent
-    }
-
-    init(
-        requestURL: URL,
-        requestMethod: String,
-        host: String,
-        payload: Data,
-        timeout: TimeInterval,
-        handshakeTimeout: TimeInterval,
-        headerLimit: DispatchTime,
-        maxResponseBytes: Int?,
-        onResponse: (@Sendable (HTTPURLResponse) throws -> Void)?,
-        onBody: (@Sendable (Data) throws -> Void)?,
-        connection: PixivHTTP3PooledConnection
-    ) {
-        self.requestURL = requestURL
-        self.host = host
-        self.payload = payload
-        self.timeout = timeout
-        self.handshakeTimeout = handshakeTimeout
-        self.headerLimit = headerLimit
-        self.connection = connection
-        self.queue = connection.queue
-        self.responseParser = PixivHTTP3ResponseParser(
-            requestURL: requestURL,
-            requestMethod: requestMethod,
-            maxResponseBytes: maxResponseBytes,
-            onResponse: onResponse,
-            onBody: onBody
-        )
-    }
-
-    func run() async throws -> PixivDirectResponse {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<PixivDirectResponse, Error>) in
-                lock.lock()
-                guard !isFinished else {
-                    lock.unlock()
-                    continuation.resume(throwing: CancellationError())
-                    return
-                }
-                self.continuation = continuation
-                lock.unlock()
-                start()
-            }
-        } onCancel: {
-            finish(.failure(CancellationError()))
-        }
-    }
-
-    private func start() {
-        lock.lock()
-        guard !isFinished else {
-            lock.unlock()
-            return
-        }
-        timer = PixivAttemptTimer(queue: queue, timeout: timeout, handshakeTimeout: handshakeTimeout, headerLimit: headerLimit) { [weak self] in
-            self?.finish(.failure(PixivDirectConnectionError.timedOut))
-        }
-        lock.unlock()
-
-        let readinessTask = Task { [weak self] in
-            guard let self else { return }
+    private func perform(_ request: URLRequest, deadline requestedDeadline: PixivRequestDeadline?, tcp: Bool, onResponse: (@Sendable (HTTPURLResponse) throws -> Void)?, onBody: (@Sendable (Data) throws -> Void)?) async throws -> (PixivCurlTransfer, HTTPURLResponse) {
+        let deadline = requestedDeadline ?? PixivRequestDeadline(timeoutInterval: request.timeoutInterval)
+        guard let url = request.url, let host = url.host, url.scheme?.lowercased() == "https", (1...65535).contains(url.port ?? 443), request.httpBodyStream == nil else { throw PixivDirectConnectionError.invalidRequest }
+        guard PixivNetworkConfiguration.supportsHTTP3DirectConnection(host: host) else { throw PixivDirectConnectionError.unsupportedHost }
+        let headersSize = (request.allHTTPHeaderFields ?? [:]).reduce(0) { $0 + $1.key.utf8.count + $1.value.utf8.count + 4 }
+        guard (request.httpBody?.count ?? 0) + headersSize <= 32 * 1024 * 1024 else { throw PixivDirectConnectionError.requestTooLarge }
+        try deadline.check()
+        let candidates = await PixivDirectDNSResolver.shared.addresses(for: host, fallbackAddresses: fallbackAddresses, deadline: deadline)
+        let addresses = await endpointHealth.ordered(candidates, host: host)
+        guard !addresses.isEmpty else { throw PixivBeforeSendFailure(PixivDirectConnectionError.allEndpointsFailed) }
+        let firstResponseDeadline = DispatchTime.now() + min(deadline.remainingTimeInterval, tcp ? 8 : 10)
+        var lastError: Error?
+        for address in addresses {
+            try Task.checkCancellation()
+            try deadline.check()
+            guard DispatchTime.now() < firstResponseDeadline else { throw lastError ?? PixivDirectConnectionError.timedOut }
+            let transfer = PixivCurlTransfer(request: request, deadline: deadline, firstResponseDeadline: firstResponseDeadline, onResponse: onResponse, onBody: onBody)
+            let key = PixivCurlKey(host: host.lowercased(), port: url.port ?? 443, address: address, tcp: tcp)
+            let started = Date()
             do {
-                try await self.connection.waitForSettings()
-                try Task.checkCancellation()
-                self.queue.async { [weak self] in
-                    self?.startRequestStream()
-                }
-            } catch {
-                self.finish(.failure(error))
-            }
-        }
-
-        lock.lock()
-        let shouldCancel = isFinished
-        if !shouldCancel {
-            self.readinessTask = readinessTask
-        }
-        lock.unlock()
-        if shouldCancel {
-            readinessTask.cancel()
-        }
-    }
-
-    private func startRequestStream() {
-        lock.lock()
-        guard !isFinished else {
-            lock.unlock()
-            return
-        }
-        lock.unlock()
-
-        let request: NWConnection
-        do {
-            request = try connection.makeRequestStream()
-        } catch {
-            finish(.failure(error))
-            return
-        }
-
-        lock.lock()
-        guard !isFinished else {
-            lock.unlock()
-            request.cancel()
-            connection.releaseRequestStream()
-            return
-        }
-        requestConnection = request
-        lock.unlock()
-
-        request.stateUpdateHandler = { [weak self, weak request] state in
-            guard let self, let request else { return }
-            switch state {
-            case .ready:
-                self.lock.lock()
-                self.requestReady = true
-                self.lock.unlock()
-                self.timer?.ready()
-                self.receiveResponseIfNeeded(from: request)
-                self.sendRequestIfReady()
-            case let .failed(error):
-                self.connection.closeWhenIdle()
-                self.finish(.failure(PixivDirectConnectionError.fromTransportError(error)))
-            case .cancelled:
-                self.lock.lock()
-                let wasFinished = self.isFinished
-                self.lock.unlock()
-                if !wasFinished {
-                    self.finish(.failure(CancellationError()))
-                }
-            default:
-                break
-            }
-        }
-        request.start(queue: queue)
-    }
-
-    private func sendRequestIfReady() {
-        lock.lock()
-        guard !isFinished,
-              requestReady,
-              !requestSent,
-              let connection = requestConnection else {
-            lock.unlock()
-            return
-        }
-        requestSent = true
-        lock.unlock()
-
-        connection.send(
-            content: payload,
-            contentContext: .defaultMessage,
-            isComplete: false,
-            completion: .contentProcessed { [weak self, weak connection] error in
-                guard let self, let connection else { return }
-                if let error {
-                    self.connection.closeWhenIdle()
-                    self.finish(.failure(PixivDirectConnectionError.fromTransportError(error)))
-                    return
-                }
-                connection.send(
-                    content: nil,
-                    contentContext: .finalMessage,
-                    isComplete: true,
-                    completion: .contentProcessed { [weak self] error in
-                        if let error {
-                            self?.connection.closeWhenIdle()
-                            self?.finish(.failure(PixivDirectConnectionError.fromTransportError(error)))
+                try await withTaskCancellationHandler {
+                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                        DispatchQueue.global(qos: .utility).async {
+                            do { try self.run(transfer, key: key); continuation.resume() } catch { continuation.resume(throwing: error) }
                         }
                     }
-                )
+                } onCancel: { transfer.cancel() }
+                try Task.checkCancellation()
+                try deadline.check()
+                guard let response = transfer.response else { throw PixivDirectConnectionError.invalidResponse }
+                await endpointHealth.reportSuccess(address, host: host, latency: Date().timeIntervalSince(started))
+                return (transfer, response)
+            } catch is CancellationError { throw CancellationError() } catch {
+                if transfer.error != nil { throw error }
+                if transfer.bodyBytes > 0 { throw error }
+                let beforeSend = error is PixivBeforeSendFailure
+                if !pixivCanReplay(request) && !beforeSend { throw error }
+                await endpointHealth.reportFailure(address, host: host)
+                lastError = error
             }
-        )
-    }
-
-    private func receiveResponseIfNeeded(from connection: NWConnection) {
-        lock.lock()
-        guard !responseReceiveStarted, !isFinished else {
-            lock.unlock()
-            return
         }
-        responseReceiveStarted = true
-        lock.unlock()
-        receiveNext(from: connection)
+        throw lastError ?? PixivDirectConnectionError.allEndpointsFailed
     }
 
-    private func receiveNext(from connection: NWConnection) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self, weak connection] data, _, isComplete, error in
-            guard let self, let connection else { return }
-            do {
-                if let data, !data.isEmpty {
-                    try self.responseParser.append(data)
-                    self.timer?.received(headersComplete: self.responseParser.hasReceivedResponse)
-                }
-
-                if let error {
-                    self.connection.closeWhenIdle()
-                    self.finish(.failure(PixivDirectConnectionError.fromTransportError(error)))
-                } else if isComplete {
-                    self.finish(.success(try self.responseParser.finish()))
+    private func run(_ transfer: PixivCurlTransfer, key: PixivCurlKey) throws {
+        let (handle, generation) = try pool.acquire(key)
+        defer { pool.release(handle, key: key, generation: generation) }
+        var headers: UnsafeMutablePointer<curl_slist>?
+        var resolve: UnsafeMutablePointer<curl_slist>?
+        defer { curl_slist_free_all(headers); curl_slist_free_all(resolve) }
+        func check(_ code: CURLcode) throws {
+            guard code == CURLE_OK else { throw PixivDirectConnectionError.transportFailure(String(cString: curl_easy_strerror(code)), isRetryable: false) }
+        }
+        func long(_ option: CURLoption, _ value: Int) throws { try check(native_curl_setopt_long(handle, option, value)) }
+        func string(_ option: CURLoption, _ value: String) throws { try value.withCString { try check(native_curl_setopt_string(handle, option, $0)) } }
+        let request = transfer.request
+        guard let url = request.url else { throw PixivDirectConnectionError.invalidRequest }
+        try string(CURLOPT_URL, url.absoluteString)
+        try string(CURLOPT_PROXY, "")
+        try long(CURLOPT_NOSIGNAL, 1)
+        try long(CURLOPT_SSL_VERIFYPEER, 1)
+        try long(CURLOPT_SSL_VERIFYHOST, 2)
+        try long(CURLOPT_FOLLOWLOCATION, 0)
+        try long(CURLOPT_HTTP_VERSION, key.tcp ? Int(CURL_HTTP_VERSION_1_1) : Int(CURL_HTTP_VERSION_3ONLY))
+        // Avoid libcurl's stale-reused-connection retry for non-idempotent requests.
+        if !pixivCanReplay(transfer.request) { try long(CURLOPT_FRESH_CONNECT, 1) }
+        try long(CURLOPT_CONNECTTIMEOUT_MS, max(1, Int(min(3.5, transfer.deadline.remainingTimeInterval) * 1000)))
+        try long(CURLOPT_TIMEOUT_MS, max(1, Int(transfer.deadline.remainingTimeInterval * 1000)))
+        try long(CURLOPT_LOW_SPEED_LIMIT, 1)
+        try long(CURLOPT_LOW_SPEED_TIME, 30)
+        try long(CURLOPT_NOPROGRESS, 0)
+        try check(native_curl_setopt_progress_callback(handle, CURLOPT_XFERINFOFUNCTION, pixivCurlProgressCallback))
+        let context = Unmanaged.passUnretained(transfer).toOpaque()
+        try check(native_curl_setopt_pointer(handle, CURLOPT_XFERINFODATA, context))
+        try check(native_curl_setopt_write_callback(handle, CURLOPT_HEADERFUNCTION, pixivCurlHeaderCallback))
+        try check(native_curl_setopt_pointer(handle, CURLOPT_HEADERDATA, context))
+        try check(native_curl_setopt_write_callback(handle, CURLOPT_WRITEFUNCTION, pixivCurlBodyCallback))
+        try check(native_curl_setopt_pointer(handle, CURLOPT_WRITEDATA, context))
+        let address = key.address.contains(":") ? "[\(key.address)]" : key.address
+        resolve = curl_slist_append(nil, "\(key.host):\(key.port):\(address)")
+        guard let resolve else { throw PixivDirectConnectionError.allEndpointsFailed }
+        try check(native_curl_setopt_pointer(handle, CURLOPT_RESOLVE, UnsafeMutableRawPointer(resolve)))
+        let method = request.httpMethod?.uppercased() ?? "GET"
+        try string(CURLOPT_CUSTOMREQUEST, method)
+        if method == "HEAD" { try long(CURLOPT_NOBODY, 1) }
+        let body = request.httpBody
+        if let body {
+            try check(native_curl_setopt_off_t(handle, CURLOPT_POSTFIELDSIZE_LARGE, curl_off_t(body.count)))
+            try body.withUnsafeBytes { bytes in
+                // COPYPOSTFIELDS copies exactly POSTFIELDSIZE bytes, including embedded NULs.
+                if let base = bytes.baseAddress {
+                    try check(native_curl_setopt_pointer(handle, CURLOPT_COPYPOSTFIELDS, UnsafeMutableRawPointer(mutating: base)))
                 } else {
-                    self.receiveNext(from: connection)
-                }
-            } catch {
-                AppLog.network.error(
-                    "HTTP/3 direct response parse failed host=\(self.host, privacy: .public) error=\(error.localizedDescription, privacy: .public) \(self.responseParser.diagnosticSummary(), privacy: .public)"
-                )
-                let directError = error as? PixivDirectConnectionError
-                self.finish(
-                    .failure(error),
-                    quicConnectionErrorCode: directError?.quicConnectionErrorCode,
-                    quicStreamErrorCode: directError?.quicStreamErrorCode
-                )
-            }
-        }
-    }
-
-    private func finish(
-        _ result: Result<PixivDirectResponse, Error>,
-        quicConnectionErrorCode: UInt64? = nil,
-        quicStreamErrorCode: UInt64? = nil
-    ) {
-        lock.lock()
-        guard !isFinished else {
-            lock.unlock()
-            return
-        }
-        isFinished = true
-        let continuation = self.continuation
-        let readinessTask = self.readinessTask
-        let requestConnection = self.requestConnection
-        self.continuation = nil
-        self.readinessTask = nil
-        lock.unlock()
-        responseParser.disableCallbacks()
-        let shouldRetireConnection: Bool
-        if case let .failure(error) = result,
-           let directError = error as? PixivDirectConnectionError {
-            shouldRetireConnection = directError.shouldRetireHTTP3Connection
-        } else {
-            shouldRetireConnection = false
-        }
-
-        timer?.cancel()
-        readinessTask?.cancel()
-        if shouldRetireConnection {
-            connection.closeWhenIdle()
-        }
-
-        if let requestConnection {
-            let cancelledLocally: Bool
-            if case let .failure(error) = result {
-                if error is CancellationError {
-                    cancelledLocally = true
-                } else if let directError = error as? PixivDirectConnectionError,
-                          case .timedOut = directError {
-                    cancelledLocally = true
-                } else {
-                    cancelledLocally = false
-                }
-            } else {
-                cancelledLocally = false
-            }
-            if let metadata = requestConnection.metadata(definition: NWProtocolQUIC.definition) as? NWProtocolQUIC.Metadata {
-                if let quicConnectionErrorCode {
-                    metadata.applicationError = NWProtocolQUIC.ApplicationError(code: quicConnectionErrorCode, reason: nil)
-                }
-                if let quicStreamErrorCode {
-                    metadata.streamApplicationErrorCode = quicStreamErrorCode
-                } else if cancelledLocally {
-                    metadata.streamApplicationErrorCode = 0x010c
+                    try "".withCString { try check(native_curl_setopt_pointer(handle, CURLOPT_COPYPOSTFIELDS, UnsafeMutableRawPointer(mutating: $0))) }
                 }
             }
-            requestConnection.cancel()
-            connection.releaseRequestStream()
-        } else if quicConnectionErrorCode != nil {
-            connection.close()
         }
-
-        let terminalResult: Result<PixivDirectResponse, Error>
-        if case let .failure(error) = result,
-           !(error is CancellationError),
-           !requestMayHaveBeenSent {
-            terminalResult = .failure(PixivBeforeSendFailure(error))
-        } else {
-            terminalResult = result
+        var fields = request.allHTTPHeaderFields ?? [:]
+        let connectionTokens = fields.first { $0.key.lowercased() == "connection" }?.value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? []
+        let excluded = Set(["host", "connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "content-length", "accept-encoding"]).union(connectionTokens)
+        let identity = fields.first { $0.key.lowercased() == "accept-encoding" }?.value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "identity"
+        if !fields.keys.contains(where: { $0.lowercased() == "user-agent" }) { fields["User-Agent"] = "PixivIOSApp/7.13.3 (iOS 14.6; iPhone13,2)" }
+        // Aggregated responses are decoded by libcurl as bytes arrive, enforcing the limit on decoded data.
+        try string(CURLOPT_ACCEPT_ENCODING, identity || transfer.onBody != nil ? "identity" : "gzip")
+        if transfer.onBody != nil { try long(CURLOPT_HTTP_CONTENT_DECODING, 0) }
+        for (name, value) in fields where !excluded.contains(name.lowercased()) {
+            guard !name.contains("\r"), !name.contains("\n"), !value.contains("\r"), !value.contains("\n") else { throw PixivDirectConnectionError.invalidRequest }
+            guard let next = curl_slist_append(headers, "\(name): \(value)") else { throw PixivDirectConnectionError.allEndpointsFailed }
+            headers = next
         }
-        continuation?.resume(with: terminalResult)
-    }
-}
-
-nonisolated enum PixivHTTP3Frame {
-    static func make(type: UInt64, payload: Data) -> Data {
-        var result = encodeInteger(type)
-        result.append(encodeInteger(UInt64(payload.count)))
-        result.append(payload)
-        return result
-    }
-
-    static func encodeInteger(_ value: UInt64) -> Data {
-        if value < 64 {
-            return Data([UInt8(value)])
+        if let headers { try check(native_curl_setopt_pointer(handle, CURLOPT_HTTPHEADER, UnsafeMutableRawPointer(headers))) }
+        if transfer.isCancelled { throw CancellationError() }
+        let code = curl_easy_perform(handle)
+        if transfer.isCancelled { throw CancellationError() }
+        if let error = transfer.error { throw error }
+        if transfer.deadline.remainingTimeInterval <= 0 || transfer.headerTimedOut { throw PixivDirectConnectionError.timedOut }
+        guard code == CURLE_OK else {
+            if code == CURLE_BAD_CONTENT_ENCODING { throw PixivDirectConnectionError.contentDecodingFailed }
+            let retryable = code == CURLE_OPERATION_TIMEDOUT || code == CURLE_COULDNT_CONNECT || code == CURLE_COULDNT_RESOLVE_HOST || code == CURLE_SEND_ERROR || code == CURLE_RECV_ERROR || code == CURLE_GOT_NOTHING || code == CURLE_HTTP3 || code == CURLE_QUIC_CONNECT_ERROR || code == CURLE_PARTIAL_FILE
+            let error = PixivDirectConnectionError.transportFailure(String(cString: curl_easy_strerror(code)), isRetryable: retryable)
+            // A reused connection may fail after a request was transmitted; curl's final
+            // error alone cannot establish that a non-idempotent request was not sent.
+            throw error
         }
-        if value < 16_384 {
-            return Data([
-                UInt8((value >> 8) | 0x40),
-                UInt8(value & 0xff),
-            ])
-        }
-        if value < 1_073_741_824 {
-            return Data([
-                UInt8(((value >> 24) & 0x3f) | 0x80),
-                UInt8((value >> 16) & 0xff),
-                UInt8((value >> 8) & 0xff),
-                UInt8(value & 0xff),
-            ])
-        }
-        return Data([
-            UInt8(((value >> 56) & 0x3f) | 0xc0),
-            UInt8((value >> 48) & 0xff),
-            UInt8((value >> 40) & 0xff),
-            UInt8((value >> 32) & 0xff),
-            UInt8((value >> 24) & 0xff),
-            UInt8((value >> 16) & 0xff),
-            UInt8((value >> 8) & 0xff),
-            UInt8(value & 0xff),
-        ])
-    }
-}
-
-nonisolated private enum PixivQPACKEncoder {
-    static func encode(
-        method: String,
-        scheme: String,
-        authority: String,
-        path: String,
-        headers: [String: String]
-    ) -> Data {
-        var result = Data([0x00, 0x00])
-
-        if let index = staticMethodIndex(method) {
-            result.append(encodePrefixedInteger(index, prefix: 0xc0, prefixBits: 6))
-        } else {
-            appendLiteralHeader(&result, name: ":method", value: method, neverIndex: false)
-        }
-
-        if scheme == "https" {
-            result.append(encodePrefixedInteger(23, prefix: 0xc0, prefixBits: 6))
-        } else if scheme == "http" {
-            result.append(encodePrefixedInteger(22, prefix: 0xc0, prefixBits: 6))
-        } else {
-            appendLiteralHeader(&result, name: ":scheme", value: scheme, neverIndex: false)
-        }
-
-        appendLiteralNameReference(&result, staticNameIndex: 0, value: authority, neverIndex: false)
-        if path == "/" {
-            result.append(encodePrefixedInteger(1, prefix: 0xc0, prefixBits: 6))
-        } else {
-            appendLiteralNameReference(&result, staticNameIndex: 1, value: path, neverIndex: false)
-        }
-
-        for key in headers.keys.sorted() {
-            guard let value = headers[key], !key.isEmpty else { continue }
-            appendLiteralHeader(
-                &result,
-                name: key,
-                value: value,
-                neverIndex: key == "authorization" || key == "cookie" || key == "set-cookie"
-            )
-        }
-
-        return result
-    }
-
-    private static func staticMethodIndex(_ method: String) -> UInt64? {
-        switch method {
-        case "CONNECT": return 15
-        case "DELETE": return 16
-        case "GET": return 17
-        case "HEAD": return 18
-        case "OPTIONS": return 19
-        case "POST": return 20
-        case "PUT": return 21
-        default: return nil
-        }
-    }
-
-    private static func appendLiteralNameReference(
-        _ data: inout Data,
-        staticNameIndex: UInt64,
-        value: String,
-        neverIndex: Bool
-    ) {
-        let prefix: UInt8 = neverIndex ? 0x58 : 0x50
-        data.append(encodePrefixedInteger(staticNameIndex, prefix: prefix, prefixBits: 4))
-        appendString(&data, value: value, prefixBits: 7)
-    }
-
-    private static func appendLiteralHeader(
-        _ data: inout Data,
-        name: String,
-        value: String,
-        neverIndex: Bool
-    ) {
-        let prefix: UInt8 = neverIndex ? 0x30 : 0x20
-        let nameData = Data(name.utf8)
-        data.append(encodePrefixedInteger(UInt64(nameData.count), prefix: prefix, prefixBits: 3))
-        data.append(nameData)
-        appendString(&data, value: value, prefixBits: 7)
-    }
-
-    private static func appendString(_ data: inout Data, value: String, prefixBits: Int) {
-        let valueData = Data(value.utf8)
-        data.append(encodePrefixedInteger(UInt64(valueData.count), prefix: 0, prefixBits: prefixBits))
-        data.append(valueData)
-    }
-
-    private static func encodePrefixedInteger(_ value: UInt64, prefix: UInt8, prefixBits: Int) -> Data {
-        let limit = (UInt64(1) << UInt64(prefixBits)) - 1
-        if value < limit {
-            return Data([prefix | UInt8(value)])
-        }
-
-        var result = Data([prefix | UInt8(limit)])
-        var remaining = value - limit
-        while remaining >= 128 {
-            result.append(UInt8((remaining & 0x7f) | 0x80))
-            remaining >>= 7
-        }
-        result.append(UInt8(remaining))
-        return result
     }
 }
