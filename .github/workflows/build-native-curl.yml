@@ -1,0 +1,115 @@
+name: Build and Release Native Curl
+
+on:
+  push:
+    tags:
+      - "native-*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Native library release tag (for example, native-1.0.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: native-curl-release-${{ inputs.release_tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+
+      - name: Validate release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^native-[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid native release tag (expected native-MAJOR.MINOR.PATCH)" >&2
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" >/dev/null
+          error_file=$(mktemp)
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" >/dev/null 2>"$error_file"; then
+            rm -f "$error_file"
+            echo "Release already exists: $RELEASE_TAG" >&2
+            exit 1
+          elif ! grep -q 'HTTP 404' "$error_file"; then
+            cat "$error_file" >&2
+            rm -f "$error_file"
+            exit 1
+          fi
+          rm -f "$error_file"
+
+      - name: Install build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tool in cmake ninja pkgconf; do
+            if ! brew list --versions "$tool" >/dev/null; then
+              brew install "$tool"
+            fi
+          done
+
+      - name: Build XCFramework
+        shell: bash
+        run: ./scripts/build_native_curl.sh
+
+      - name: Package and calculate checksum
+        id: package
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd NativeCurl/Artifacts
+          test -d NativeCurlCore.xcframework
+          ditto -c -k --sequesterRsrc --keepParent NativeCurlCore.xcframework NativeCurlCore.xcframework.zip
+          checksum=$(swift package compute-checksum NativeCurlCore.xcframework.zip)
+          printf '%s  %s\n' "$checksum" NativeCurlCore.xcframework.zip > NativeCurlCore.xcframework.zip.sha256
+          echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
+          {
+            echo '## Native Curl binary'
+            echo "- Tag: $RELEASE_TAG"
+            echo "- SHA-256: $checksum"
+            echo "- URL: https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/NativeCurlCore.xcframework.zip"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish native release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          CHECKSUM: ${{ steps.package.outputs.checksum }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/native-curl-release-notes.md"
+          {
+            echo '此 Release 包含开发构建使用的原生库，普通用户可忽略。'
+            echo
+            echo 'This release contains native libraries for development builds. End users can ignore it.'
+            echo
+            echo '## Dependencies'
+            awk '/^fetch / { name = $2; sub(/\.tar\.(gz|xz)$/, "", name); print "- " name }' scripts/build_native_curl.sh
+            echo
+            echo "NativeCurlCore.xcframework.zip SHA-256: $CHECKSUM"
+          } > "$notes"
+          gh release create "$RELEASE_TAG" \
+            NativeCurl/Artifacts/NativeCurlCore.xcframework.zip \
+            NativeCurl/Artifacts/NativeCurlCore.xcframework.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "$RELEASE_TAG" \
+            --notes-file "$notes" \
+            --latest=false

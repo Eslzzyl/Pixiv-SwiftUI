@@ -2,6 +2,7 @@
 
 flutter/
 build/
+NativeCurl/Artifacts/
 Resources/
 
 *.xcuserstate

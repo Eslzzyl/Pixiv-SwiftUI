@@ -12,6 +12,7 @@ on:
 
 jobs:
   update-homebrew-tap:
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v') }}
     runs-on: macos-latest
     steps:
       - name: Checkout homebrew-tap repository
