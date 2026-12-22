@@ -46,7 +46,8 @@ struct NovelSpanRenderer: View {
                 showTranslation: store.isTranslationEnabled,
                 fontSize: store.settings.fontSize,
                 lineHeight: store.settings.lineHeight,
-                fontFamily: store.settings.fontFamily,
+                font: store.settings.font(size: store.settings.fontSize),
+                translatedFont: store.settings.font(size: store.settings.fontSize - (store.settings.translationDisplayMode == .bilingual ? 1 : 0)),
                 textColor: textColor,
                 displayMode: store.settings.translationDisplayMode,
                 firstLineIndent: store.settings.firstLineIndent
@@ -75,7 +76,7 @@ struct NovelSpanRenderer: View {
     @ViewBuilder
     private var chapterView: some View {
         Text(span.content)
-            .font(store.settings.fontFamily.font(size: store.settings.fontSize + 2, weight: .bold))
+            .font(store.settings.font(size: store.settings.fontSize + 2, weight: .bold))
             .foregroundColor(textColor)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.vertical, 16)
@@ -197,7 +198,7 @@ struct NovelSpanRenderer: View {
             if let metadata = span.metadata,
                let url = metadata["url"] as? String {
                 Text(span.content)
-                    .font(.system(size: store.settings.fontSize))
+                    .font(store.settings.font(size: store.settings.fontSize))
                     .foregroundColor(themeManager.currentColor)
                     .underline()
                     .onTapGesture {
@@ -205,7 +206,7 @@ struct NovelSpanRenderer: View {
                     }
             } else {
                 Text(span.content)
-                    .font(.system(size: store.settings.fontSize))
+                    .font(store.settings.font(size: store.settings.fontSize))
                     .foregroundColor(textColor)
             }
         }
@@ -218,15 +219,15 @@ struct NovelSpanRenderer: View {
                let rubyText = metadata["rubyText"] as? String {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text(baseText)
-                        .font(store.settings.fontFamily.font(size: store.settings.fontSize))
+                        .font(store.settings.font(size: store.settings.fontSize))
                     Text(rubyText)
-                        .font(store.settings.fontFamily.font(size: store.settings.fontSize * 0.6))
+                        .font(store.settings.font(size: store.settings.fontSize * 0.6))
                         .foregroundColor(.secondary)
                 }
                 .foregroundColor(textColor)
             } else {
                 Text(span.content)
-                    .font(store.settings.fontFamily.font(size: store.settings.fontSize))
+                    .font(store.settings.font(size: store.settings.fontSize))
                     .foregroundColor(textColor)
             }
         }

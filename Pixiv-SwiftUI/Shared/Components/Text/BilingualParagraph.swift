@@ -7,7 +7,8 @@ struct BilingualParagraph: View {
     let showTranslation: Bool
     let fontSize: CGFloat
     let lineHeight: CGFloat
-    let fontFamily: ReaderFontFamily
+    let font: Font
+    let translatedFont: Font
     let textColor: Color
     let displayMode: TranslationDisplayMode
     let firstLineIndent: Bool
@@ -21,7 +22,8 @@ struct BilingualParagraph: View {
         showTranslation: Bool,
         fontSize: CGFloat,
         lineHeight: CGFloat,
-        fontFamily: ReaderFontFamily = .default,
+        font: Font,
+        translatedFont: Font,
         textColor: Color,
         displayMode: TranslationDisplayMode,
         firstLineIndent: Bool
@@ -32,7 +34,8 @@ struct BilingualParagraph: View {
         self.showTranslation = showTranslation
         self.fontSize = fontSize
         self.lineHeight = lineHeight
-        self.fontFamily = fontFamily
+        self.font = font
+        self.translatedFont = translatedFont
         self.textColor = textColor
         self.displayMode = displayMode
         self.firstLineIndent = firstLineIndent
@@ -58,7 +61,7 @@ struct BilingualParagraph: View {
         Group {
             if displayMode == .bilingual {
                 Text(indentPrefix + original)
-                    .font(fontFamily.font(size: fontSize))
+                    .font(font)
                     .lineSpacing(fontSize * (lineHeight - 1))
                     .foregroundColor(textColor)
                     .textSelection(.enabled)
@@ -86,7 +89,7 @@ struct BilingualParagraph: View {
     private var translationOnlyView: some View {
         if let translated = translated {
             Text(indentPrefix + translated)
-                .font(fontFamily.font(size: fontSize))
+                .font(font)
                 .lineSpacing(fontSize * (lineHeight - 1))
                 .foregroundColor(textColor)
                 .textSelection(.enabled)
@@ -101,7 +104,7 @@ struct BilingualParagraph: View {
             .padding(.leading, indentSize)
         } else {
             Text(indentPrefix + original)
-                .font(fontFamily.font(size: fontSize))
+                .font(font)
                 .lineSpacing(fontSize * (lineHeight - 1))
                 .foregroundColor(textColor)
                 .textSelection(.enabled)
@@ -127,7 +130,7 @@ struct BilingualParagraph: View {
     private var translatedView: some View {
         if let translated = translated {
             Text(indentPrefix + translated)
-                .font(fontFamily.font(size: translatedFontSize))
+                .font(translatedFont)
                 .lineSpacing(translatedFontSize * (lineHeight - 1))
                 .foregroundColor(translatedTextColor)
                 .textSelection(.enabled)
@@ -170,6 +173,8 @@ struct BilingualParagraph: View {
             showTranslation: true,
             fontSize: 16,
             lineHeight: 1.8,
+            font: .system(size: 16),
+            translatedFont: .system(size: 16),
             textColor: .black,
             displayMode: .translationOnly,
             firstLineIndent: true
@@ -182,6 +187,8 @@ struct BilingualParagraph: View {
             showTranslation: true,
             fontSize: 16,
             lineHeight: 1.8,
+            font: .system(size: 16),
+            translatedFont: .system(size: 16),
             textColor: .black,
             displayMode: .translationOnly,
             firstLineIndent: true
@@ -194,6 +201,8 @@ struct BilingualParagraph: View {
             showTranslation: true,
             fontSize: 16,
             lineHeight: 1.8,
+            font: .system(size: 16),
+            translatedFont: .system(size: 16),
             textColor: .black,
             displayMode: .translationOnly,
             firstLineIndent: true
@@ -211,6 +220,8 @@ struct BilingualParagraph: View {
             showTranslation: true,
             fontSize: 16,
             lineHeight: 1.8,
+            font: .system(size: 16),
+            translatedFont: .system(size: 15),
             textColor: .black,
             displayMode: .bilingual,
             firstLineIndent: true
@@ -223,6 +234,8 @@ struct BilingualParagraph: View {
             showTranslation: true,
             fontSize: 16,
             lineHeight: 1.8,
+            font: .system(size: 16),
+            translatedFont: .system(size: 15),
             textColor: .black,
             displayMode: .bilingual,
             firstLineIndent: true
@@ -235,6 +248,8 @@ struct BilingualParagraph: View {
             showTranslation: true,
             fontSize: 16,
             lineHeight: 1.8,
+            font: .system(size: 16),
+            translatedFont: .system(size: 15),
             textColor: .black,
             displayMode: .bilingual,
             firstLineIndent: true

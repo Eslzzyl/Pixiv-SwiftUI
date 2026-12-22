@@ -64,6 +64,7 @@ final class AppInitializer {
         }
 
         await ImageCacheSettingsStore.shared.apply()
+        await NovelFontStore.shared.load()
 
         // 5. 设置加载完成后刷新主题色（此时 UserSetting 已就绪）
         ThemeManager.shared.updateThemeColor()

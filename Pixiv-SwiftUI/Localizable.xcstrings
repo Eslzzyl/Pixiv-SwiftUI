@@ -1997,6 +1997,16 @@
         }
       }
     },
+    "v%@ → v%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "v%1$@ → v%2$@"
+          }
+        }
+      }
+    },
     "v1 为手动同步：测试连接会自动准备远端目录；上传和恢复不会同步 Pixiv 登录态。" : {
       "localizations" : {
         "en" : {
@@ -2887,6 +2897,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "僅代理 Pixiv 的 API、圖片、匯出與下載；密碼保存在系統鑰匙圈。"
+          }
+        }
+      }
+    },
+    "仅支持 TTF、OTF 和 TTC 字体文件。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only TTF, OTF, and TTC font files are supported."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TTF、OTF、TTC形式のフォントファイルに対応しています。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅支持 TTF、OTF 和 TTC 字体文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅支援 TTF、OTF 和 TTC 字體檔案。"
           }
         }
       }
@@ -4831,6 +4869,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "刪除失敗"
+          }
+        }
+      }
+    },
+    "删除字体？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Font?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントを削除しますか？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除字体？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除字體？"
+          }
+        }
+      }
+    },
+    "删除此字体文件及其中的所有字体？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this font file and all the fonts it contains?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このフォントファイルと、ファイル内のすべてのフォントを削除しますか？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除此字体文件及其中的所有字体？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除此字體檔案及其中的所有字體？"
           }
         }
       }
@@ -7059,6 +7153,230 @@
         }
       }
     },
+    "字体「%@」已存在或与系统字体重名。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The font “%@” is already imported or has the same name as a system font."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォント「%@」は読み込み済み、またはシステムフォントと同じ名前です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体「%@」已存在或与系统字体重名。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字體「%@」已存在或與系統字體同名。"
+          }
+        }
+      }
+    },
+    "字体已删除，重新导入其他版本前请重启应用。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The font was deleted. Restart the app before importing a different version."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントは削除されました。別のバージョンを読み込む前にアプリを再起動してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体已删除，重新导入其他版本前请重启应用。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字體已刪除，重新匯入其他版本前請重新啟動 App。"
+          }
+        }
+      }
+    },
+    "字体操作失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Font Operation Failed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントの操作に失敗しました"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体操作失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字體操作失敗"
+          }
+        }
+      }
+    },
+    "字体操作正在进行，请稍后重试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A font operation is in progress. Please try again shortly."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントを処理中です。しばらくしてからもう一度お試しください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体操作正在进行，请稍后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字體操作進行中，請稍後再試。"
+          }
+        }
+      }
+    },
+    "字体文件不包含可用字体。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file does not contain any usable fonts."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファイルには使用できるフォントが含まれていません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体文件不包含可用字体。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字體檔案未包含可用的字體。"
+          }
+        }
+      }
+    },
+    "字体注册失败：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not register the font: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントを登録できませんでした：%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体注册失败：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字體註冊失敗：%@"
+          }
+        }
+      }
+    },
+    "字体注销失败：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not unregister the font: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントの登録を解除できませんでした：%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体注销失败：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字體取消註冊失敗：%@"
+          }
+        }
+      }
+    },
+    "字体缺少 PostScript 名称。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The font is missing its PostScript name."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントにPostScript名がありません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体缺少 PostScript 名称。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字體缺少 PostScript 名稱。"
+          }
+        }
+      }
+    },
     "字号" : {
       "localizations" : {
         "en" : {
@@ -7265,6 +7583,90 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "匯入"
+          }
+        }
+      }
+    },
+    "导入字体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imported Fonts"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込んだフォント"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入字体"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入字體"
+          }
+        }
+      }
+    },
+    "导入字体…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Font…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントを読み込む…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入字体…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入字體…"
+          }
+        }
+      }
+    },
+    "导入字体后将在此显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imported fonts will appear here"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込んだフォントがここに表示されます"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入字体后将在此显示"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入的字體將顯示於此"
           }
         }
       }
@@ -9291,6 +9693,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "目前服務"
+          }
+        }
+      }
+    },
+    "当前设备未安装「%@」，已使用「%@」。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is not installed on this device. Using “%@”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスには「%@」がインストールされていないため、「%@」を使用しています。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前设备未安装「%@」，已使用「%@」。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前裝置未安裝「%@」，已使用「%@」。"
           }
         }
       }
@@ -11409,6 +11839,7 @@
         }
       }
     },
+    "暂无更新日志" : {},
     "暂无漫画作品" : {
       "localizations" : {
         "en" : {
@@ -11525,6 +11956,7 @@
         }
       }
     },
+    "有 %lld 个版本更新" : {},
     "服务设置" : {
       "localizations" : {
         "en" : {
@@ -11715,6 +12147,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本精靈將引導您完成基本設定："
+          }
+        }
+      }
+    },
+    "本地字体文件不会同步到其他设备。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local font files are not synced to other devices."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルのフォントファイルは他のデバイスには同期されません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地字体文件不会同步到其他设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本機字體檔案不會同步至其他裝置。"
           }
         }
       }
@@ -12603,6 +13063,7 @@
         }
       }
     },
+    "正在获取历史更新…" : {},
     "正在获取收藏列表... %lld 个" : {
       "localizations" : {
         "en" : {
@@ -15851,6 +16312,34 @@
         }
       }
     },
+    "系统字体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Fonts"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システムフォント"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统字体"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系統字體"
+          }
+        }
+      }
+    },
     "系统语言" : {
       "localizations" : {
         "en" : {
@@ -18375,6 +18864,7 @@
         }
       }
     },
+    "部分更新日志加载失败" : {},
     "配置 OpenAI 或兼容的 LLM 服务。API Key 为必填项，不配置将无法使用此服务。" : {
       "localizations" : {
         "en" : {

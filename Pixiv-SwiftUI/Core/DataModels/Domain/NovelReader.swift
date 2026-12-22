@@ -386,11 +386,17 @@ struct IllustMini: Codable {
     }
 }
 
-struct NovelReaderSettings: Codable {
-    var fontSize: CGFloat = 16
+struct NovelReaderSettings: Codable, Equatable {
+    static let fontSizeRange: ClosedRange<CGFloat> = 8...30
+
+    var fontSize: CGFloat = 16 {
+        didSet { fontSize = Self.normalizedFontSize(fontSize) }
+    }
     var lineHeight: CGFloat = 1.8
     var theme: ReaderTheme = .system
     var fontFamily: ReaderFontFamily = .default
+    var customFontPostScriptName: String?
+    var customFontDisplayName: String?
     var horizontalPadding: CGFloat = 16
     var translationDisplayMode: TranslationDisplayMode = .translationOnly
     var firstLineIndent: Bool = true
@@ -400,9 +406,57 @@ struct NovelReaderSettings: Codable {
         case lineHeight
         case theme
         case fontFamily
+        case customFontPostScriptName
+        case customFontDisplayName
         case horizontalPadding
         case translationDisplayMode
         case firstLineIndent
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        fontSize = Self.normalizedFontSize(try container.decodeIfPresent(CGFloat.self, forKey: .fontSize) ?? 16)
+        lineHeight = try container.decodeIfPresent(CGFloat.self, forKey: .lineHeight) ?? 1.8
+        theme = ReaderTheme(rawValue: try container.decodeIfPresent(String.self, forKey: .theme) ?? "") ?? .system
+        fontFamily = ReaderFontFamily(rawValue: try container.decodeIfPresent(String.self, forKey: .fontFamily) ?? "") ?? .default
+        customFontPostScriptName = try container.decodeIfPresent(String.self, forKey: .customFontPostScriptName)
+        customFontDisplayName = try container.decodeIfPresent(String.self, forKey: .customFontDisplayName)
+        horizontalPadding = try container.decodeIfPresent(CGFloat.self, forKey: .horizontalPadding) ?? 16
+        translationDisplayMode = TranslationDisplayMode(rawValue: try container.decodeIfPresent(String.self, forKey: .translationDisplayMode) ?? "") ?? .translationOnly
+        firstLineIndent = try container.decodeIfPresent(Bool.self, forKey: .firstLineIndent) ?? true
+    }
+
+    @MainActor
+    func font(size: CGFloat, weight: Font.Weight = .regular, fontStore: NovelFontStore = .shared) -> Font {
+        if let name = customFontPostScriptName, fontStore.contains(name) {
+            return .custom(name, fixedSize: size)
+        }
+        return fontFamily.font(size: size, weight: weight)
+    }
+
+    private static func normalizedFontSize(_ size: CGFloat) -> CGFloat {
+        guard size.isFinite else { return 16 }
+        return min(max(size.rounded(), fontSizeRange.lowerBound), fontSizeRange.upperBound)
+    }
+}
+
+struct NovelReaderFontNotice {
+    private var lastMissingFontName: String?
+
+    @MainActor
+    mutating func message(for settings: NovelReaderSettings, fontStore: NovelFontStore = .shared) -> String? {
+        guard fontStore.isLoaded else { return nil }
+        guard let name = settings.customFontPostScriptName, !fontStore.contains(name) else {
+            lastMissingFontName = nil
+            return nil
+        }
+        guard lastMissingFontName != name else { return nil }
+        lastMissingFontName = name
+        let displayName = settings.customFontDisplayName ?? name
+        let fallback = settings.fontFamily.displayName
+        return String(localized: "当前设备未安装「\(displayName)」，已使用「\(fallback)」。")
     }
 }
 
@@ -412,8 +466,8 @@ enum ReaderFontFamily: String, Codable, CaseIterable {
 
     var displayName: String {
         switch self {
-        case .default: return "系统默认"
-        case .serif: return "宋体 / 衬线"
+        case .default: return String(localized: "系统默认")
+        case .serif: return String(localized: "宋体 / 衬线")
         }
     }
 
@@ -424,7 +478,7 @@ enum ReaderFontFamily: String, Codable, CaseIterable {
         case .serif:
             #if os(iOS)
             // iOS .serif design 不支持 CJK，需要手动指定系统衬线字体
-            return .custom("Songti SC", size: size).weight(weight)
+            return .custom("Songti SC", fixedSize: size).weight(weight)
             #else
             return .system(size: size, weight: weight, design: .serif)
             #endif

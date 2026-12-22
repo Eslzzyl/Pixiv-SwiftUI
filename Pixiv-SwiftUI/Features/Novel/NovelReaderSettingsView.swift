@@ -2,8 +2,12 @@ import SwiftUI
 
 struct NovelReaderSettingsView: View {
     @Bindable var store: NovelReaderStore
+    var onFontSizeEditingChanged: (Bool) -> Void = { _ in }
     @Environment(ThemeManager.self) var themeManager
     @Environment(\.dismiss) private var dismiss
+    #if os(macOS)
+    @State private var showFontPicker = false
+    #endif
 
     var body: some View {
         #if os(macOS)
@@ -15,6 +19,17 @@ struct NovelReaderSettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 300, height: 400)
+        .sheet(isPresented: $showFontPicker) {
+            NavigationStack {
+                NovelFontPickerView(store: store)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { showFontPicker = false }
+                        }
+                    }
+            }
+            .frame(minWidth: 440, idealWidth: 520, minHeight: 420, idealHeight: 560)
+        }
         #else
         NavigationStack {
             Form {
@@ -47,11 +62,31 @@ struct NovelReaderSettingsView: View {
     }
 
     private var fontFamilyPicker: some View {
-        Picker("字体", selection: $store.settings.fontFamily) {
-            ForEach(ReaderFontFamily.allCases, id: \.self) { family in
-                Text(family.displayName).tag(family)
-            }
+        #if os(macOS)
+        Button {
+            showFontPicker = true
+        } label: {
+            fontSelectionLabel
         }
+        .buttonStyle(.plain)
+        #else
+        NavigationLink {
+            NovelFontPickerView(store: store)
+        } label: {
+            fontSelectionLabel
+        }
+        #endif
+    }
+
+    private var fontSelectionLabel: some View {
+        HStack {
+            Text("字体")
+            Spacer()
+            Text(store.settings.customFontDisplayName ?? store.settings.customFontPostScriptName ?? store.settings.fontFamily.displayName)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .contentShape(Rectangle())
     }
 
     private var fontSizeRow: some View {
@@ -63,7 +98,9 @@ struct NovelReaderSettingsView: View {
                     get: { store.settings.fontSize },
                     set: { store.settings.fontSize = $0.rounded() }
                 ),
-                in: 12...24
+                in: NovelReaderSettings.fontSizeRange,
+                step: 1,
+                onEditingChanged: onFontSizeEditingChanged
             )
             Text("\(Int(store.settings.fontSize))pt")
                 .foregroundColor(.secondary)
@@ -193,16 +230,11 @@ struct NovelReaderSettingsView: View {
     }
 
     private func resetToDefaults() {
-        store.settings.fontSize = 16
-        store.settings.lineHeight = 1.8
-        store.settings.fontFamily = .default
-        store.settings.horizontalPadding = 16
-        store.settings.theme = .system
-        store.settings.translationDisplayMode = .translationOnly
-        store.settings.firstLineIndent = true
+        store.settings = NovelReaderSettings()
     }
 }
 
 #Preview {
     NovelReaderSettingsView(store: NovelReaderStore(novelId: 12345))
+        .environment(ThemeManager.shared)
 }

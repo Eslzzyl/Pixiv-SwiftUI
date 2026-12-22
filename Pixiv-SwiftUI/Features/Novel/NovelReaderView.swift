@@ -5,6 +5,7 @@ struct NovelReaderView: View {
     let novelId: Int
     @State private var store: NovelReaderStore
     @Environment(UserSettingStore.self) private var userSettingStore
+    @Environment(ToastPresenter.self) private var toast
     @Environment(\.pixivNavigationRouter) private var navigationRouter
     @Environment(\.colorScheme) private var colorScheme
     @State private var showSettings = false
@@ -12,12 +13,44 @@ struct NovelReaderView: View {
     @State private var selectedTab = 0
     @State private var scrollProxy: ScrollViewProxy?
     @State private var scrollPositionID: Int?
+    @State private var stableParagraphID: Int?
+    @State private var fontSizeAnchor: Int?
+    @State private var isEditingFontSize = false
+    @State private var isRestoringTypography = false
+    @State private var typographyTask: Task<Void, Never>?
+    @State private var isReaderVisible = false
+    @State private var fontNotice = NovelReaderFontNotice()
+
+    private struct Typography: Equatable {
+        let size: CGFloat
+        let family: ReaderFontFamily
+        let customFontName: String?
+        let isCustomFontAvailable: Bool
+    }
+
+    private var typography: Typography {
+        let settings = store.settings
+        return Typography(
+            size: settings.fontSize,
+            family: settings.fontFamily,
+            customFontName: settings.customFontPostScriptName,
+            isCustomFontAvailable: settings.customFontPostScriptName.map { NovelFontStore.shared.contains($0) } ?? false
+        )
+    }
+
+    private var missingFontName: String? {
+        guard NovelFontStore.shared.isLoaded,
+              let name = store.settings.customFontPostScriptName,
+              !NovelFontStore.shared.contains(name) else { return nil }
+        return name
+    }
 
     init(novelId: Int) {
         self.novelId = novelId
         let initialStore = NovelReaderStore(novelId: novelId)
         _store = State(initialValue: initialStore)
         _scrollPositionID = State(initialValue: initialStore.savedIndex)
+        _stableParagraphID = State(initialValue: initialStore.savedIndex)
     }
 
     var body: some View {
@@ -100,13 +133,13 @@ struct NovelReaderView: View {
         }
         #if os(macOS)
         .popover(isPresented: $showSettings) {
-            NovelReaderSettingsView(store: store)
+            NovelReaderSettingsView(store: store, onFontSizeEditingChanged: fontSizeEditingChanged)
                 .frame(width: 320, height: 420)
                 .popoverCompactify()
         }
         #else
         .sheet(isPresented: $showSettings) {
-            NovelReaderSettingsView(store: store)
+            NovelReaderSettingsView(store: store, onFontSizeEditingChanged: fontSizeEditingChanged)
         }
         #endif
         .sheet(isPresented: $showSeriesNavigation) {
@@ -120,12 +153,77 @@ struct NovelReaderView: View {
             }
         }
         .task {
+            await NovelFontStore.shared.load()
             await store.fetch()
         }
+        .onAppear {
+            isReaderVisible = true
+            fontNotice = NovelReaderFontNotice()
+            notifyMissingFont()
+        }
+        .onChange(of: missingFontName) { _, _ in
+            notifyMissingFont()
+        }
+        .onChange(of: showSettings) { _, showing in
+            if !showing && isEditingFontSize {
+                fontSizeEditingChanged(false)
+            }
+        }
+        .onChange(of: typography) { _, _ in
+            if !isEditingFontSize {
+                restoreTypographyPosition(anchor: stableParagraphID ?? scrollPositionID)
+            }
+        }
         .onDisappear {
-            if let firstVisible = scrollPositionID {
+            isReaderVisible = false
+            typographyTask?.cancel()
+            typographyTask = nil
+            isRestoringTypography = false
+            if let firstVisible = stableParagraphID ?? scrollPositionID {
                 store.savePositionOnDisappear(firstVisible: firstVisible)
             }
+        }
+    }
+
+    private func notifyMissingFont() {
+        guard isReaderVisible else { return }
+        if let message = fontNotice.message(for: store.settings) {
+            toast.show(message, duration: 4)
+        }
+    }
+
+    private func fontSizeEditingChanged(_ editing: Bool) {
+        if editing {
+            typographyTask?.cancel()
+            typographyTask = nil
+            isRestoringTypography = false
+            fontSizeAnchor = stableParagraphID ?? scrollPositionID
+        }
+        isEditingFontSize = editing
+        if !editing {
+            restoreTypographyPosition(anchor: fontSizeAnchor)
+            fontSizeAnchor = nil
+        }
+    }
+
+    private func restoreTypographyPosition(anchor: Int?) {
+        typographyTask?.cancel()
+        guard let anchor, let proxy = scrollProxy, !store.isLoading else {
+            isRestoringTypography = false
+            typographyTask = nil
+            return
+        }
+        isRestoringTypography = true
+        typographyTask = Task { @MainActor in
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            proxy.scrollTo(anchor, anchor: .top)
+            scrollPositionID = anchor
+            stableParagraphID = anchor
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            isRestoringTypography = false
+            typographyTask = nil
         }
     }
 
@@ -184,7 +282,9 @@ struct NovelReaderView: View {
                 }
                 .scrollPositionCompat(id: $scrollPositionID)
                 .onChange(of: scrollPositionID) { _, newValue in
+                    guard !isEditingFontSize, !isRestoringTypography else { return }
                     if let index = newValue {
+                        stableParagraphID = index
                         store.saveProgress(index: index)
                     }
                 }
@@ -283,6 +383,7 @@ struct NovelReaderView: View {
 
         // 同步当前的追踪 ID
         scrollPositionID = safeIndex
+        stableParagraphID = safeIndex
     }
 
     private var contentSection: some View {
@@ -432,4 +533,6 @@ struct SeriesNavigationView: View {
 
 #Preview {
     NovelReaderView(novelId: 12345)
+        .environment(UserSettingStore.shared)
+        .withGlobalToast()
 }
