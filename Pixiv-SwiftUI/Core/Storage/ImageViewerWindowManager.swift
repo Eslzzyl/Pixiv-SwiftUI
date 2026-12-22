@@ -218,8 +218,12 @@ final class ImageViewerWindowManager: NSObject, NSWindowDelegate {
 
     private func makeHostingController<Content: View>(
         rootView: Content
-    ) -> NSHostingController<Content> {
-        let hostingController = NSHostingController(rootView: rootView)
+    ) -> NSHostingController<some View> {
+        let hostingController = NSHostingController(
+            rootView: rootView
+                .environment(ThemeManager.shared)
+                .environment(UserSettingStore.shared)
+        )
         hostingController.sceneBridgingOptions = [.toolbars]
         return hostingController
     }
