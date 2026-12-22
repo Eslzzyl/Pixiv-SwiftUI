@@ -9,6 +9,24 @@ import AppKit
 #endif
 
 struct ProgressiveCachedAsyncImage: View {
+    enum ProgressPresentation {
+        case inline
+        case external
+    }
+
+    struct LoadingProgress: Equatable, Sendable {
+        let targetURL: String
+        let fractionCompleted: Double?
+    }
+
+    struct LoadingProgressPreferenceKey: PreferenceKey {
+        static var defaultValue: LoadingProgress? { nil }
+
+        static func reduce(value: inout LoadingProgress?, nextValue: () -> LoadingProgress?) {
+            value = nextValue() ?? value
+        }
+    }
+
     let targetURL: String
     let fallbackURLs: [String]
     let aspectRatio: CGFloat?
@@ -18,6 +36,7 @@ struct ProgressiveCachedAsyncImage: View {
     let onSizeChange: ((CGSize) -> Void)?
     let priority: Float
     let showsProgressRing: Bool
+    let progressPresentation: ProgressPresentation
     let allowFallback: Bool?
 
     @State private var displayedURL: String?
@@ -45,6 +64,11 @@ struct ProgressiveCachedAsyncImage: View {
         isFallbackEnabled ? fallbackURLs : []
     }
 
+    private var loadingProgress: LoadingProgress? {
+        guard showsProgressRing, targetRequestID != nil, loadedImageURL != targetURL else { return nil }
+        return LoadingProgress(targetURL: targetURL, fractionCompleted: targetProgress)
+    }
+
     private struct TaskIdentifier: Hashable, Sendable {
         let targetURL: String
         let isFallbackEnabled: Bool
@@ -63,6 +87,7 @@ struct ProgressiveCachedAsyncImage: View {
         expiration: CacheExpiration? = nil,
         priority: Float = ImageRequestPriority.visible,
         showsProgressRing: Bool = true,
+        progressPresentation: ProgressPresentation = .inline,
         allowFallback: Bool? = nil,
         seedImage: KFCrossPlatformImage? = nil,
         onSizeChange: ((CGSize) -> Void)? = nil
@@ -75,6 +100,7 @@ struct ProgressiveCachedAsyncImage: View {
         self.expiration = expiration ?? .days(7)
         self.priority = priority
         self.showsProgressRing = showsProgressRing
+        self.progressPresentation = progressPresentation
         self.allowFallback = allowFallback
         self.onSizeChange = onSizeChange
         _displayedURL = State(initialValue: nil)
@@ -82,6 +108,7 @@ struct ProgressiveCachedAsyncImage: View {
     }
 
     var body: some View {
+        let progress = loadingProgress
         ZStack(alignment: .bottomLeading) {
             if let loadedImage {
                 #if canImport(UIKit)
@@ -97,13 +124,17 @@ struct ProgressiveCachedAsyncImage: View {
                 placeholderView
             }
 
-            if showsProgressRing && targetRequestID != nil && loadedImageURL != targetURL {
-                ImageLoadProgressRing(progress: targetProgress)
+            if progressPresentation == .inline, let progress {
+                ImageLoadProgressRing(progress: progress.fractionCompleted)
                     .padding(8)
             }
         }
         .aspectRatio(aspectRatio, contentMode: contentMode)
         .clipped()
+        .preference(
+            key: LoadingProgressPreferenceKey.self,
+            value: progressPresentation == .external ? progress : nil
+        )
         .onChange(of: priority) { previous, current in
             guard current > previous, let url = URL(string: targetURL) else { return }
             if showsProgressRing, targetRequestID == nil, loadedImageURL != targetURL {

@@ -72,13 +72,15 @@ struct ImageViewerWindowContent: View {
                     totalPages: imageURLs.count
                 )
             }
-
+        }
+        .overlayPreferenceValue(ProgressiveCachedAsyncImage.LoadingProgressPreferenceKey.self, alignment: .bottom) { progress in
             BottomStatusBar(
                 illust: illust,
                 imageURLs: imageURLs,
                 currentPage: currentPage,
                 totalPages: imageURLs.count,
-                scale: scale
+                scale: scale,
+                loadingProgress: progress
             )
         }
         .toolbar {
@@ -441,7 +443,8 @@ struct ZoomableImage: View {
                 fallbackURLs: fallbackURLs,
                 aspectRatio: aspectRatio,
                 contentMode: .fit,
-                expiration: DefaultCacheExpiration.illustDetail
+                expiration: DefaultCacheExpiration.illustDetail,
+                progressPresentation: .external
             )
             .scaleEffect(scale)
             .offset(offset)
@@ -559,6 +562,7 @@ struct BottomStatusBar: View {
     let currentPage: Int
     let totalPages: Int
     let scale: CGFloat
+    let loadingProgress: ProgressiveCachedAsyncImage.LoadingProgress?
 
     private var format: String {
         guard imageURLs.indices.contains(currentPage) else { return "" }
@@ -572,7 +576,7 @@ struct BottomStatusBar: View {
         VStack {
             Spacer()
 
-            HStack(spacing: 8) {
+            HStack(alignment: .bottom, spacing: 8) {
                 if let illust = illust {
                     MetadataTag(text: "PID \(illust.id)")
                     MetadataTag(text: "\(illust.width)x\(illust.height)")
@@ -588,7 +592,14 @@ struct BottomStatusBar: View {
                     MetadataTag(text: "\(Int(scale * 100))%")
                 }
 
-                Spacer()
+                Spacer(minLength: 8)
+
+                if let loadingProgress,
+                   imageURLs.indices.contains(currentPage),
+                   loadingProgress.targetURL == imageURLs[currentPage] {
+                    ImageLoadProgressRing(progress: loadingProgress.fractionCompleted)
+                        .allowsHitTesting(false)
+                }
             }
             .padding(16)
         }
