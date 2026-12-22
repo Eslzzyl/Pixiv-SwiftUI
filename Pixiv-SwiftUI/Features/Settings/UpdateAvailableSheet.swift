@@ -20,14 +20,59 @@ struct UpdateAvailableSheet: View {
     }
 
     var body: some View {
+        Group {
+            #if os(iOS)
+            NavigationStack {
+                sheetContent
+                    .navigationTitle("发现新版本")
+                    .toolbarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(role: .cancel) {
+                                isPresented = false
+                            } label: {
+                                Label("关闭", systemImage: "xmark")
+                            }
+                            .labelStyle(.iconOnly)
+                        }
+                    }
+            }
+            #else
+            sheetContent
+                .overlay(alignment: .topTrailing) {
+                    Button {
+                        isPresented = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("关闭")
+                    .padding(8)
+                }
+                .frame(width: 420, height: 450)
+            #endif
+        }
+        .withGlobalToast()
+        .task(id: "\(isPresented)-\(retryCount)") {
+            guard isPresented,
+                  ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
+            await loadHistory()
+        }
+    }
+
+    private var sheetContent: some View {
         VStack(spacing: 20) {
             Image(systemName: "arrow.down.circle.fill")
                 .font(.system(size: 50))
                 .foregroundStyle(.blue)
 
+            #if os(macOS)
             Text("发现新版本")
                 .font(.title2)
                 .fontWeight(.semibold)
+            #endif
 
             VStack(spacing: 4) {
                 Text("v\(currentVersion) → v\(updateInfo.version)")
@@ -79,27 +124,6 @@ struct UpdateAvailableSheet: View {
             }
         }
         .padding(30)
-        .overlay(alignment: .topTrailing) {
-            Button {
-                isPresented = false
-            } label: {
-                Image(systemName: "xmark")
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("关闭")
-            .padding(8)
-        }
-        .withGlobalToast()
-        .task(id: "\(isPresented)-\(retryCount)") {
-            guard isPresented,
-                  ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
-            await loadHistory()
-        }
-        #if os(macOS)
-        .frame(width: 420, height: 450)
-        #endif
     }
 
     private var changelogContent: some View {
