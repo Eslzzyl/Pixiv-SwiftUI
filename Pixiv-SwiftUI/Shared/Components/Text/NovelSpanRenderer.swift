@@ -4,6 +4,7 @@ import os.log
 
 struct NovelSpanRenderer: View {
     let span: NovelSpan
+    let displayText: NovelReaderDisplayText
     let store: NovelReaderStore
     let paragraphIndex: Int
     let onImageTap: (Int) -> Void
@@ -33,7 +34,7 @@ struct NovelSpanRenderer: View {
 
     @ViewBuilder
     private var normalTextView: some View {
-        let cleanText = span.content.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanText = displayText.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if cleanText.isEmpty {
             EmptyView()
         } else {
@@ -41,7 +42,7 @@ struct NovelSpanRenderer: View {
 
             BilingualParagraph(
                 original: cleanText,
-                translated: store.translatedParagraphs[paragraphIndex],
+                translated: displayText.translation,
                 isTranslating: store.translatingIndices.contains(paragraphIndex),
                 showTranslation: store.isTranslationEnabled,
                 fontSize: store.settings.fontSize,
@@ -75,7 +76,7 @@ struct NovelSpanRenderer: View {
 
     @ViewBuilder
     private var chapterView: some View {
-        Text(span.content)
+        Text(displayText.text)
             .font(store.settings.font(size: store.settings.fontSize + 2, weight: .bold))
             .foregroundColor(textColor)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -197,7 +198,7 @@ struct NovelSpanRenderer: View {
         Group {
             if let metadata = span.metadata,
                let url = metadata["url"] as? String {
-                Text(span.content)
+                Text(displayText.text)
                     .font(store.settings.font(size: store.settings.fontSize))
                     .foregroundColor(themeManager.currentColor)
                     .underline()
@@ -205,7 +206,7 @@ struct NovelSpanRenderer: View {
                         onLinkTap(url)
                     }
             } else {
-                Text(span.content)
+                Text(displayText.text)
                     .font(store.settings.font(size: store.settings.fontSize))
                     .foregroundColor(textColor)
             }
@@ -214,9 +215,8 @@ struct NovelSpanRenderer: View {
 
     private var rubyTextView: some View {
         Group {
-            if let metadata = span.metadata,
-               let baseText = metadata["baseText"] as? String,
-               let rubyText = metadata["rubyText"] as? String {
+            if let baseText = displayText.rubyBase,
+               let rubyText = displayText.rubyReading {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text(baseText)
                         .font(store.settings.font(size: store.settings.fontSize))
@@ -226,7 +226,7 @@ struct NovelSpanRenderer: View {
                 }
                 .foregroundColor(textColor)
             } else {
-                Text(span.content)
+                Text(displayText.text)
                     .font(store.settings.font(size: store.settings.fontSize))
                     .foregroundColor(textColor)
             }
@@ -245,4 +245,24 @@ struct NovelSpanRenderer: View {
     }
 
     @Environment(\.colorScheme) private var colorScheme
+}
+
+#Preview {
+    let source = NovelScriptSource(
+        id: 0,
+        text: "這是一段小說正文。",
+        rubyBase: nil,
+        rubyReading: nil,
+        canConvert: true
+    )
+    NovelSpanRenderer(
+        span: NovelSpan(id: 0, type: .normal, content: source.text),
+        displayText: NovelReaderDisplayText(source: source),
+        store: NovelReaderStore(novelId: 12345),
+        paragraphIndex: 0,
+        onImageTap: { _ in },
+        onLinkTap: { _ in }
+    )
+    .environment(ThemeManager.shared)
+    .padding()
 }

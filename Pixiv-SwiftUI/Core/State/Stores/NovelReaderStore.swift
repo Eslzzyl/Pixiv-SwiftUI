@@ -41,6 +41,10 @@ final class NovelReaderStore {
     var isLoading = false
     var error: AppError?
     var translationError: String?
+    private(set) var displayTexts: [Int: NovelReaderDisplayText] = [:]
+    private(set) var displayTitle: String?
+    private(set) var detectedSourceLanguage: NovelDetectedLanguage = .undetermined
+    private(set) var scriptPresentationRevision: UInt = 0
 
     var translatedParagraphs: [Int: String] = [:]
     var isTranslationEnabled = false
@@ -62,6 +66,33 @@ final class NovelReaderStore {
         set { NovelReaderSettingsCenter.shared.settings = newValue }
     }
 
+    var sourceLanguageOverride: NovelSourceLanguage {
+        get { settings.novelLanguageOverrides[String(novelId)] ?? .automatic }
+        set {
+            var updated = settings
+            if newValue == .automatic {
+                updated.novelLanguageOverrides.removeValue(forKey: String(novelId))
+            } else {
+                updated.novelLanguageOverrides[String(novelId)] = newValue
+            }
+            settings = updated
+        }
+    }
+
+    struct ScriptConversionRequest: Equatable {
+        let generation: UInt
+        let mode: ChineseScriptConversion
+        let sourceLanguage: NovelSourceLanguage
+    }
+
+    var scriptConversionRequest: ScriptConversionRequest {
+        ScriptConversionRequest(
+            generation: scriptContentGeneration,
+            mode: settings.chineseScriptConversion,
+            sourceLanguage: sourceLanguageOverride
+        )
+    }
+
     @ObservationIgnored
     var visibleParagraphIndices: Set<Int> = []
 
@@ -77,6 +108,9 @@ final class NovelReaderStore {
     private let progressKey = "novel_reader_progress_"
     private var requestGeneration: UInt = 0
     private var contentGeneration: UInt = 0
+    private var scriptContentGeneration: UInt = 0
+    private let scriptCache = NovelReaderScriptCache()
+    @ObservationIgnored private var translationTargets: [Int: String] = [:]
 
     private struct NovelTranslationBatchPlan: Sendable {
         let paragraphIndices: [Int]
@@ -118,6 +152,100 @@ final class NovelReaderStore {
             MainActor.assumeIsolated {
                 self?.resetForAccountChange()
             }
+        }
+    }
+
+    private func prepareScriptPresentation() async {
+        let generation = scriptContentGeneration
+        let sources = spans.map { span in
+            let canConvert: Bool
+            switch span.type {
+            case .normal, .chapter, .rubyText:
+                canConvert = true
+            case .jumpUri:
+                canConvert = span.content != (span.metadata?["url"] as? String)
+            case .newPage, .pixivImage, .uploadedImage:
+                canConvert = false
+            }
+            return NovelScriptSource(
+                id: span.id,
+                text: span.content,
+                rubyBase: span.metadata?["baseText"] as? String,
+                rubyReading: span.metadata?["rubyText"] as? String,
+                canConvert: canConvert
+            )
+        }
+        displayTexts = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, NovelReaderDisplayText(source: $0)) })
+        displayTitle = content?.title
+        let detected = await scriptCache.reset(title: content?.title ?? "", sources: sources, generation: generation)
+        guard !Task.isCancelled, generation == scriptContentGeneration else { return }
+        detectedSourceLanguage = detected
+        await refreshScriptPresentation()
+    }
+
+    func refreshScriptPresentation() async {
+        guard content != nil else { return }
+        let request = scriptConversionRequest
+        var translations: [Int: NovelScriptTranslation] = [:]
+        translations.reserveCapacity(translatedParagraphs.count)
+        for (index, text) in translatedParagraphs {
+            if let targetLanguage = translationTargets[index] {
+                translations[index] = NovelScriptTranslation(text: text, targetLanguage: targetLanguage)
+            }
+        }
+        guard let presentation = await scriptCache.presentation(
+            mode: request.mode,
+            sourceLanguage: request.sourceLanguage,
+            translations: translations,
+            generation: request.generation
+        ), !Task.isCancelled, request == scriptConversionRequest else { return }
+        var changed = displayTitle != presentation.title
+        displayTitle = presentation.title
+        for (index, original) in presentation.originals {
+            guard let display = displayTexts[index] else { continue }
+            if display.text != original.text || display.rubyBase != original.rubyBase || display.rubyReading != original.rubyReading {
+                display.text = original.text
+                display.rubyBase = original.rubyBase
+                display.rubyReading = original.rubyReading
+                changed = true
+            }
+            if let translation = presentation.translations[index],
+               translation.source.text == translatedParagraphs[index],
+               translation.source.targetLanguage == translationTargets[index],
+               display.translation != translation.text {
+                display.translation = translation.text
+                changed = true
+            }
+        }
+        if changed { scriptPresentationRevision &+= 1 }
+    }
+
+    private func setTranslatedParagraph(_ text: String, index: Int, targetLanguage: String, generation: UInt) async {
+        guard isCurrentContent(generation) else { return }
+        translatedParagraphs[index] = text
+        translationTargets[index] = targetLanguage
+        let source = NovelScriptTranslation(text: text, targetLanguage: targetLanguage)
+        let scriptGeneration = scriptContentGeneration
+        while isCurrentContent(generation) {
+            let mode = settings.chineseScriptConversion
+            guard let displayed = await scriptCache.translation(
+                source,
+                index: index,
+                mode: mode,
+                generation: scriptGeneration
+            ), isCurrentContent(generation), translatedParagraphs[index] == text,
+               translationTargets[index] == targetLanguage else { return }
+            guard settings.chineseScriptConversion == mode else { continue }
+            displayTexts[index]?.translation = displayed
+            return
+        }
+    }
+
+    private func clearDisplayedTranslations() {
+        translatedParagraphs.removeAll()
+        translationTargets.removeAll()
+        for display in displayTexts.values {
+            display.translation = nil
         }
     }
 
@@ -185,14 +313,15 @@ final class NovelReaderStore {
             targetLanguage: targetLang
         ) {
             guard isCurrentContent(generation) else { return }
-            translatedParagraphs[index] = cached
+            await setTranslatedParagraph(cached, index: index, targetLanguage: targetLang, generation: generation)
             return
         }
 
         do {
             let translated = try await performTranslation(text: text, serviceId: serviceId, targetLanguage: targetLang)
             guard isCurrentContent(generation) else { return }
-            translatedParagraphs[index] = translated
+            await setTranslatedParagraph(translated, index: index, targetLanguage: targetLang, generation: generation)
+            guard isCurrentContent(generation) else { return }
             await cacheStore.save(
                 novelId: novelId,
                 paragraphIndex: index,
@@ -317,6 +446,10 @@ final class NovelReaderStore {
             spans = NovelTextParser.shared.parse(cleanedText, illusts: fetchedContent.illusts, images: fetchedContent.images)
             AppLog.novel.debug("Parsed into \(self.spans.count) spans")
             logImageDiagnostics(content: fetchedContent, spans: spans)
+            await prepareScriptPresentation()
+            guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else {
+                return
+            }
 
             await cacheStore.preloadCache(for: novelId)
             guard isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else {
@@ -344,7 +477,11 @@ final class NovelReaderStore {
         contentGeneration &+= 1
 
         if clearResults {
-            translatedParagraphs.removeAll()
+            scriptContentGeneration &+= 1
+            clearDisplayedTranslations()
+            displayTexts.removeAll()
+            displayTitle = nil
+            detectedSourceLanguage = .undetermined
             translatingIndices.removeAll()
             visibleParagraphIndices.removeAll()
             translationError = nil
@@ -501,7 +638,10 @@ final class NovelReaderStore {
     func toggleTranslation() async {
         isTranslationEnabled.toggle()
         if isTranslationEnabled {
+            let generation = currentContentGeneration()
             translationError = nil
+            await refreshScriptPresentation()
+            guard isTranslationEnabled, isCurrentContent(generation) else { return }
             await startTranslationForVisibleParagraphs()
         } else {
             debounceTask?.cancel()
@@ -513,13 +653,16 @@ final class NovelReaderStore {
     func toggleTranslationForTranslationOnly() async {
         isTranslationEnabled.toggle()
         if isTranslationEnabled {
+            let generation = currentContentGeneration()
             translationError = nil
+            await refreshScriptPresentation()
+            guard isTranslationEnabled, isCurrentContent(generation) else { return }
             await startTranslationForVisibleParagraphs()
         } else {
             debounceTask?.cancel()
             translatingIndices.removeAll()
             contentGeneration &+= 1
-            translatedParagraphs.removeAll()
+            clearDisplayedTranslations()
         }
     }
 
@@ -557,7 +700,7 @@ final class NovelReaderStore {
                 targetLanguage: targetLanguage
             ) {
                 guard isCurrentContent(generation) else { return pending }
-                translatedParagraphs[index] = cached
+                await setTranslatedParagraph(cached, index: index, targetLanguage: targetLanguage, generation: generation)
                 continue
             }
 
@@ -648,6 +791,37 @@ final class NovelReaderStore {
         return context.reversed()
     }
 
+    private func applyBatchTranslations(
+        _ translations: [Int: String],
+        indices: [Int],
+        serviceId: String,
+        targetLanguage: String,
+        generation: UInt
+    ) async -> [Int]? {
+        var missingIndices: [Int] = []
+        for index in indices {
+            guard isCurrentContent(generation), index >= 0, index < spans.count else { return nil }
+            if let translated = translations[index], !translated.isEmpty {
+                let originalText = spans[index].content
+                await setTranslatedParagraph(translated, index: index, targetLanguage: targetLanguage, generation: generation)
+                guard isCurrentContent(generation) else { return nil }
+                await cacheStore.save(
+                    novelId: novelId,
+                    paragraphIndex: index,
+                    originalText: originalText,
+                    translatedText: translated,
+                    serviceId: serviceId,
+                    targetLanguage: targetLanguage
+                )
+                guard isCurrentContent(generation) else { return nil }
+            } else {
+                missingIndices.append(index)
+            }
+            translatingIndices.remove(index)
+        }
+        return missingIndices
+    }
+
     private func executeBatchPlans(
         _ plans: [NovelTranslationBatchPlan],
         setting: UserSetting,
@@ -699,29 +873,15 @@ final class NovelReaderStore {
 
                 switch result {
                 case .success(let indices, let translations):
-                    var missingIndices: [Int] = []
-
-                    for index in indices {
-                        guard isCurrentContent(generation), index >= 0, index < spans.count else {
-                            group.cancelAll()
-                            return
-                        }
-
-                        if let translated = translations[index], !translated.isEmpty {
-                            translatedParagraphs[index] = translated
-                            let originalText = spans[index].content
-                            await cacheStore.save(
-                                novelId: novelId,
-                                paragraphIndex: index,
-                                originalText: originalText,
-                                translatedText: translated,
-                                serviceId: serviceId,
-                                targetLanguage: targetLanguage
-                            )
-                        } else {
-                            missingIndices.append(index)
-                        }
-                        translatingIndices.remove(index)
+                    guard let missingIndices = await applyBatchTranslations(
+                        translations,
+                        indices: indices,
+                        serviceId: serviceId,
+                        targetLanguage: targetLanguage,
+                        generation: generation
+                    ) else {
+                        group.cancelAll()
+                        return
                     }
 
                     for index in missingIndices {

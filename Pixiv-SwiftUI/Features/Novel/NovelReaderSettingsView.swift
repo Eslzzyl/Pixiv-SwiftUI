@@ -15,6 +15,7 @@ struct NovelReaderSettingsView: View {
             layoutSection
             themeSection
             translationDisplayModeSection
+            chineseScriptConversionSection
             resetSection
         }
         .formStyle(.grouped)
@@ -36,6 +37,7 @@ struct NovelReaderSettingsView: View {
                 layoutSection
                 themeSection
                 translationDisplayModeSection
+                chineseScriptConversionSection
                 resetSection
             }
             .navigationTitle("阅读设置")
@@ -199,6 +201,26 @@ struct NovelReaderSettingsView: View {
             }
             .pickerStyle(.inline)
             .labelsHidden()
+        }
+    }
+
+    private var chineseScriptConversionSection: some View {
+        Section("繁简转换") {
+            Picker("显示文字", selection: $store.settings.chineseScriptConversion) {
+                ForEach(ChineseScriptConversion.allCases, id: \.self) { conversion in
+                    Text(conversion.displayName).tag(conversion)
+                }
+            }
+            Picker("本篇原文语言", selection: $store.sourceLanguageOverride) {
+                ForEach(NovelSourceLanguage.allCases, id: \.self) { language in
+                    Text(language.displayName).tag(language)
+                }
+            }
+            Text("自动识别：\(store.detectedSourceLanguage.displayName)")
+                .foregroundStyle(.secondary)
+            Text("原文语言按小说保存；中文译文始终遵循繁简转换设置。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 

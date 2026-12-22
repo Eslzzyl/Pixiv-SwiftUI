@@ -400,6 +400,8 @@ struct NovelReaderSettings: Codable, Equatable {
     var horizontalPadding: CGFloat = 16
     var translationDisplayMode: TranslationDisplayMode = .translationOnly
     var firstLineIndent: Bool = true
+    var chineseScriptConversion: ChineseScriptConversion = .off
+    var novelLanguageOverrides: [String: NovelSourceLanguage] = [:]
 
     enum CodingKeys: String, CodingKey {
         case fontSize
@@ -411,6 +413,8 @@ struct NovelReaderSettings: Codable, Equatable {
         case horizontalPadding
         case translationDisplayMode
         case firstLineIndent
+        case chineseScriptConversion
+        case novelLanguageOverrides
     }
 
     init() {}
@@ -426,6 +430,12 @@ struct NovelReaderSettings: Codable, Equatable {
         horizontalPadding = try container.decodeIfPresent(CGFloat.self, forKey: .horizontalPadding) ?? 16
         translationDisplayMode = TranslationDisplayMode(rawValue: try container.decodeIfPresent(String.self, forKey: .translationDisplayMode) ?? "") ?? .translationOnly
         firstLineIndent = try container.decodeIfPresent(Bool.self, forKey: .firstLineIndent) ?? true
+        chineseScriptConversion = ChineseScriptConversion(rawValue: try container.decodeIfPresent(String.self, forKey: .chineseScriptConversion) ?? "") ?? .off
+        let languageOverrides = try container.decodeIfPresent([String: String].self, forKey: .novelLanguageOverrides) ?? [:]
+        novelLanguageOverrides = languageOverrides.compactMapValues { value in
+            guard let language = NovelSourceLanguage(rawValue: value), language != .automatic else { return nil }
+            return language
+        }
     }
 
     @MainActor

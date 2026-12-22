@@ -59,7 +59,7 @@ struct NovelReaderView: View {
             readerBackground
             contentView
         }
-        .navigationTitle(store.novel?.title ?? "加载中...")
+        .navigationTitle(store.displayTitle ?? store.novel?.title ?? "加载中...")
         #if !os(macOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -156,6 +156,9 @@ struct NovelReaderView: View {
             await NovelFontStore.shared.load()
             await store.fetch()
         }
+        .task(id: store.scriptConversionRequest) {
+            await store.refreshScriptPresentation()
+        }
         .onAppear {
             isReaderVisible = true
             fontNotice = NovelReaderFontNotice()
@@ -170,6 +173,11 @@ struct NovelReaderView: View {
             }
         }
         .onChange(of: typography) { _, _ in
+            if !isEditingFontSize {
+                restoreTypographyPosition(anchor: stableParagraphID ?? scrollPositionID)
+            }
+        }
+        .onChange(of: store.scriptPresentationRevision) { _, _ in
             if !isEditingFontSize {
                 restoreTypographyPosition(anchor: stableParagraphID ?? scrollPositionID)
             }
@@ -388,23 +396,26 @@ struct NovelReaderView: View {
 
     private var contentSection: some View {
         ForEach(store.spans) { span in
-            NovelSpanRenderer(
-                span: span,
-                store: store,
-                paragraphIndex: span.id,
-                onImageTap: { illustId in
-                    navigationRouter?.push(.illustLoader(id: illustId))
-                },
-                onLinkTap: { url in
-                    openExternalLink(url)
+            if let displayText = store.displayTexts[span.id] {
+                NovelSpanRenderer(
+                    span: span,
+                    displayText: displayText,
+                    store: store,
+                    paragraphIndex: span.id,
+                    onImageTap: { illustId in
+                        navigationRouter?.push(.illustLoader(id: illustId))
+                    },
+                    onLinkTap: { url in
+                        openExternalLink(url)
+                    }
+                )
+                .id(span.id)
+                .onAppear {
+                    store.paragraphAppeared(index: span.id)
                 }
-            )
-            .id(span.id)
-            .onAppear {
-                store.paragraphAppeared(index: span.id)
-            }
-            .onDisappear {
-                store.paragraphDisappeared(index: span.id)
+                .onDisappear {
+                    store.paragraphDisappeared(index: span.id)
+                }
             }
         }
     }
