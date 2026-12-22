@@ -11,6 +11,14 @@ struct UpdateAvailableSheet: View {
     @Binding var isPresented: Bool
     let onSkip: () -> Void
 
+    @State private var history = UpdateReleaseHistory.Snapshot()
+    @State private var historyFailed = false
+    @State private var retryCount = 0
+
+    private var currentVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    }
+
     var body: some View {
         VStack(spacing: 20) {
             Image(systemName: "arrow.down.circle.fill")
@@ -21,14 +29,18 @@ struct UpdateAvailableSheet: View {
                 .font(.title2)
                 .fontWeight(.semibold)
 
-            Text("v\(updateInfo.version)")
-                .font(.headline)
-                .foregroundColor(.secondary)
+            VStack(spacing: 4) {
+                Text("v\(currentVersion) → v\(updateInfo.version)")
+                    .font(.headline)
+                Text(history.isComplete
+                     ? String(localized: "有 \(history.releases.count + 1) 个版本更新")
+                     : String(localized: "发现新版本"))
+                    .font(.caption)
+            }
+            .foregroundStyle(.secondary)
 
             ScrollView {
-                Markdown(updateInfo.releaseNotes)
-                    .markdownTheme(.gitHub)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                changelogContent
             }
             #if os(macOS)
             .frame(maxHeight: 200)
@@ -80,9 +92,87 @@ struct UpdateAvailableSheet: View {
             .padding(8)
         }
         .withGlobalToast()
+        .task(id: "\(isPresented)-\(retryCount)") {
+            guard isPresented,
+                  ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
+            await loadHistory()
+        }
         #if os(macOS)
         .frame(width: 420, height: 450)
         #endif
+    }
+
+    private var changelogContent: some View {
+        LazyVStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 8) {
+                releaseHeading(version: updateInfo.version, date: history.latestPublishedAt)
+                Markdown(history.latestNotes ?? updateInfo.releaseNotes)
+                    .markdownTheme(.gitHub)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            ForEach(history.releases) { release in
+                VStack(alignment: .leading, spacing: 8) {
+                    Divider()
+                    releaseHeading(version: release.version, date: release.publishedAt)
+                    Markdown(release.notes)
+                        .markdownTheme(.gitHub)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            historyStatus
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func releaseHeading(version: String, date: Date?) -> some View {
+        HStack {
+            Text("v\(version)")
+                .font(.headline)
+            Spacer()
+            if let date {
+                Text(date, format: .dateTime.year().month().day())
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var historyStatus: some View {
+        HStack(spacing: 8) {
+            if historyFailed {
+                Text("部分更新日志加载失败")
+                    .foregroundStyle(.secondary)
+                Button("重试") {
+                    retryCount += 1
+                }
+            } else if !history.isComplete {
+                ProgressView()
+                    .controlSize(.small)
+                Text("正在获取历史更新…")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(.caption)
+    }
+
+    @MainActor
+    private func loadHistory() async {
+        let service = UpdateReleaseHistory.shared
+        history = service.cachedSnapshot(current: currentVersion, latest: updateInfo.version)
+        historyFailed = false
+        do {
+            while !history.isComplete {
+                let snapshot = try await service.loadNextPage(current: currentVersion, latest: updateInfo.version)
+                try Task.checkCancellation()
+                history = snapshot
+            }
+        } catch {
+            if !Task.isCancelled {
+                historyFailed = true
+            }
+        }
     }
 }
 
