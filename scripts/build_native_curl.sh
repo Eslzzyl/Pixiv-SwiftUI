@@ -18,24 +18,31 @@ fetch() {
 }
 fetch_sources() {
     mkdir -p "$DOWNLOADS" "$SOURCES"
-fetch openssl-3.5.4.tar.gz https://www.openssl.org/source/openssl-3.5.4.tar.gz 967311f84955316969bdb1d8d4b983718ef42338639c621ec4c34fddef355e99
-fetch nghttp2-1.67.1.tar.gz https://github.com/nghttp2/nghttp2/releases/download/v1.67.1/nghttp2-1.67.1.tar.gz da8d640f55036b1f5c9cd950083248ec956256959dc74584e12c43550d6ec0ef
-fetch nghttp3-1.13.1.tar.gz https://github.com/ngtcp2/nghttp3/releases/download/v1.13.1/nghttp3-1.13.1.tar.gz 07160f28af3ddc3e8b95c8bbefe08c650e7cf303375141b6ca35cc89b319f70d
-fetch ngtcp2-1.16.0.tar.gz https://github.com/ngtcp2/ngtcp2/releases/download/v1.16.0/ngtcp2-1.16.0.tar.gz ac033722d41094aac74be10ae7f36133f1f355c5555c539cf2a5426dbdfd3854
-fetch curl-8.17.0.tar.xz https://curl.se/download/curl-8.17.0.tar.xz 955f6e729ad6b3566260e8fef68620e76ba3c31acf0a18524416a185acf77992
+fetch openssl-4.1.1.tar.gz https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+fetch nghttp2-1.72.0.tar.gz https://github.com/nghttp2/nghttp2/releases/download/v1.72.0/nghttp2-1.72.0.tar.gz 443b05d6cae9ffe934257d350c6fb93a68d0a082503f09030a08f4b32d798dcd
+fetch nghttp3-1.20.0.tar.xz https://github.com/ngtcp2/nghttp3/releases/download/v1.20.0/nghttp3-1.20.0.tar.xz f1a1e398cf4351e9f9949165cb8e5051888762e1c69dc0b0d47deb348d1d7864
+fetch ngtcp2-1.27.0.tar.xz https://github.com/ngtcp2/ngtcp2/releases/download/v1.27.0/ngtcp2-1.27.0.tar.xz 47a45831928b84f6829834326820b25ecc5728a4971dd1b0cbd7dd4aed99c4d7
+fetch curl-8.24.0.tar.bz2 https://curl.se/download/curl-8.24.0.tar.bz2 ceb3210eb2fb7b7fe7f461fb128da4eb7e71214717d7418ecfd01149041e7822
 }
 
 build_slice() {
     local name="$1" sdk="$2" arch="$3" target="$4" deployment="$5" system="$6"
-    local dir="$WORK/$name" prefix="$WORK/$name/prefix" sdkpath
+    local dir="$WORK/$name" prefix="$WORK/$name/prefix" sdkpath build_key
     sdkpath="$(xcrun --sdk "$sdk" --show-sdk-path)"
     export SDKROOT="$sdkpath"
-    mkdir -p "$dir" "$prefix"
-    if [[ ! -f "$prefix/lib/libcrypto.a" ]]; then
+    build_key="$(shasum -a 256 "$ROOT/scripts/build_native_curl.sh" | cut -d ' ' -f 1)"
+    if [[ ! -f "$dir/.build-key" ]] || [[ "$(< "$dir/.build-key")" != "$build_key" ]]; then
+        rm -rf "$prefix" "$dir/openssl" "$dir/nghttp2" "$dir/nghttp3" "$dir/ngtcp2" "$dir/curl"
+        mkdir -p "$dir"
+        printf '%s\n' "$build_key" > "$dir/.build-key"
+    fi
+    mkdir -p "$prefix"
+    if [[ ! -f "$prefix/.openssl-complete" ]]; then
         mkdir -p "$dir/openssl"
         (cd "$dir/openssl" &&
-            "$SOURCES/openssl-3.5.4/Configure" "$target" no-shared no-tests no-apps --prefix="$prefix" --openssldir="$prefix/ssl" "$deployment" &&
+            "$SOURCES/openssl-4.1.1/Configure" "$target" no-shared no-tests no-apps --prefix="$prefix" --openssldir="$prefix/ssl" "$deployment" &&
             make -j"$JOBS" build_libs && make install_dev)
+        touch "$prefix/.openssl-complete"
     fi
     local common=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix"
         -DCMAKE_OSX_SYSROOT="$sdkpath" -DCMAKE_OSX_ARCHITECTURES="$arch"
@@ -45,17 +52,17 @@ build_slice() {
         -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_INCLUDE_DIR="$prefix/include"
         -DOPENSSL_SSL_LIBRARY="$prefix/lib/libssl.a" -DOPENSSL_CRYPTO_LIBRARY="$prefix/lib/libcrypto.a")
     export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
-    cmake -S "$SOURCES/nghttp2-1.67.1" -B "$dir/nghttp2" "${common[@]}" -DENABLE_LIB_ONLY=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON
+    cmake -S "$SOURCES/nghttp2-1.72.0" -B "$dir/nghttp2" "${common[@]}" -DENABLE_LIB_ONLY=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON
     cmake --build "$dir/nghttp2" -j "$JOBS"
     rm -f "$prefix"/lib/libnghttp2*.dylib
     cmake --install "$dir/nghttp2"
-    cmake -S "$SOURCES/nghttp3-1.13.1" -B "$dir/nghttp3" "${common[@]}" -DENABLE_LIB_ONLY=ON -DENABLE_SHARED_LIB=OFF -DENABLE_STATIC_LIB=ON
+    cmake -S "$SOURCES/nghttp3-1.20.0" -B "$dir/nghttp3" "${common[@]}" -DENABLE_LIB_ONLY=ON -DENABLE_SHARED_LIB=OFF -DENABLE_STATIC_LIB=ON
     cmake --build "$dir/nghttp3" -j "$JOBS"
     cmake --install "$dir/nghttp3"
-    cmake -S "$SOURCES/ngtcp2-1.16.0" -B "$dir/ngtcp2" "${common[@]}" -DENABLE_LIB_ONLY=ON -DENABLE_SHARED_LIB=OFF -DENABLE_STATIC_LIB=ON -DENABLE_OPENSSL=ON -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=ON
+    cmake -S "$SOURCES/ngtcp2-1.27.0" -B "$dir/ngtcp2" "${common[@]}" -DENABLE_LIB_ONLY=ON -DENABLE_SHARED_LIB=OFF -DENABLE_STATIC_LIB=ON -DENABLE_OPENSSL=ON -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=ON
     cmake --build "$dir/ngtcp2" -j "$JOBS"
     cmake --install "$dir/ngtcp2"
-    cmake -S "$SOURCES/curl-8.17.0" -B "$dir/curl" "${common[@]}" -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_CURL_EXE=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DCURL_USE_OPENSSL=ON -DUSE_APPLE_SECTRUST=ON -DUSE_NGTCP2=ON -DUSE_NGHTTP2=ON -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=ON -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_USE_LIBSSH=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DHAVE_PIPE2=0 -DUSE_LIBIDN2=OFF -DUSE_APPLE_IDN=ON -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON
+    cmake -S "$SOURCES/curl-8.24.0" -B "$dir/curl" "${common[@]}" -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_CURL_EXE=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DCURL_USE_OPENSSL=ON -DUSE_APPLE_SECTRUST=ON -DUSE_NGTCP2=ON -DUSE_NGHTTP2=ON -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=ON -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_USE_LIBSSH=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DHAVE_PIPE2=0 -DUSE_LIBIDN2=OFF -DUSE_APPLE_IDN=ON -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON
     cmake --build "$dir/curl" -j "$JOBS"
     cmake --install "$dir/curl"
     libtool -static -o "$dir/libNativeCurlCore.a" "$prefix/lib/libcurl.a" "$prefix/lib/libnghttp2.a" "$prefix/lib/libnghttp3.a" "$prefix/lib/libngtcp2.a" "$prefix/lib/libngtcp2_crypto_ossl.a" "$prefix/lib/libssl.a" "$prefix/lib/libcrypto.a"

@@ -234,7 +234,7 @@ jobs:
             echo 'This release contains native libraries for development builds. End users can ignore it.'
             echo
             echo '## Dependencies'
-            awk '/^fetch / { name = $2; sub(/\.tar\.(gz|xz)$/, "", name); print "- " name }' scripts/build_native_curl.sh
+            awk '/^fetch / { name = $2; sub(/\.tar\.(gz|xz|bz2)$/, "", name); print "- " name }' scripts/build_native_curl.sh
             echo
             echo "NativeCurlCore.xcframework.zip SHA-256: $CHECKSUM"
           } > "$notes"
