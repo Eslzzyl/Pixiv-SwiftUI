@@ -8,8 +8,8 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "NativeCurlCore",
-            url: "https://github.com/Eslzzyl/Pixiv-SwiftUI/releases/download/native-0.1.1/NativeCurlCore.xcframework.zip",
-            checksum: "bce624693a6b97d91bc70acf5a7fd20e0f9265f5d09a38385c49cfcac182f781"
+            url: "https://github.com/Eslzzyl/Pixiv-SwiftUI/releases/download/native-0.1.2/NativeCurlCore.xcframework.zip",
+            checksum: "bb25cbfb7665c233edcb3c2dbb0fe81cdd6c9af9cab09985b0b8907b7c4fb601"
         ),
         .target(
             name: "NativeCurl",
