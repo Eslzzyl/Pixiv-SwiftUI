@@ -17,6 +17,7 @@ struct NovelDetailInfoSection: View {
 
     @State private var isFollowLoading = false
     @State private var editingTag: TagCustomizationTarget?
+    @State private var pendingFavoriteTagRemoval: String?
     @Environment(ToastPresenter.self) private var toast
 
     @Environment(\.dismiss) private var dismiss
@@ -446,6 +447,11 @@ struct NovelDetailInfoSection: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
+                        FavoriteTagContextMenuItem(
+                            tagName: tag.name,
+                            requestRemoval: { pendingFavoriteTagRemoval = $0 }
+                        )
+
                         Button(action: {
                             copyToClipboard(tag.name)
                         }) {
@@ -466,6 +472,7 @@ struct NovelDetailInfoSection: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .favoriteTagRemovalConfirmation(pendingTag: $pendingFavoriteTagRemoval)
         .sheet(item: $editingTag) { target in
             NavigationStack {
                 TagCustomizationEditor(

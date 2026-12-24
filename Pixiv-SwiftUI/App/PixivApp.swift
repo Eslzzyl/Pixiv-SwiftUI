@@ -73,6 +73,9 @@ struct PixivApp: App {
                     LogStore.shared.markSessionActive()
                 case .background:
                     AppLog.general.info("scenePhase: background")
+                    if !initializer.isLaunching {
+                        FavoriteTagsStore.shared.cancelChecks()
+                    }
                     LogStore.shared.flush()
                     LogStore.shared.markSessionSuspended()
                 case .inactive:

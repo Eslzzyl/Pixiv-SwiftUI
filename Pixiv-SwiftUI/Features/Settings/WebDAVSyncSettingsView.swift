@@ -37,7 +37,7 @@ struct WebDAVSyncSettingsView: View {
             }
             Button("取消", role: .cancel) { }
         } message: {
-            Text("将恢复安全设置、个人标签与别名、屏蔽/过滤数据、搜索历史以及小说阅读进度。本机现有个人标签 \(TagCustomizationStore.shared.records.count) 项。备份含个人标签字段时会覆盖这些条目；旧备份保留本机个人标签。")
+            Text(String(localized: "将恢复安全设置、个人标签与别名、屏蔽/过滤数据、收藏标签、搜索历史以及小说阅读进度。本机现有个人标签 \(TagCustomizationStore.shared.records.count) 项。备份含个人标签字段时会覆盖这些条目；旧备份保留本机个人标签。"))
         }
         .onChange(of: syncStore.showSuccessToast) { _, newValue in
             if newValue {
@@ -134,7 +134,7 @@ struct WebDAVSyncSettingsView: View {
     private var safetySection: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                Label("会同步：安全设置子集、个人标签与别名、屏蔽/过滤数据、搜索历史、小说阅读进度与阅读器设置", systemImage: "checkmark.circle")
+                Label(String(localized: "会同步：安全设置子集、个人标签与别名、屏蔽/过滤数据、收藏标签、搜索历史、小说阅读进度与阅读器设置"), systemImage: "checkmark.circle")
                 Label("不会同步：Pixiv token、Cookie、密码、翻译 API Key、下载路径、下载任务、图片缓存", systemImage: "lock.slash")
             }
             .font(.footnote)

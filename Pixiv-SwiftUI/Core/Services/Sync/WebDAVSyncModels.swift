@@ -142,10 +142,15 @@ struct WebDAVSyncSafeSettingsPayload: Codable, Sendable {
     let vlmDetail: String
     let tagTranslationDisplayMode: Int
     let tagCustomizations: [TagCustomizationRecord]?
+    let favoriteTags: [FavoriteTagRecord]?
     let defaultTab: String
     let checkUpdateOnLaunch: Bool
 
-    init(setting: UserSetting, tagCustomizations: [TagCustomizationRecord]? = nil) {
+    init(
+        setting: UserSetting,
+        tagCustomizations: [TagCustomizationRecord]? = nil,
+        favoriteTags: [FavoriteTagRecord]? = nil
+    ) {
         self.pictureQuality = setting.pictureQuality
         self.mangaQuality = setting.mangaQuality
         self.feedPreviewQuality = setting.feedPreviewQuality
@@ -197,6 +202,7 @@ struct WebDAVSyncSafeSettingsPayload: Codable, Sendable {
         self.vlmDetail = setting.vlmDetail
         self.tagTranslationDisplayMode = setting.tagTranslationDisplayMode
         self.tagCustomizations = tagCustomizations
+        self.favoriteTags = favoriteTags
         self.defaultTab = setting.defaultTab
         self.checkUpdateOnLaunch = setting.checkUpdateOnLaunch
     }

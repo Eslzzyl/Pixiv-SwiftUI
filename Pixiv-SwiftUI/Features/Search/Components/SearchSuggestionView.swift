@@ -10,6 +10,7 @@ struct SearchSuggestionView: View {
     var copyToClipboard: (String) -> Void
     var addBlockedTag: (String, String?) -> Void
     @State private var editingTag: TagCustomizationTarget?
+    @State private var pendingFavoriteTagRemoval: String?
 
     var body: some View {
         Group {
@@ -94,6 +95,11 @@ struct SearchSuggestionView: View {
                         }
                     }
                     .contextMenu {
+                        FavoriteTagContextMenuItem(
+                            tagName: tag.tagName,
+                            requestRemoval: { pendingFavoriteTagRemoval = $0 }
+                        )
+
                         Button {
                             copyToClipboard(tag.tagName)
                         } label: {
@@ -122,6 +128,7 @@ struct SearchSuggestionView: View {
             }
         }
         }
+        .favoriteTagRemovalConfirmation(pendingTag: $pendingFavoriteTagRemoval)
         .sheet(item: $editingTag) { target in
             NavigationStack {
                 TagCustomizationEditor(

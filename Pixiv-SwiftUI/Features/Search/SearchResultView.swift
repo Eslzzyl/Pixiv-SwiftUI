@@ -9,9 +9,12 @@ struct SearchResultView: View {
     @State private var vm: SearchResultViewModel
     @State private var selectedTab = 0
     @State private var searchTask: Task<Void, Never>?
+    @State private var favoriteTagsStore = FavoriteTagsStore.shared
+    @State private var pendingFavoriteTagRemoval: String?
     @Environment(UserSettingStore.self) var settingStore
     @Environment(AccountStore.self) var accountStore
     @Environment(ThemeManager.self) var themeManager
+    @Environment(ToastPresenter.self) private var toast
     @Environment(\.dismiss) private var dismiss
     let instanceId = UUID()
 
@@ -25,6 +28,42 @@ struct SearchResultView: View {
         #else
         12
         #endif
+    }
+
+    private var favoriteTagName: String? {
+        let candidate = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !candidate.isEmpty,
+              !candidate.contains(where: \.isWhitespace),
+              !candidate.hasPrefix("-"),
+              candidate.caseInsensitiveCompare("OR") != .orderedSame
+        else {
+            return nil
+        }
+        if let originalWord {
+            let original = originalWord.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !original.isEmpty,
+                  !original.contains(where: \.isWhitespace),
+                  !original.hasPrefix("-"),
+                  original.caseInsensitiveCompare("OR") != .orderedSame
+            else {
+                return nil
+            }
+        }
+        return candidate
+    }
+
+    private func toggleFavoriteTag(_ tagName: String) {
+        if favoriteTagsStore.isFavorite(tagName) {
+            pendingFavoriteTagRemoval = tagName
+            return
+        }
+
+        do {
+            try favoriteTagsStore.add(tagName: tagName)
+            toast.show(String(localized: "已收藏标签"))
+        } catch {
+            toast.show(error.localizedDescription)
+        }
     }
 
     private func scheduleSearch(_ operation: @escaping @MainActor () async -> Void) {
@@ -150,6 +189,28 @@ struct SearchResultView: View {
 
     @ToolbarContentBuilder
     private var searchToolbar: some ToolbarContent {
+        if selectedTab == 0,
+           vm.filterState.searchTarget != .titleAndCaption,
+           let favoriteTagName {
+            ToolbarItem {
+                Button {
+                    toggleFavoriteTag(favoriteTagName)
+                } label: {
+                    Label(
+                        favoriteTagsStore.isFavorite(favoriteTagName)
+                            ? String(localized: "取消收藏标签")
+                            : String(localized: "收藏标签"),
+                        systemImage: favoriteTagsStore.isFavorite(favoriteTagName) ? "tag.slash" : "tag"
+                    )
+                }
+                .accessibilityLabel(
+                    favoriteTagsStore.isFavorite(favoriteTagName)
+                        ? String(localized: "取消收藏标签")
+                        : String(localized: "收藏标签")
+                )
+            }
+        }
+
         if selectedTab == 0 {
             ToolbarItemGroup(placement: .primaryAction) {
                 SearchFiltersButton(filterState: $vm.filterState)
@@ -243,6 +304,7 @@ struct SearchResultView: View {
             }
             .onFilterSettingsChange(from: settingStore, perform: vm.recalculateFilteredResults)
         }
+        .favoriteTagRemovalConfirmation(pendingTag: $pendingFavoriteTagRemoval)
     }
 }
 

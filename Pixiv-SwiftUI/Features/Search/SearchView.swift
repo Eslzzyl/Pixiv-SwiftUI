@@ -24,6 +24,7 @@ struct SearchView: View {
     @State private var pendingResolutionOriginalQuery = ""
     @State private var pendingResolutionIndex = 0
     @State private var editingTag: TagCustomizationTarget?
+    @State private var pendingFavoriteTagRemoval: String?
     var accountStore: AccountStore = .shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -81,6 +82,12 @@ struct SearchView: View {
                 }
                 .onSubmit(of: .search, submitSearch)
             .toolbar {
+                ToolbarItem {
+                    NavigationLink(value: PixivNavigationRoute.favoriteTags) {
+                        Label(String(localized: "收藏标签"), systemImage: "tag")
+                    }
+                    .accessibilityLabel(String(localized: "收藏标签"))
+                }
                 if accountStore.isLoggedIn {
                     ToolbarItem {
                         Button(action: {
@@ -139,6 +146,7 @@ struct SearchView: View {
                 }
             }
             .toast(isPresented: $showBlockToast, message: String(localized: "已屏蔽 Tag"))
+            .favoriteTagRemovalConfirmation(pendingTag: $pendingFavoriteTagRemoval)
             .toast(isPresented: $vm.show404Error, message: vm.errorMessage)
             .toast(isPresented: $vm.showSauceToast, message: vm.sauceToastMessage)
             .sheet(isPresented: $showProfilePanel.preservingSheetPresentation(while: scenePhase)) {
@@ -370,6 +378,13 @@ struct SearchView: View {
                                 }
                             }
                             .contextMenu {
+                                if vm.isSingleSearchTerm(tag.name) {
+                                    FavoriteTagContextMenuItem(
+                                        tagName: tag.name,
+                                        requestRemoval: { pendingFavoriteTagRemoval = $0 }
+                                    )
+                                }
+
                                 Button(action: {
                                     copyToClipboard(tag.name)
                                 }) {
@@ -529,6 +544,11 @@ struct SearchView: View {
                                             }
                                         }
                                         .contextMenu {
+                                            FavoriteTagContextMenuItem(
+                                                tagName: tag.tag,
+                                                requestRemoval: { pendingFavoriteTagRemoval = $0 }
+                                            )
+
                                             Button(action: {
                                                 copyToClipboard(tag.tag)
                                             }) {

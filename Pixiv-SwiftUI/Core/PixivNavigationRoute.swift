@@ -27,6 +27,7 @@ enum PixivNavigationRoute: Hashable {
     case followingList(userID: String)
     case recommendedArtists
     case novelList(NovelListType)
+    case favoriteTags
     case deletedBookmark(illustID: Int, ownerID: String)
     case profile(ProfileDestination)
 }

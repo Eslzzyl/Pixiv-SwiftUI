@@ -39,6 +39,9 @@ final class DataContainer {
             CachedIllust.self,
             TaskPersist.self,
             BookmarkCache.self,
+            FavoriteTagPersist.self,
+            FavoriteTagCheckPersist.self,
+            FavoriteTagIllustPersist.self,
         ])
 
         let modelConfiguration = ModelConfiguration(

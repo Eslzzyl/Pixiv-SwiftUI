@@ -113,9 +113,15 @@ final class WebDAVSyncService {
         guard customizations.isLoaded else {
             throw customizations.error ?? AppError.databaseError(String(localized: "个人标签数据读取失败"))
         }
+        let favoriteTagsStore = FavoriteTagsStore.shared
+        guard favoriteTagsStore.isLoaded else {
+            throw favoriteTagsStore.error
+                ?? AppError.databaseError(String(localized: "收藏标签数据读取失败"))
+        }
         let settingsPayload = WebDAVSyncSafeSettingsPayload(
             setting: userSettingStore.userSetting,
-            tagCustomizations: customizations.records
+            tagCustomizations: customizations.records,
+            favoriteTags: favoriteTagsStore.favorites
         )
         let mutePayload = WebDAVSyncMutePayload(
             blockedTags: userSettingStore.blockedTags,
@@ -268,6 +274,9 @@ final class WebDAVSyncService {
         try userSettingStore.saveSetting()
         if let customizations = payload.tagCustomizations {
             try TagCustomizationStore.shared.replaceAll(customizations)
+        }
+        if let favoriteTags = payload.favoriteTags {
+            try FavoriteTagsStore.shared.replaceAll(favoriteTags)
         }
         ThemeManager.shared.applyThemeMode()
     }

@@ -63,6 +63,7 @@ final class AppInitializer {
             await aStore.refreshTokenIfExpired()
         }
 
+        FavoriteTagsStore.shared.activate(accountID: aStore.isLoggedIn ? aStore.currentUserId : nil)
         await ImageCacheSettingsStore.shared.apply()
         await NovelFontStore.shared.load()
 

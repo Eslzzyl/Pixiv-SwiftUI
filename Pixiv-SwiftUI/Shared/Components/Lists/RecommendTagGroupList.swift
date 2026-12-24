@@ -4,6 +4,7 @@ struct RecommendTagGroupList: View {
     let tagGroups: [RecommendByTagGroup]
     let isLoading: Bool
     @State private var editingTag: TagCustomizationTarget?
+    @State private var pendingFavoriteTagRemoval: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -27,6 +28,11 @@ struct RecommendTagGroupList: View {
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
+                                FavoriteTagContextMenuItem(
+                                    tagName: group.tag,
+                                    requestRemoval: { pendingFavoriteTagRemoval = $0 }
+                                )
+
                                 Button {
                                     editingTag = TagCustomizationTarget(
                                         tagName: group.tag,
@@ -43,6 +49,7 @@ struct RecommendTagGroupList: View {
                 .transition(.opacity.animation(.easeInOut(duration: 0.25)))
             }
         }
+        .favoriteTagRemovalConfirmation(pendingTag: $pendingFavoriteTagRemoval)
         .sheet(item: $editingTag) { target in
             NavigationStack {
                 TagCustomizationEditor(

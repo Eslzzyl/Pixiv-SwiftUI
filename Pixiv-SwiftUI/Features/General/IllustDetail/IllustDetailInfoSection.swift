@@ -452,6 +452,7 @@ private struct IllustDetailTagsSection: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(ToastPresenter.self) private var toast
     @State private var editingTag: TagCustomizationTarget?
+    @State private var pendingFavoriteTagRemoval: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -492,6 +493,11 @@ private struct IllustDetailTagsSection: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
+                        FavoriteTagContextMenuItem(
+                            tagName: tag.name,
+                            requestRemoval: { pendingFavoriteTagRemoval = $0 }
+                        )
+
                         Button(action: { copyToClipboard(tag.name) }) {
                             Label(String(localized: "复制 tag"), systemImage: "doc.on.doc")
                         }
@@ -509,6 +515,7 @@ private struct IllustDetailTagsSection: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .favoriteTagRemovalConfirmation(pendingTag: $pendingFavoriteTagRemoval)
         .sheet(item: $editingTag) { target in
             NavigationStack {
                 TagCustomizationEditor(

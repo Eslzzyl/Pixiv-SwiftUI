@@ -17,6 +17,7 @@ final class IllustDetailViewModel {
     var isSaving = false
     var ugoiraStore: UgoiraStore?
     var detailFetched = false
+    private(set) var loadedDetailAccountID: String?
 
     let relatedStore: RelatedIllustStore
 
@@ -113,6 +114,9 @@ final class IllustDetailViewModel {
                     illust.metaPages = detail.metaPages
                     illust.metaSinglePage = detail.metaSinglePage
                     illust.caption = detail.caption
+                    if detail.visible && !detail.isMuted && self.accountStore.isLoggedIn {
+                        self.loadedDetailAccountID = self.accountStore.currentUserId
+                    }
                     self.preloadDetailPages(around: self.preloadPage)
                 }
             } catch {
@@ -379,6 +383,7 @@ final class IllustDetailViewModel {
         requestGeneration &+= 1
         pagePreloader.cancelAll()
         detailFetched = false
+        loadedDetailAccountID = nil
         relatedStore.reset()
         authorLatestIllusts = []
         isLoadingAuthorLatestIllusts = false

@@ -110,6 +110,8 @@ private struct PixivNavigationDestination: View {
             RecommendedUsersListView()
         case .novelList(let listType):
             NovelListPage(listType: listType)
+        case .favoriteTags:
+            FavoriteTagsView()
         case .deletedBookmark(let illustID, let ownerID):
             if let cache = BookmarkCacheStore.shared.getCacheRecord(illustId: illustID, ownerId: ownerID) {
                 DeletedBookmarkDetailView(cache: cache)

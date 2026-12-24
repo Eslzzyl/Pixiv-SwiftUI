@@ -21,6 +21,7 @@ struct IllustDetailView: View {
     @Binding var showPagesWaterfall: Bool
     private var isCurrent: Bool { viewModel != nil }
     @State private var isCommentsPanelPresented = false
+    @State private var isDetailVisible = false
     @State private var isFullscreen = false
     #if os(iOS)
     @State private var sources = ViewerSources()
@@ -42,6 +43,21 @@ struct IllustDetailView: View {
         #else
         true
         #endif
+    }
+
+    private func markFavoriteReadIfVisible() {
+        guard isDetailVisible,
+              let loadedAccountID = viewModel?.loadedDetailAccountID,
+              accountStore.isLoggedIn,
+              loadedAccountID == accountStore.currentUserId else { return }
+        do {
+            try FavoriteTagsStore.shared.markRead(
+                illustIDs: [illust.id],
+                accountID: loadedAccountID
+            )
+        } catch {
+            toast.show(error.localizedDescription)
+        }
     }
 
     var body: some View {
@@ -154,6 +170,19 @@ struct IllustDetailView: View {
                     viewModel.ugoiraStore = UgoiraStore(illustId: illust.id, expiration: .hours(1))
                 }
                 try? illustStore.recordGlance(illust.id, illust: illust)
+            }
+            .onAppear {
+                isDetailVisible = true
+                markFavoriteReadIfVisible()
+            }
+            .onDisappear {
+                isDetailVisible = false
+            }
+            .onChange(of: viewModel?.loadedDetailAccountID) { _, _ in
+                markFavoriteReadIfVisible()
+            }
+            .onChange(of: illust.id) { _, _ in
+                markFavoriteReadIfVisible()
             }
             .onChange(of: currentPage) { _, newPage in
                 viewModel?.preloadDetailPages(around: newPage)

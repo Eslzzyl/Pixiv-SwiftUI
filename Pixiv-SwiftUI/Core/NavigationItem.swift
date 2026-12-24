@@ -10,6 +10,7 @@ enum NavigationItem: String, CaseIterable, Identifiable, Hashable {
 
     case history
     case downloads
+    case favoriteTags
 
     var id: String { self.rawValue }
 
@@ -23,6 +24,7 @@ enum NavigationItem: String, CaseIterable, Identifiable, Hashable {
         case .novel: return String(localized: "小说")
         case .history: return String(localized: "历史")
         case .downloads: return String(localized: "下载")
+        case .favoriteTags: return String(localized: "收藏标签")
         }
     }
 
@@ -36,6 +38,7 @@ enum NavigationItem: String, CaseIterable, Identifiable, Hashable {
         case .novel: return "book"
         case .history: return "clock"
         case .downloads: return "arrow.down.circle"
+        case .favoriteTags: return "tag"
         }
     }
 
@@ -64,6 +67,10 @@ enum NavigationItem: String, CaseIterable, Identifiable, Hashable {
             LazyView(PixivNavigationStack {
                 DownloadTasksView()
             })
+        case .favoriteTags:
+            LazyView(PixivNavigationStack {
+                FavoriteTagsView()
+            })
         }
     }
 
@@ -84,6 +91,6 @@ enum NavigationItem: String, CaseIterable, Identifiable, Hashable {
     }
 
     static var secondaryItems: [NavigationItem] {
-        [.history, .downloads]
+        [.history, .downloads, .favoriteTags]
     }
 }
