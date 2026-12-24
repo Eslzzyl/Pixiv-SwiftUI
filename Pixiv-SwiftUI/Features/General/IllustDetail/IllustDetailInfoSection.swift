@@ -434,7 +434,7 @@ private struct IllustDetailActionButtons: View {
         let requestGeneration = accountStore.accountGeneration
         let requestUserId = accountStore.currentUserId
         Task {
-            await BookmarkActionService.shared.toggleBookmark(
+            _ = await BookmarkActionService.shared.toggleBookmark(
                 illust: illust,
                 isPrivate: isPrivate,
                 forceUnbookmark: forceUnbookmark
