@@ -11,6 +11,13 @@ import AppKit
 @MainActor
 @Observable
 final class DownloadStore {
+    enum EnqueueResult {
+        case added
+        case waiting
+        case downloading
+        case paused
+    }
+
     static let shared = DownloadStore()
 
     var tasks: [DownloadTask] = []
@@ -60,44 +67,30 @@ final class DownloadStore {
         tasks.filter { $0.status == .failed }
     }
 
-    func addTask(_ illust: Illusts, quality: Int, customSaveURL: URL? = nil) async {
-        let task = DownloadTask.from(illust: illust, quality: quality)
-        var newTask = task
-        newTask.customSaveURL = customSaveURL
-
-        if let existingIndex = tasks.firstIndex(where: { $0.illustId == illust.id && $0.status != .completed }) {
-            if tasks[existingIndex].status == .completed {
-                let retryTask = DownloadTask(
-                    id: UUID(),
-                    illustId: illust.id,
-                    title: illust.title,
-                    authorName: illust.user.name,
-                    pageCount: illust.pageCount,
-                    imageURLs: task.imageURLs,
-                    quality: quality,
-                    status: .waiting,
-                    customSaveURL: customSaveURL
-                )
-                tasks.append(retryTask)
-                saveTasks()
-                await processQueue()
-            }
-        } else {
-            tasks.append(newTask)
-            saveTasks()
-            await processQueue()
-        }
+    func addTask(_ illust: Illusts, quality: Int, customSaveURL: URL? = nil) async -> EnqueueResult {
+        var task = DownloadTask.from(illust: illust, quality: quality)
+        task.customSaveURL = customSaveURL
+        return await enqueueIllustTask(task)
     }
 
-    func addUgoiraTask(_ illust: Illusts, customSaveURL: URL? = nil) async {
-        guard !tasks.contains(where: {
-            $0.illustId == illust.id && $0.contentType == .ugoira && $0.status != .completed && $0.status != .failed
-        }) else { return }
+    func addUgoiraTask(_ illust: Illusts, customSaveURL: URL? = nil) async -> EnqueueResult {
         var task = DownloadTask.fromUgoira(illust: illust)
         task.customSaveURL = customSaveURL
-        tasks.append(task)
-        saveTasks()
-        await processQueue()
+        return await enqueueIllustTask(task)
+    }
+
+    private func enqueueIllustTask(_ task: DownloadTask) async -> EnqueueResult {
+        for existing in tasks where existing.illustId == task.illustId && existing.contentType == task.contentType {
+            switch existing.status {
+            case .waiting: return .waiting
+            case .downloading: return .downloading
+            case .paused: return .paused
+            case .completed, .failed: continue
+            }
+        }
+
+        await addTask(task)
+        return .added
     }
 
     func addTask(_ task: DownloadTask) async {

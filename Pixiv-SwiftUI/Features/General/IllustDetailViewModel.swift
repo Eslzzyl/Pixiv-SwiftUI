@@ -268,38 +268,37 @@ final class IllustDetailViewModel {
     // MARK: - Save (iOS)
 
     func saveIllust() async {
-        guard !isSaving else { return }
-        isSaving = true
-        defer { isSaving = false }
-
-        if isUgoira {
-            await saveUgoira()
-        } else {
-            let quality = userSettingStore.userSetting.downloadQuality
-            await DownloadStore.shared.addTask(illust, quality: quality)
-        }
-        showToast?(String(localized: "已添加到下载队列"))
-    }
-
-    func saveUgoira() async {
-        AppLog.illust.debug("开始保存动图: \(self.illust.id)")
-        await DownloadStore.shared.addUgoiraTask(illust)
+        await enqueueSave()
     }
 
     // MARK: - Save (macOS)
 
     func performSave(to url: URL) async {
+        await enqueueSave(customSaveURL: url)
+    }
+
+    private func enqueueSave(customSaveURL: URL? = nil) async {
         guard !isSaving else { return }
         isSaving = true
         defer { isSaving = false }
 
+        let result: DownloadStore.EnqueueResult
         if isUgoira {
-            await DownloadStore.shared.addUgoiraTask(illust, customSaveURL: url)
+            AppLog.illust.debug("开始保存动图: \(self.illust.id)")
+            result = await DownloadStore.shared.addUgoiraTask(illust, customSaveURL: customSaveURL)
         } else {
             let quality = userSettingStore.userSetting.downloadQuality
-            await DownloadStore.shared.addTask(illust, quality: quality, customSaveURL: url)
+            result = await DownloadStore.shared.addTask(illust, quality: quality, customSaveURL: customSaveURL)
         }
-        showToast?(String(localized: "已添加到下载队列"))
+
+        let message: String
+        switch result {
+        case .added: message = String(localized: "已添加到下载队列")
+        case .waiting: message = String(localized: "等待中")
+        case .downloading: message = String(localized: "正在下载")
+        case .paused: message = String(localized: "已暂停")
+        }
+        showToast?(message)
     }
 
     func isMultiPageSave() -> Bool {
