@@ -16,6 +16,7 @@ struct NovelDetailInfoSection: View {
     @Binding var isCommentsPanelPresented: Bool
 
     @State private var isFollowLoading = false
+    @State private var editingTag: TagCustomizationTarget?
     @Environment(ToastPresenter.self) private var toast
 
     @Environment(\.dismiss) private var dismiss
@@ -404,9 +405,30 @@ struct NovelDetailInfoSection: View {
 
     private var tagsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(String(localized: "标签"))
-                .font(.headline)
-                .foregroundColor(.secondary)
+            HStack(spacing: 8) {
+                Text(String(localized: "标签"))
+                    .font(.headline)
+                    .foregroundColor(.secondary)
+
+                Menu {
+                    ForEach(novel.tags, id: \.name) { tag in
+                        Button {
+                            editingTag = TagCustomizationTarget(
+                                tagName: tag.name,
+                                officialTranslation: tag.translatedName
+                            )
+                        } label: {
+                            Text(tag.name)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "编辑标签译文与别名"))
+                .accessibilityLabel(String(localized: "编辑标签译文与别名"))
+            }
 
             FlowLayout(
                 spacing: 6,
@@ -443,6 +465,14 @@ struct NovelDetailInfoSection: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .sheet(item: $editingTag) { target in
+            NavigationStack {
+                TagCustomizationEditor(
+                    tagName: target.tagName,
+                    officialTranslation: target.officialTranslation
+                )
+            }
         }
     }
 

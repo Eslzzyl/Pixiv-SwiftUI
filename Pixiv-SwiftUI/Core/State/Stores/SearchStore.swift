@@ -12,6 +12,7 @@ class SearchStore {
         didSet {
             guard oldValue != searchText else { return }
             if !suggestions.isEmpty { suggestions = [] }
+            suggestionRequest &+= 1
             searchTextSubject.send(searchText)
         }
     }
@@ -34,6 +35,7 @@ class SearchStore {
     private let recommendedTagsExpiration: CacheExpiration = .hours(1)
     private var requestGeneration: UInt = 0
     private var tagRequest: UInt = 0
+    private var suggestionRequest: UInt = 0
 
     private var historyKey: String {
         let userId = authSession.currentUserId
@@ -61,6 +63,16 @@ class SearchStore {
                 }
             }
             .store(in: &cancellables)
+
+        NotificationCenter.default.addObserver(
+            forName: .tagCustomizationsDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refreshSuggestions()
+            }
+        }
 
         NotificationCenter.default.addObserver(
             forName: .accountDidChange,
@@ -192,8 +204,8 @@ class SearchStore {
         let requestGeneration = self.requestGeneration
         let requestAccountGeneration = authSession.accountGeneration
         let requestUserId = authSession.currentUserId
-        let tagsKey = CacheManager.recommendedTagsKey(userId: requestUserId)
-        let groupsKey = CacheManager.recommendByTagGroupsKey(userId: requestUserId)
+        let tagsKey = CacheManager.recommendedTagsKey(userId: requestUserId) + "_raw_translations_v2"
+        let groupsKey = CacheManager.recommendByTagGroupsKey(userId: requestUserId) + "_raw_translations_v2"
 
         if !forceRefresh,
            let cachedTags: [TrendTag] = cache.get(forKey: tagsKey),
@@ -260,8 +272,7 @@ class SearchStore {
                     }
                     guard !illusts.isEmpty else { return nil }
                     let officialTrans = translations[tag.tag]?.zh ?? translations[tag.tag]?.en
-                    let translatedName = TagTranslationService.shared.getDisplayTranslation(for: tag.tag, officialTranslation: officialTrans)
-                    return RecommendByTagGroup(tag: tag.tag, translatedName: translatedName, illusts: illusts)
+                    return RecommendByTagGroup(tag: tag.tag, translatedName: officialTrans, illusts: illusts)
                 }
             }
             self.recommendByTagGroups = newRecommendByTagGroups
@@ -278,8 +289,6 @@ class SearchStore {
                 guard let thumb = thumbnailMap[idString] else { return nil }
 
                 let officialTrans = translations[tag.tag]?.zh ?? translations[tag.tag]?.en
-                let translatedName = TagTranslationService.shared.getDisplayTranslation(for: tag.tag, officialTranslation: officialTrans)
-
                 let trendIllust = TrendTagIllust(
                     id: Int(thumb.id) ?? 0,
                     title: thumb.title,
@@ -294,7 +303,7 @@ class SearchStore {
 
                 return TrendTag(
                     tag: tag.tag,
-                    translatedName: translatedName,
+                    translatedName: officialTrans,
                     illust: trendIllust
                 )
             }
@@ -310,15 +319,32 @@ class SearchStore {
         }
     }
 
+    func refreshSuggestions() {
+        suggestionRequest &+= 1
+        guard let word = activeSuggestionToken(in: searchText) else {
+            suggestions = []
+            return
+        }
+        suggestions = TagTranslationService.shared.searchTags(query: word, limit: 30)
+        Task { await fetchSuggestions(word: word) }
+    }
+
     private func fetchSuggestions(word: String) async {
+        suggestionRequest &+= 1
+        let request = suggestionRequest
         let generation = requestGeneration
+        let revision = TagCustomizationStore.shared.revision
+        suggestions = TagTranslationService.shared.searchTags(query: word, limit: 30)
         let matches = await suggestionManager.fetchSuggestions(query: word)
-        guard generation == requestGeneration, word == activeSuggestionToken(in: searchText) else { return }
+        guard request == suggestionRequest, generation == requestGeneration,
+              revision == TagCustomizationStore.shared.revision,
+              word == activeSuggestionToken(in: searchText) else { return }
         suggestions = matches
     }
 
     func clearMemoryCache() {
         requestGeneration &+= 1
+        suggestionRequest &+= 1
         self.trendTags = []
         self.recommendedSearchTags = []
         self.recommendByTagGroups = []

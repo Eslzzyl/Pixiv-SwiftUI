@@ -9,6 +9,7 @@ enum ProfileDestination: Hashable {
     case downloadTasks
     case blockSettings
     case translationSettings
+    case tagCustomizationSettings
     case syncSettings
     case downloadSettings
     case networkSettings

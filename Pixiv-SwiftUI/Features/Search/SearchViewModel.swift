@@ -53,6 +53,20 @@ final class SearchViewModel {
         !query.contains(where: \.isWhitespace)
     }
 
+    func resolveDirectSearch(_ text: String) -> TagQueryResolver.Resolution {
+        TagQueryResolver(
+            canonicalLookup: { TagTranslationService.shared.canonicalTag(matching: $0) },
+            aliasLookup: { TagCustomizationStore.shared.matchingTags(for: $0) }
+        ).resolve(text)
+    }
+
+    func resolvedQuery(from resolution: TagQueryResolver.Resolution, choices: [Int: String]) -> String {
+        TagQueryResolver(
+            canonicalLookup: { TagTranslationService.shared.canonicalTag(matching: $0) },
+            aliasLookup: { TagCustomizationStore.shared.matchingTags(for: $0) }
+        ).resolve(resolution, choices: choices)
+    }
+
     // MARK: - Masonry Layout
 
     func trendTagHeight(_ tag: TrendTag) -> CGFloat {
@@ -96,7 +110,21 @@ final class SearchViewModel {
         translatedName: String? = nil,
         navigationRouter: PixivNavigationRouter
     ) {
-        let normalizedWord = normalizedSearchQuery(word)
+        performResolvedSearch(
+            query: word,
+            originalWord: nil,
+            translatedName: translatedName,
+            navigationRouter: navigationRouter
+        )
+    }
+
+    func performResolvedSearch(
+        query: String,
+        originalWord: String?,
+        translatedName: String? = nil,
+        navigationRouter: PixivNavigationRouter
+    ) {
+        let normalizedWord = normalizedSearchQuery(query)
         guard !normalizedWord.isEmpty else { return }
 
         store.addHistory(SearchTag(name: normalizedWord, translatedName: translatedName))
@@ -110,7 +138,16 @@ final class SearchViewModel {
             defaultSort: SearchSortOption(rawValue: userSettingStore.userSetting.defaultSearchSort) ?? .dateDesc
         )
 
-        navigationRouter.replace(with: .search(SearchResultTarget(word: normalizedWord, preloadToken: preloadToken)))
+        let normalizedOriginalWord = originalWord.map(normalizedSearchQuery)
+        navigationRouter.replace(
+            with: .search(
+                SearchResultTarget(
+                    word: normalizedWord,
+                    preloadToken: preloadToken,
+                    originalWord: normalizedOriginalWord
+                )
+            )
+        )
     }
 
     // MARK: - Pending Illust Loading

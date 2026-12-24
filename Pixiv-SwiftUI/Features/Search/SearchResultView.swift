@@ -3,6 +3,7 @@ import os.log
 
 struct SearchResultView: View {
     let word: String
+    let originalWord: String?
     let preloadToken: UUID?
     @State private var store: SearchResultStore
     @State private var vm: SearchResultViewModel
@@ -35,13 +36,15 @@ struct SearchResultView: View {
         }
     }
 
-    init(word: String, preloadToken: UUID?) {
+    init(word: String, preloadToken: UUID?, originalWord: String? = nil) {
         self.word = word
+        self.originalWord = originalWord
         self.preloadToken = preloadToken
         let storeInstance = SearchResultStore()
         _store = State(initialValue: storeInstance)
         _vm = State(initialValue: SearchResultViewModel(
             word: word,
+            originalWord: originalWord,
             preloadToken: preloadToken,
             store: storeInstance,
             settingStore: UserSettingStore.shared,
@@ -137,9 +140,9 @@ struct SearchResultView: View {
             UserFeedGrid(users: vm.filteredUsers, columnCount: columnCount)
             FeedFooter(pager: store.userPager, count: vm.filteredUsers.count) { manual in
                 if store.userPager.failedRefresh {
-                    await store.refreshUsers(word: word)
+                    await store.refreshUsers(word: vm.usersQuery)
                 } else {
-                    await store.loadMoreUsers(word: word, manual: manual)
+                    await store.loadMoreUsers(word: vm.usersQuery, manual: manual)
                 }
             }
         }

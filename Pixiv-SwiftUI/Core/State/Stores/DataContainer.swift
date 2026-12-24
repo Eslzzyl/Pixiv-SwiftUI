@@ -28,6 +28,7 @@ final class DataContainer {
             UserSetting.self,
 
             TranslationCache.self,
+            TagCustomization.self,
 
             BanIllustId.self,
             BanUserId.self,

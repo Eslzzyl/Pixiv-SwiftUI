@@ -2,11 +2,14 @@ import Foundation
 import os.log
 
 /// 标签翻译服务单例
+@MainActor
 final class TagTranslationService {
     static let shared = TagTranslationService()
 
     /// [tagName: [languageCode: translation]]
     private var translations: [String: [String: String]] = [:]
+    private var canonicalNames: [String: String] = [:]
+    private var observedCanonicalNames = Set<String>()
     private(set) var timestamp: String = ""
     private(set) var isLoaded: Bool = false
 
@@ -37,6 +40,9 @@ final class TagTranslationService {
         do {
             let tagTranslations = try JSONDecoder().decode(TagTranslations.self, from: data)
             self.translations = tagTranslations.tags
+            for name in translations.keys.sorted() {
+                canonicalNames[TagCustomizationStore.normalized(name)] = name
+            }
             self.timestamp = tagTranslations.timestamp
             self.isLoaded = true
             AppLog.tagTranslation.info("Successfully loaded \(self.translations.count) tag translations")
@@ -49,7 +55,27 @@ final class TagTranslationService {
     /// - Parameter tagName: 标签名称
     /// - Returns: 翻译文本，如果该语言无译文则返回 nil
     func preferredTranslation(for tagName: String) -> String? {
+        TagCustomizationStore.shared.record(for: tagName)?
+            .customTranslations[TagCustomizationStore.currentLanguageID] ?? bundledTranslation(for: tagName)
+    }
+
+    func bundledTranslation(for tagName: String) -> String? {
         translations[tagName]?[currentLanguageCode]
+    }
+
+    func rememberCanonicalTag(_ name: String) {
+        observedCanonicalNames.insert(name)
+        let normalized = TagCustomizationStore.normalized(name)
+        if canonicalNames[normalized] == nil { canonicalNames[normalized] = name }
+    }
+
+    func canonicalTag(matching text: String) -> String? {
+        if translations[text] != nil || observedCanonicalNames.contains(text)
+            || TagCustomizationStore.shared.record(for: text) != nil { return text }
+        let normalized = TagCustomizationStore.normalized(text)
+        return canonicalNames[normalized] ?? TagCustomizationStore.shared.records.first {
+            TagCustomizationStore.normalized($0.tagName) == normalized
+        }?.tagName
     }
 
     /// 处理元标签（如 xxx100users入り、xxx生誕祭）
@@ -112,6 +138,10 @@ final class TagTranslationService {
         case 1:
             return officialTranslation
         case 2:
+            if let customTranslation = TagCustomizationStore.shared.record(for: tagName)?
+                .customTranslations[TagCustomizationStore.currentLanguageID] {
+                return customTranslation
+            }
             if let metaTranslation = getMetaTagTranslation(for: tagName) {
                 return metaTranslation
             }
@@ -123,7 +153,7 @@ final class TagTranslationService {
 
     /// 检查当前系统语言下是否有该标签的翻译
     func hasTranslation(for tagName: String) -> Bool {
-        translations[tagName]?[currentLanguageCode] != nil
+        preferredTranslation(for: tagName) != nil
     }
 
     /// 搜索标签（支持 tag 名和当前语言翻译双向搜索）
@@ -132,67 +162,50 @@ final class TagTranslationService {
     ///   - limit: 最大返回数量
     /// - Returns: 统一搜索建议数组
     func searchTags(query: String, limit: Int = 20) -> [UnifiedSearchSuggestion] {
-        guard !query.isEmpty else { return [] }
+        let normalizedQuery = TagCustomizationStore.normalized(query)
+        guard !normalizedQuery.isEmpty, limit > 0 else { return [] }
+        var matches: [String: UnifiedSearchSuggestion] = [:]
 
-        let lowercasedQuery = query.lowercased()
-        var exactMatches: [UnifiedSearchSuggestion] = []
-        var prefixMatches: [UnifiedSearchSuggestion] = []
-        var containsMatches: [UnifiedSearchSuggestion] = []
-        var seenTags = Set<String>()
-
-        for (tagName, langDict) in translations {
-            let lowercasedTagName = tagName.lowercased()
-            let translation = langDict[currentLanguageCode]
-            let lowercasedTranslation = translation?.lowercased() ?? ""
-
-            var matchType: TagMatchType?
-
-            if lowercasedTagName == lowercasedQuery {
-                matchType = .exactName
-            } else if lowercasedTranslation == lowercasedQuery {
-                matchType = .exactTranslation
-            } else if lowercasedTagName.hasPrefix(lowercasedQuery) {
-                matchType = .prefixName
-            } else if lowercasedTranslation.hasPrefix(lowercasedQuery) {
-                matchType = .prefixTranslation
-            } else if lowercasedTagName.contains(lowercasedQuery) {
-                matchType = .containsName
-            } else if lowercasedTranslation.contains(lowercasedQuery) {
-                matchType = .containsTranslation
+        func consider(_ value: String, tagName: String, personal: Bool, translation: Bool = false) {
+            let normalized = TagCustomizationStore.normalized(value)
+            let type: TagMatchType
+            if normalized == normalizedQuery {
+                type = personal ? .exactPersonal : (translation ? .exactTranslation : .exactName)
+            } else if normalized.hasPrefix(normalizedQuery) {
+                type = personal ? .prefixPersonal : (translation ? .prefixTranslation : .prefixName)
+            } else if normalized.contains(normalizedQuery) {
+                type = personal ? .containsPersonal : (translation ? .containsTranslation : .containsName)
+            } else {
+                return
             }
-
-            guard let type = matchType, !seenTags.contains(tagName) else { continue }
-            seenTags.insert(tagName)
-
-            let suggestion = UnifiedSearchSuggestion(
+            if let existing = matches[tagName], let previous = existing.matchType,
+               previous.priority <= type.priority { return }
+            matches[tagName] = UnifiedSearchSuggestion(
                 tagName: tagName,
-                displayTranslation: translation,
-                source: .localTranslation(matchType: type)
+                displayTranslation: getDisplayTranslation(for: tagName, officialTranslation: nil),
+                source: .localTranslation(matchType: type),
+                matchedAlias: personal ? value : nil
             )
+        }
 
-            switch type {
-            case .exactName, .exactTranslation:
-                exactMatches.append(suggestion)
-            case .prefixName, .prefixTranslation:
-                prefixMatches.append(suggestion)
-            case .containsName, .containsTranslation:
-                containsMatches.append(suggestion)
+        for (tagName, languages) in translations {
+            consider(tagName, tagName: tagName, personal: false)
+            if let translation = languages[currentLanguageCode] {
+                consider(translation, tagName: tagName, personal: false, translation: true)
+            }
+        }
+        for record in TagCustomizationStore.shared.records {
+            if translations[record.tagName] == nil {
+                consider(record.tagName, tagName: record.tagName, personal: false)
+            }
+            if let translation = record.customTranslations[TagCustomizationStore.currentLanguageID] {
+                consider(translation, tagName: record.tagName, personal: true)
+            }
+            for alias in record.aliases {
+                consider(alias, tagName: record.tagName, personal: true)
             }
         }
 
-        exactMatches.sort { $0.tagName.count < $1.tagName.count }
-        prefixMatches.sort { $0.tagName.count < $1.tagName.count }
-        containsMatches.sort { $0.tagName.count < $1.tagName.count }
-
-        let maxExact = 4
-        let maxPrefix = 6
-        let maxContains = 4
-
-        var results: [UnifiedSearchSuggestion] = []
-        results.append(contentsOf: Array(exactMatches.prefix(maxExact)))
-        results.append(contentsOf: Array(prefixMatches.prefix(maxPrefix)))
-        results.append(contentsOf: Array(containsMatches.prefix(maxContains)))
-
-        return results
+        return Array(matches.values.sorted(by: UnifiedSearchSuggestion.precedes).prefix(limit))
     }
 }

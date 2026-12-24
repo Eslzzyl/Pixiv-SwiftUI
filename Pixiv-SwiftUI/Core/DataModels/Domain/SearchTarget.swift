@@ -4,10 +4,12 @@ import Foundation
 struct SearchResultTarget: Hashable, Sendable {
     let word: String
     let preloadToken: UUID?
+    let originalWord: String?
 
-    init(word: String, preloadToken: UUID? = nil) {
+    init(word: String, preloadToken: UUID? = nil, originalWord: String? = nil) {
         self.word = word
         self.preloadToken = preloadToken
+        self.originalWord = originalWord
     }
 }
 

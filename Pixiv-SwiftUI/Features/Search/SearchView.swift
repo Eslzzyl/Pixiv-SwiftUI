@@ -19,6 +19,11 @@ struct SearchView: View {
     @State private var isHistoryExpanded = false
     @State private var isSearchPresented = false
     @State private var contentWidth: CGFloat = 0
+    @State private var pendingResolution: TagQueryResolver.Resolution?
+    @State private var pendingResolutionChoices: [Int: String] = [:]
+    @State private var pendingResolutionOriginalQuery = ""
+    @State private var pendingResolutionIndex = 0
+    @State private var editingTag: TagCustomizationTarget?
     var accountStore: AccountStore = .shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -145,6 +150,43 @@ struct SearchView: View {
                 )
                 #endif
             }
+            .sheet(item: $pendingResolution) { resolution in
+                AmbiguousSearchTermSheet(
+                    term: resolution.ambiguities[pendingResolutionIndex],
+                    onSelect: { candidate in
+                        pendingResolutionChoices[resolution.ambiguities[pendingResolutionIndex].tokenIndex] = candidate
+                        if pendingResolutionIndex + 1 < resolution.ambiguities.count {
+                            pendingResolutionIndex += 1
+                        } else {
+                            let resolved = vm.resolvedQuery(from: resolution, choices: pendingResolutionChoices)
+                            let original = pendingResolutionOriginalQuery
+                            pendingResolution = nil
+                            pendingResolutionChoices = [:]
+                            pendingResolutionIndex = 0
+                            vm.performResolvedSearch(
+                                query: resolved,
+                                originalWord: original,
+                                navigationRouter: navigationRouter
+                            )
+                            store.searchText = ""
+                            isSearchPresented = false
+                        }
+                    },
+                    onCancel: {
+                        pendingResolution = nil
+                        pendingResolutionChoices = [:]
+                        pendingResolutionIndex = 0
+                    }
+                )
+            }
+            .sheet(item: $editingTag) { target in
+                NavigationStack {
+                    TagCustomizationEditor(
+                        tagName: target.tagName,
+                        officialTranslation: target.officialTranslation
+                    )
+                }
+            }
             .fileImporter(
                 isPresented: $vm.showImageFileImporter,
                 allowedContentTypes: [.image],
@@ -210,9 +252,22 @@ struct SearchView: View {
         let submittedText = store.searchText
         guard submittedText.contains(where: { !$0.isWhitespace }) else { return }
 
-        vm.performSearch(word: submittedText, navigationRouter: navigationRouter)
-        store.searchText = ""
-        isSearchPresented = false
+        let resolution = vm.resolveDirectSearch(submittedText)
+        guard !resolution.normalizedQuery.isEmpty else { return }
+        if resolution.ambiguities.isEmpty {
+            vm.performResolvedSearch(
+                query: resolution.resolvedQuery,
+                originalWord: resolution.normalizedQuery,
+                navigationRouter: navigationRouter
+            )
+            store.searchText = ""
+            isSearchPresented = false
+        } else {
+            pendingResolution = resolution
+            pendingResolutionOriginalQuery = resolution.normalizedQuery
+            pendingResolutionChoices = [:]
+            pendingResolutionIndex = 0
+        }
     }
 
     private func trendTagContent(_ tag: TrendTag) -> some View {
@@ -321,6 +376,17 @@ struct SearchView: View {
                                     Label(String(localized: "复制 tag"), systemImage: "doc.on.doc")
                                 }
 
+                                if vm.isSingleSearchTerm(tag.name) {
+                                    Button {
+                                        editingTag = TagCustomizationTarget(
+                                            tagName: tag.name,
+                                            officialTranslation: tag.translatedName
+                                        )
+                                    } label: {
+                                        Label("编辑译名与别名", systemImage: "pencil")
+                                    }
+                                }
+
                                 if accountStore.isLoggedIn && vm.isSingleSearchTerm(tag.name) {
                                     Button(action: {
                                         triggerHaptic()
@@ -387,6 +453,16 @@ struct SearchView: View {
                                                     .clipShape(RoundedRectangle(cornerRadius: 16))
                                             }
                                             .buttonStyle(.plain)
+                                            .contextMenu {
+                                                Button {
+                                                    editingTag = TagCustomizationTarget(
+                                                        tagName: tag.tag,
+                                                        officialTranslation: tag.translatedName
+                                                    )
+                                                } label: {
+                                                    Label("编辑译名与别名", systemImage: "pencil")
+                                                }
+                                            }
                                         }
                                     }
                                     .padding(.horizontal)
@@ -459,6 +535,15 @@ struct SearchView: View {
                                                 Label(String(localized: "复制 tag"), systemImage: "doc.on.doc")
                                             }
 
+                                            Button {
+                                                editingTag = TagCustomizationTarget(
+                                                    tagName: tag.tag,
+                                                    officialTranslation: tag.translatedName
+                                                )
+                                            } label: {
+                                                Label("编辑译名与别名", systemImage: "pencil")
+                                            }
+
                                             if accountStore.isLoggedIn {
                                                 Button(action: {
                                                     triggerHaptic()
@@ -488,4 +573,39 @@ struct SearchView: View {
 
 #Preview {
     SearchView()
+}
+
+private struct AmbiguousSearchTermSheet: View {
+    let term: TagQueryResolver.AmbiguousTerm
+    let onSelect: (String) -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List(term.candidates, id: \.self) { candidate in
+                Button(candidate) {
+                    onSelect(candidate)
+                }
+                .foregroundStyle(.primary)
+            }
+            .navigationTitle("选择标签")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消", action: onCancel)
+                }
+            }
+        }
+    }
+}
+
+#Preview {
+    AmbiguousSearchTermSheet(
+        term: TagQueryResolver.AmbiguousTerm(
+            tokenIndex: 0,
+            text: "示例",
+            candidates: ["标签一", "标签二"]
+        ),
+        onSelect: { _ in },
+        onCancel: {}
+    )
 }

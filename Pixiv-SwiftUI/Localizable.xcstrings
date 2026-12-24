@@ -2609,6 +2609,90 @@
         }
       }
     },
+    "个人标签与别名会应用于此设备上的所有账号。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personal tags and aliases apply to all accounts on this device."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "個人用タグと別名は、このデバイスのすべてのアカウントに適用されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "个人标签与别名会应用于此设备上的所有账号。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "個人標籤與別名會套用至此裝置上的所有帳號。"
+          }
+        }
+      }
+    },
+    "个人标签数据中存在重复的原始标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personal tag data contains duplicate original tags."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "個人用タグのデータに、元のタグの重複があります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "个人标签数据中存在重复的原始标签"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "個人標籤資料中存在重複的原始標籤"
+          }
+        }
+      }
+    },
+    "个人标签数据读取失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to load personal tag data."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "個人用タグのデータを読み込めませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "个人标签数据读取失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "個人標籤資料讀取失敗"
+          }
+        }
+      }
+    },
     "个人资料" : {
       "localizations" : {
         "en" : {
@@ -3299,6 +3383,62 @@
         }
       }
     },
+    "优先使用自定义与本地译文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prefer Custom and Local Translations"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム訳とローカル訳を優先"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "优先使用自定义与本地译文"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "優先使用自訂與本機譯文"
+          }
+        }
+      }
+    },
+    "会同步：安全设置子集、个人标签与别名、屏蔽/过滤数据、搜索历史、小说阅读进度与阅读器设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Syncs: non-sensitive settings, personal tags and aliases, mute/filter data, search history, novel reading progress, and reader settings"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期対象：機密情報を含まない設定、個人用タグと別名、ミュート・フィルターデータ、検索履歴、小説の読書進捗とリーダー設定"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会同步：安全设置子集、个人标签与别名、屏蔽/过滤数据、搜索历史、小说阅读进度与阅读器设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "會同步：安全設定子集、個人標籤與別名、封鎖/篩選資料、搜尋紀錄、小說閱讀進度與閱讀器設定"
+          }
+        }
+      }
+    },
     "会同步：安全设置子集、屏蔽/过滤数据、搜索历史、小说阅读进度与阅读器设置" : {
       "localizations" : {
         "en" : {
@@ -3499,6 +3639,34 @@
         }
       }
     },
+    "使用“%@”作为原始标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use “%@” as the Original Tag"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」を元のタグとして使用"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用“%@”作为原始标签"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用「%@」作為原始標籤"
+          }
+        }
+      }
+    },
     "使用本地的优化译文" : {
       "localizations" : {
         "en" : {
@@ -3549,6 +3717,34 @@
         }
       }
     },
+    "保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存"
+          }
+        }
+      }
+    },
     "保存…" : {
       "localizations" : {
         "en" : {
@@ -3567,6 +3763,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "儲存…"
+          }
+        }
+      }
+    },
+    "保存仍会生效；搜索时原始标签优先。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can still save these changes. Original tag matches take priority when searching."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このまま保存できます。検索時は、元のタグとの一致が優先されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存仍会生效；搜索时原始标签优先。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍可儲存這些修改；搜尋時原始標籤優先。"
           }
         }
       }
@@ -4213,6 +4437,34 @@
         }
       }
     },
+    "其他语言自定义译文 %lld 种" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other languages with custom translations: %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム訳がある他の言語：%lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他语言自定义译文 %lld 种"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他語言自訂譯文 %lld 種"
+          }
+        }
+      }
+    },
     "兼容 PixEz Flutter 导出的数据格式" : {
       "localizations" : {
         "en" : {
@@ -4331,6 +4583,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "內容篩選"
+          }
+        }
+      }
+    },
+    "内置译文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Built-in Translation"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内蔵訳"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内置译文"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "內建譯文"
           }
         }
       }
@@ -5041,6 +5321,174 @@
         }
       }
     },
+    "别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aliases"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "别名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名"
+          }
+        }
+      }
+    },
+    "别名“%@”也是已知原始标签“%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The alias “%@” is also the known original tag “%@”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名「%@」は、既知の元のタグ「%@」でもあります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "别名“%@”也是已知原始标签“%@”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名「%@」也是已知原始標籤「%@」"
+          }
+        }
+      }
+    },
+    "别名“%@”已匹配其他个人标签：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The alias “%@” already matches other personal tags: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名「%@」は、他の個人用タグにも一致します：%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "别名“%@”已匹配其他个人标签：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名「%@」已符合其他個人標籤：%@"
+          }
+        }
+      }
+    },
+    "别名不能以短横线开头；可直接输入原始标签，或从建议中选择。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aliases must not start with a hyphen. Enter an original tag or choose a suggestion."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名の先頭にハイフンは使用できません。元のタグを入力するか、候補から選んでください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "别名不能以短横线开头；可直接输入原始标签，或从建议中选择。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名開頭不得使用連字號；可直接輸入原始標籤，或從建議中選擇。"
+          }
+        }
+      }
+    },
+    "别名不能包含空格或换行，不能是 OR，也不能以短横线开头。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aliases must not contain spaces or line breaks, be OR, or start with a hyphen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名には空白や改行を含めたり、OR を使ったり、先頭にハイフンを付けたりできません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "别名不能包含空格或换行，不能是 OR，也不能以短横线开头。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名不得包含空格或換行、使用 OR，或以連字號開頭。"
+          }
+        }
+      }
+    },
+    "别名不能包含空格或换行，不能是 OR，也不能以短横线开头。重复别名会自动合并。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aliases must not contain spaces or line breaks, be OR, or start with a hyphen. Duplicate aliases are merged automatically."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名には空白や改行を含めたり、OR を使ったり、先頭にハイフンを付けたりできません。重複する別名は自動的に統合されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "别名不能包含空格或换行，不能是 OR，也不能以短横线开头。重复别名会自动合并。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名不得包含空格或換行、使用 OR，或以連字號開頭。重複別名會自動合併。"
+          }
+        }
+      }
+    },
     "刷新" : {
       "localizations" : {
         "en" : {
@@ -5259,6 +5707,34 @@
         }
       }
     },
+    "前往翻译设置启用自定义译文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable Custom Translations in Translation Settings"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻訳設定でカスタム訳を有効にする"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前往翻译设置启用自定义译文"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前往翻譯設定啟用自訂譯文"
+          }
+        }
+      }
+    },
     "前文上下文段落" : {
       "localizations" : {
         "en" : {
@@ -5469,6 +5945,34 @@
         }
       }
     },
+    "匹配：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matched: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一致：%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匹配：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "符合：%@"
+          }
+        }
+      }
+    },
     "区域" : {
       "localizations" : {
         "en" : {
@@ -5613,6 +6117,34 @@
         }
       }
     },
+    "原始标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original Tag"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元のタグ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原始标签"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原始標籤"
+          }
+        }
+      }
+    },
     "原文语言按小说保存；中文译文始终遵循繁简转换设置。" : {
       "localizations" : {
         "en" : {
@@ -5665,6 +6197,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "原文連結"
+          }
+        }
+      }
+    },
+    "参考" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reference"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参考"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "参考"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "參考"
           }
         }
       }
@@ -7539,6 +8099,9 @@
         }
       }
     },
+    "宋体 / 衬线" : {
+
+    },
     "完成" : {
       "localizations" : {
         "en" : {
@@ -7579,6 +8142,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "完成設定"
+          }
+        }
+      }
+    },
+    "官方译文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Official Translation"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "公式訳"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "官方译文"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "官方譯文"
           }
         }
       }
@@ -8281,6 +8872,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "將動圖匯出為 GIF 格式"
+          }
+        }
+      }
+    },
+    "将恢复安全设置、个人标签与别名、屏蔽/过滤数据、搜索历史以及小说阅读进度。本机现有个人标签 %lld 项。备份含个人标签字段时会覆盖这些条目；旧备份保留本机个人标签。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restores non-sensitive settings, personal tags and aliases, mute/filter data, search history, and novel reading progress. This device currently has %lld personal tag entries. A backup containing personal tag data replaces these entries; older backups preserve the personal tags on this device."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "機密情報を含まない設定、個人用タグと別名、ミュート・フィルターデータ、検索履歴、小説の読書進捗を復元します。このデバイスには現在、個人用タグが%lld件あります。バックアップに個人用タグのデータが含まれる場合は、これらの項目が置き換えられます。古いバックアップでは、このデバイスの個人用タグは保持されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将恢复安全设置、个人标签与别名、屏蔽/过滤数据、搜索历史以及小说阅读进度。本机现有个人标签 %lld 项。备份含个人标签字段时会覆盖这些条目；旧备份保留本机个人标签。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "將還原安全設定、個人標籤與別名、封鎖/篩選資料、搜尋紀錄以及小說閱讀進度。本機現有個人標籤 %lld 項。備份含個人標籤欄位時會覆寫這些項目；舊備份保留本機個人標籤。"
           }
         }
       }
@@ -9781,6 +10400,62 @@
         }
       }
     },
+    "当前显示模式会优先使用自定义译文，再使用本地译文。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The current display mode prefers custom translations, then local translations."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在の表示モードではカスタム訳が優先され、次にローカル訳が使用されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前显示模式会优先使用自定义译文，再使用本地译文。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前顯示模式會優先使用自訂譯文，再使用本機譯文。"
+          }
+        }
+      }
+    },
+    "当前显示模式未启用自定义译文。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom translations are disabled in the current display mode."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在の表示モードでは、カスタム訳は無効です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前显示模式未启用自定义译文。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前顯示模式未啟用自訂譯文。"
+          }
+        }
+      }
+    },
     "当前服务" : {
       "localizations" : {
         "en" : {
@@ -10653,6 +11328,62 @@
         }
       }
     },
+    "搜索冲突提示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Conflicts"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検索の競合"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索冲突提示"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜尋衝突提示"
+          }
+        }
+      }
+    },
+    "搜索别名需要是单个词，支持中文与英文；请移除空格、换行、开头的减号或保留词 OR。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search aliases must be a single term and support Chinese and English. Remove spaces, line breaks, a leading minus sign, or the reserved word OR."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検索用の別名は1語で指定し、中国語と英語に対応しています。空白、改行、先頭のマイナス記号、予約語 OR を削除してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索别名需要是单个词，支持中文与英文；请移除空格、换行、开头的减号或保留词 OR。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜尋別名須為單一詞語，支援中文與英文；請移除空格、換行、開頭的減號或保留字 OR。"
+          }
+        }
+      }
+    },
     "搜索历史" : {
       "localizations" : {
         "en" : {
@@ -10675,6 +11406,34 @@
         }
       }
     },
+    "搜索建议" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Suggestions"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検索候補"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索建议"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜尋建議"
+          }
+        }
+      }
+    },
     "搜索插画、小说和画师" : {
       "localizations" : {
         "en" : {
@@ -10693,6 +11452,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "搜尋插畫、小說和畫師"
+          }
+        }
+      }
+    },
+    "搜索标签、译文或别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search tags, translations, or aliases"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タグ、訳名、別名を検索"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索标签、译文或别名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜尋標籤、譯文或別名"
           }
         }
       }
@@ -10809,6 +11596,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "操作"
+          }
+        }
+      }
+    },
+    "操作失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Operation Failed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "操作に失敗しました"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "操作失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "操作失敗"
           }
         }
       }
@@ -11067,6 +11882,62 @@
         }
       }
     },
+    "放弃修改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard Changes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更を破棄"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放弃修改"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "捨棄修改"
+          }
+        }
+      }
+    },
+    "放弃未保存的修改？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard Unsaved Changes?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未保存の変更を破棄しますか？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放弃未保存的修改？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "捨棄未儲存的修改？"
+          }
+        }
+      }
+    },
     "数据导入/导出" : {
       "localizations" : {
         "en" : {
@@ -11091,6 +11962,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "資料匯入／匯出"
+          }
+        }
+      }
+    },
+    "数据读取失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to Load Data"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データの読み込みに失敗しました"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数据读取失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "資料讀取失敗"
           }
         }
       }
@@ -12007,7 +12906,9 @@
         }
       }
     },
-    "暂无更新日志" : {},
+    "暂无更新日志" : {
+
+    },
     "暂无漫画作品" : {
       "localizations" : {
         "en" : {
@@ -12054,6 +12955,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "暫無相關推薦"
+          }
+        }
+      }
+    },
+    "暂无自定义标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Custom Tags"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタムタグはありません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无自定义标签"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暫無自訂標籤"
           }
         }
       }
@@ -12124,7 +13053,9 @@
         }
       }
     },
-    "有 %lld 个版本更新" : {},
+    "有 %lld 个版本更新" : {
+
+    },
     "服务设置" : {
       "localizations" : {
         "en" : {
@@ -12789,6 +13720,34 @@
         }
       }
     },
+    "标签与别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags and Aliases"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タグと別名"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标签与别名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標籤與別名"
+          }
+        }
+      }
+    },
     "标签完全一致" : {
       "localizations" : {
         "en" : {
@@ -13287,7 +14246,9 @@
         }
       }
     },
-    "正在获取历史更新…" : {},
+    "正在获取历史更新…" : {
+
+    },
     "正在获取收藏列表... %lld 个" : {
       "localizations" : {
         "en" : {
@@ -14042,6 +15003,34 @@
         }
       }
     },
+    "添加别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Alias"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名を追加"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加别名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增別名"
+          }
+        }
+      }
+    },
     "添加插画ID" : {
       "localizations" : {
         "en" : {
@@ -14104,6 +15093,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新增使用者 ID"
+          }
+        }
+      }
+    },
+    "添加自定义译文或别名后，会显示在这里。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom translations and aliases you add will appear here."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加したカスタム訳や別名がここに表示されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加自定义译文或别名后，会显示在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增的自訂譯文或別名會顯示在這裡。"
           }
         }
       }
@@ -14456,6 +15473,34 @@
         }
       }
     },
+    "清除当前自定义译文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Current Custom Translation"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在のカスタム訳をクリア"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除当前自定义译文"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除目前的自訂譯文"
+          }
+        }
+      }
+    },
     "清除所有" : {
       "localizations" : {
         "en" : {
@@ -14474,6 +15519,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "清除所有"
+          }
+        }
+      }
+    },
+    "清除所有别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear All Aliases"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての別名をクリア"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除所有别名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除所有別名"
           }
         }
       }
@@ -14584,6 +15657,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "清除快取後將重新下載圖片，可能會消耗更多流量。"
+          }
+        }
+      }
+    },
+    "清除自定义译文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Custom Translations"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム訳をクリア"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除自定义译文"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除自訂譯文"
           }
         }
       }
@@ -15860,6 +16961,62 @@
         }
       }
     },
+    "确认删除“%@”的自定义记录？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete customizations for “%@”?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」のカスタム設定を削除しますか？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "确认删除“%@”的自定义记录？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確定刪除「%@」的自訂記錄？"
+          }
+        }
+      }
+    },
+    "确认删除选中的 %lld 条自定义记录？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the selected custom records (%lld)?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択したカスタム設定%lld件を削除しますか？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "确认删除选中的 %lld 条自定义记录？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確定刪除選取的 %lld 筆自訂記錄？"
+          }
+        }
+      }
+    },
     "确认导出系列为%@格式" : {
       "localizations" : {
         "en" : {
@@ -16116,6 +17273,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移除"
+          }
+        }
+      }
+    },
+    "移除别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Alias"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別名を削除"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除别名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除別名"
           }
         }
       }
@@ -16614,6 +17799,9 @@
         }
       }
     },
+    "系统默认" : {
+
+    },
     "纯文本 (TXT)" : {
       "localizations" : {
         "en" : {
@@ -16748,6 +17936,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "繼續載入會再向後尋找可顯示的插畫"
+          }
+        }
+      }
+    },
+    "继续编辑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue Editing"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集を続ける"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续编辑"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "繼續編輯"
           }
         }
       }
@@ -17066,6 +18282,146 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "快取記錄不可用"
+          }
+        }
+      }
+    },
+    "编辑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編輯"
+          }
+        }
+      }
+    },
+    "编辑标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Tag"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タグを編集"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑标签"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編輯標籤"
+          }
+        }
+      }
+    },
+    "编辑标签译文与别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Tag Translation and Aliases"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タグの訳名と別名を編集"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑标签译文与别名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編輯標籤譯文與別名"
+          }
+        }
+      }
+    },
+    "编辑译名与别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Translation and Aliases"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "訳名と別名を編集"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑译名与别名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編輯譯名與別名"
+          }
+        }
+      }
+    },
+    "编辑语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translation Language"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻訳する言語"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑语言"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編輯語言"
           }
         }
       }
@@ -17526,6 +18882,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自訂代理"
+          }
+        }
+      }
+    },
+    "自定义译文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom Translation"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム訳"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义译文"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自訂譯文"
           }
         }
       }
@@ -18204,6 +19588,34 @@
         }
       }
     },
+    "请输入 Pixiv 原始标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter an original Pixiv tag."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixivの元のタグを入力してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入 Pixiv 原始标签"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請輸入 Pixiv 原始標籤"
+          }
+        }
+      }
+    },
     "请输入代理服务器地址" : {
       "localizations" : {
         "en" : {
@@ -18552,6 +19964,34 @@
         }
       }
     },
+    "输入标签名称" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a tag name"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タグ名を入力"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入标签名称"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸入標籤名稱"
+          }
+        }
+      }
+    },
     "边距" : {
       "localizations" : {
         "en" : {
@@ -18858,6 +20298,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "選擇匯出方式"
+          }
+        }
+      }
+    },
+    "选择标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a Tag"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タグを選択"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择标签"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇標籤"
+          }
+        }
+      }
+    },
+    "选择标签翻译的显示方式；自定义译文仅在选择“优先使用自定义与本地译文”时生效。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose how tag translations are displayed. Custom translations apply when “Prefer Custom and Local Translations” is selected."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タグの訳名の表示方法を選択します。カスタム訳は「カスタム訳とローカル訳を優先」を選択した場合に適用されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择标签翻译的显示方式；自定义译文仅在选择“优先使用自定义与本地译文”时生效。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇標籤翻譯的顯示方式；自訂譯文僅在選擇「優先使用自訂與本機譯文」時生效。"
           }
         }
       }
@@ -19200,7 +20696,9 @@
         }
       }
     },
-    "部分更新日志加载失败" : {},
+    "部分更新日志加载失败" : {
+
+    },
     "配置 OpenAI 或兼容的 LLM 服务。API Key 为必填项，不配置将无法使用此服务。" : {
       "localizations" : {
         "en" : {
@@ -19241,6 +20739,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "設定介面主題模式與瀏覽畫質。"
+          }
+        }
+      }
+    },
+    "重新加载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reload"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再読み込み"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新加载"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新載入"
           }
         }
       }

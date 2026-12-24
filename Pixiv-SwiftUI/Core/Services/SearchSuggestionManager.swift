@@ -18,12 +18,14 @@ final class SearchSuggestionManager {
     func fetchSuggestions(query: String, limit: Int = 30) async -> [UnifiedSearchSuggestion] {
         guard !query.isEmpty else { return [] }
 
-        let localResults = tagTranslationService.searchTags(query: query)
+        let revision = TagCustomizationStore.shared.revision
+        let localResults = tagTranslationService.searchTags(query: query, limit: limit)
 
         var officialResults: [UnifiedSearchSuggestion] = []
         do {
             let apiSuggestions = try await api.searchAPI.getSearchAutoCompleteKeywords(word: query)
             for tag in apiSuggestions {
+                tagTranslationService.rememberCanonicalTag(tag.name)
                 let displayTranslation = tagTranslationService.getDisplayTranslation(
                     for: tag.name,
                     officialTranslation: tag.translatedName
@@ -31,7 +33,8 @@ final class SearchSuggestionManager {
                 let suggestion = UnifiedSearchSuggestion(
                     tagName: tag.name,
                     displayTranslation: displayTranslation,
-                    source: .officialAPI
+                    source: .officialAPI,
+                    officialTranslation: tag.translatedName
                 )
                 officialResults.append(suggestion)
             }
@@ -39,7 +42,9 @@ final class SearchSuggestionManager {
             AppLog.search.error("Failed to fetch API suggestions: \(error.localizedDescription, privacy: .public)")
         }
 
-        let mergedResults = mergeResults(local: localResults, official: officialResults, limit: limit)
+        let currentLocal = revision == TagCustomizationStore.shared.revision
+            ? localResults : tagTranslationService.searchTags(query: query, limit: limit)
+        let mergedResults = mergeResults(local: currentLocal, official: officialResults, limit: limit)
 
         return mergedResults
     }
@@ -50,61 +55,22 @@ final class SearchSuggestionManager {
         official: [UnifiedSearchSuggestion],
         limit: Int
     ) -> [UnifiedSearchSuggestion] {
+        let officialByName = Dictionary(official.map { ($0.tagName, $0) }, uniquingKeysWith: { first, _ in first })
         var seen = Set<String>()
         var merged: [UnifiedSearchSuggestion] = []
-
-        for suggestion in local where !seen.contains(suggestion.tagName) {
-            seen.insert(suggestion.tagName)
+        for suggestion in local where seen.insert(suggestion.tagName).inserted {
+            merged.append(UnifiedSearchSuggestion(
+                tagName: suggestion.tagName,
+                displayTranslation: suggestion.displayTranslation ?? officialByName[suggestion.tagName]?.displayTranslation,
+                source: suggestion.source,
+                matchedAlias: suggestion.matchedAlias,
+                officialTranslation: officialByName[suggestion.tagName]?.officialTranslation
+            ))
+        }
+        for suggestion in official where seen.insert(suggestion.tagName).inserted {
             merged.append(suggestion)
         }
-
-        for suggestion in official where !seen.contains(suggestion.tagName) {
-            seen.insert(suggestion.tagName)
-            merged.append(suggestion)
-        }
-
-        merged.sort { s1, s2 in
-            let priority1 = sortPriority(for: s1)
-            let priority2 = sortPriority(for: s2)
-
-            if priority1 != priority2 {
-                return priority1 < priority2
-            }
-
-            return s1.tagName.count < s2.tagName.count
-        }
-
-        if merged.count > limit {
-            merged = Array(merged.prefix(limit))
-        }
-
-        return merged
-    }
-
-    /// 计算排序优先级（数值越小优先级越高）
-    /// - 精确匹配 = 0, 1
-    /// - 前缀匹配 = 2, 3
-    /// - 官方 API = 4
-    /// - 包含匹配 = 5, 6
-    private func sortPriority(for suggestion: UnifiedSearchSuggestion) -> Int {
-        switch suggestion.source {
-        case .localTranslation(let matchType):
-            switch matchType {
-            case .exactName:
-                return 0
-            case .exactTranslation:
-                return 1
-            case .prefixName:
-                return 2
-            case .prefixTranslation:
-                return 3
-            case .containsName:
-                return 5
-            case .containsTranslation:
-                return 6
-            }
-        case .officialAPI:
-            return 4
-        }
+        merged.sort(by: UnifiedSearchSuggestion.precedes)
+        return Array(merged.prefix(max(0, limit)))
     }
 }

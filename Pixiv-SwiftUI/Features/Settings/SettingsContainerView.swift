@@ -22,6 +22,7 @@ struct SettingsContainerView: View {
 
                     sidebarHeader(String(localized: "功能"), topPadding: 20)
                     sidebarRow(title: String(localized: "翻译"), icon: "character.bubble", destination: .translation)
+                    sidebarRow(title: String(localized: "标签与别名"), icon: "tag", destination: .tagCustomization)
                     sidebarRow(title: String(localized: "同步"), icon: "arrow.triangle.2.circlepath", destination: .sync)
                     sidebarRow(title: String(localized: "收藏"), icon: "bookmark", destination: .bookmark)
                     sidebarRow(title: String(localized: "下载"), icon: "arrow.down.circle", destination: .download)
@@ -105,6 +106,8 @@ struct SettingsDetailView: View {
             BlockSettingView()
         case .translation:
             TranslationSettingView()
+        case .tagCustomization:
+            TagCustomizationSettingsView()
         case .sync:
             WebDAVSyncSettingsView()
         case .bookmark:
@@ -125,6 +128,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
     case privacy
     case block
     case translation
+    case tagCustomization
     case sync
     case bookmark
     case download
@@ -140,6 +144,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
         case .privacy: return String(localized: "过滤")
         case .block: return String(localized: "屏蔽")
         case .translation: return String(localized: "翻译")
+        case .tagCustomization: return String(localized: "标签与别名")
         case .sync: return String(localized: "同步")
         case .bookmark: return String(localized: "收藏")
         case .download: return String(localized: "下载")

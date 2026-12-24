@@ -75,7 +75,11 @@ private struct PixivNavigationDestination: View {
         case .novelSeries(let id):
             NovelSeriesView(seriesId: id)
         case .search(let target):
-            SearchResultView(word: target.word, preloadToken: target.preloadToken)
+            SearchResultView(
+                word: target.word,
+                preloadToken: target.preloadToken,
+                originalWord: target.originalWord
+            )
         case .recommendByTag(let target):
             RecommendByTagView(target: target)
         case .novelRanking(let type):
@@ -130,6 +134,8 @@ private struct PixivNavigationDestination: View {
                 BlockSettingView()
             case .translationSettings:
                 TranslationSettingView()
+            case .tagCustomizationSettings:
+                TagCustomizationSettingsView()
             case .syncSettings:
                 WebDAVSyncSettingsView()
             case .downloadSettings:

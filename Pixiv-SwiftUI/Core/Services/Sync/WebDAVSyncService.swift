@@ -109,7 +109,14 @@ final class WebDAVSyncService {
     }
 
     private func buildUploadPackage(ownerId: String) throws -> (manifest: WebDAVSyncManifest, files: [(String, Data)]) {
-        let settingsPayload = WebDAVSyncSafeSettingsPayload(setting: userSettingStore.userSetting)
+        let customizations = TagCustomizationStore.shared
+        guard customizations.isLoaded else {
+            throw customizations.error ?? AppError.databaseError(String(localized: "个人标签数据读取失败"))
+        }
+        let settingsPayload = WebDAVSyncSafeSettingsPayload(
+            setting: userSettingStore.userSetting,
+            tagCustomizations: customizations.records
+        )
         let mutePayload = WebDAVSyncMutePayload(
             blockedTags: userSettingStore.blockedTags,
             blockedUsers: userSettingStore.blockedUsers,
@@ -259,6 +266,9 @@ final class WebDAVSyncService {
         setting.checkUpdateOnLaunch = payload.checkUpdateOnLaunch
 
         try userSettingStore.saveSetting()
+        if let customizations = payload.tagCustomizations {
+            try TagCustomizationStore.shared.replaceAll(customizations)
+        }
         ThemeManager.shared.applyThemeMode()
     }
 

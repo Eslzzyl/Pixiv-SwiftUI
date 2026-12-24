@@ -311,6 +311,10 @@ struct ProfileSettingView: View {
                 Text("翻译")
             }
 
+            NavigationLink(value: PixivNavigationRoute.profile(.tagCustomizationSettings)) {
+                Text("标签与别名")
+            }
+
             NavigationLink(value: PixivNavigationRoute.profile(.syncSettings)) {
                 Text("同步")
             }

@@ -24,6 +24,7 @@ struct SearchFilterState: Equatable {
 @Observable
 final class SearchResultViewModel {
     let word: String
+    let originalWord: String?
     let preloadToken: UUID?
 
     var sortOption: SearchSortOption
@@ -41,12 +42,14 @@ final class SearchResultViewModel {
 
     init(
         word: String,
+        originalWord: String? = nil,
         preloadToken: UUID?,
         store: SearchResultStore = SearchResultStore(),
         settingStore: UserSettingStore = .shared,
         accountStore: AccountStore = .shared
     ) {
         self.word = word
+        self.originalWord = originalWord
         self.preloadToken = preloadToken
         self.store = store
         self.settingStore = settingStore
@@ -54,6 +57,14 @@ final class SearchResultViewModel {
         let defaultSort = SearchSortOption(rawValue: settingStore.userSetting.defaultSearchSort) ?? .dateDesc
         self.sortOption = defaultSort
         self.novelSortOption = defaultSort
+    }
+
+    var usersQuery: String {
+        originalWord ?? word
+    }
+
+    private var contentQuery: String {
+        filterState.searchTarget == .titleAndCaption ? (originalWord ?? word) : word
     }
 
     // MARK: - Filtered Results
@@ -88,7 +99,7 @@ final class SearchResultViewModel {
         defer { if illustPager.isCurrent(token) && illustPager.isLoading { illustPager.fail(token, error: CancellationError()) } }
         let accountGeneration = accountStore.accountGeneration
         await store.search(
-            word: word,
+            word: contentQuery,
             sort: sortOption.rawValue,
             preferLocalPopularSort: sortOption == .popularDesc && accountStore.currentAccount?.isPremium != 1,
             allowsPseudoPopularPreload: accountStore.currentAccount?.isPremium != 1,
@@ -112,7 +123,7 @@ final class SearchResultViewModel {
         defer { if novelPager.isCurrent(token) && novelPager.isLoading { novelPager.fail(token, error: CancellationError()) } }
         let accountGeneration = accountStore.accountGeneration
         await store.searchNovels(
-            word: word,
+            word: contentQuery,
             force: force,
             sort: novelSortOption.rawValue,
             preferLocalPopularSort: novelSortOption == .popularDesc && accountStore.currentAccount?.isPremium != 1,
@@ -151,7 +162,7 @@ final class SearchResultViewModel {
         case 1:
             if force || !novelPager.hasLoaded { await performNovelSearch(force: force) }
         default:
-            if force || !store.userPager.hasLoaded { await store.refreshUsers(word: word) }
+            if force || !store.userPager.hasLoaded { await store.refreshUsers(word: usersQuery) }
         }
     }
 
@@ -163,7 +174,7 @@ final class SearchResultViewModel {
         let accountGeneration = accountStore.accountGeneration
         let oldCount = filteredIllusts.count
         await store.loadMoreIllusts(
-            word: word,
+            word: contentQuery,
             sort: sortOption.rawValue,
             preferLocalPopularSort: sortOption == .popularDesc && accountStore.currentAccount?.isPremium != 1,
             showsAIGenerated: filterState.showsAIGeneratedWorks,
@@ -186,7 +197,7 @@ final class SearchResultViewModel {
         let accountGeneration = accountStore.accountGeneration
         let oldCount = filteredNovels.count
         await store.loadMoreNovels(
-            word: word,
+            word: contentQuery,
             sort: novelSortOption.rawValue,
             preferLocalPopularSort: novelSortOption == .popularDesc && accountStore.currentAccount?.isPremium != 1,
             showsAIGenerated: filterState.showsAIGeneratedWorks,

@@ -3,6 +3,7 @@ import SwiftUI
 struct RecommendTagGroupList: View {
     let tagGroups: [RecommendByTagGroup]
     let isLoading: Bool
+    @State private var editingTag: TagCustomizationTarget?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -25,11 +26,29 @@ struct RecommendTagGroupList: View {
                                 RecommendTagGroupCard(group: group)
                             }
                             .buttonStyle(.plain)
+                            .contextMenu {
+                                Button {
+                                    editingTag = TagCustomizationTarget(
+                                        tagName: group.tag,
+                                        officialTranslation: group.translatedName
+                                    )
+                                } label: {
+                                    Label(String(localized: "编辑标签译文与别名"), systemImage: "pencil")
+                                }
+                            }
                         }
                     }
                     .padding(.horizontal)
                 }
                 .transition(.opacity.animation(.easeInOut(duration: 0.25)))
+            }
+        }
+        .sheet(item: $editingTag) { target in
+            NavigationStack {
+                TagCustomizationEditor(
+                    tagName: target.tagName,
+                    officialTranslation: target.officialTranslation
+                )
             }
         }
     }

@@ -9,6 +9,7 @@ struct SearchSuggestionView: View {
     var triggerHaptic: () -> Void
     var copyToClipboard: (String) -> Void
     var addBlockedTag: (String, String?) -> Void
+    @State private var editingTag: TagCustomizationTarget?
 
     var body: some View {
         Group {
@@ -75,6 +76,11 @@ struct SearchSuggestionView: View {
                                         .font(.caption2)
                                         .foregroundColor(.secondary)
                                 }
+                                if let alias = tag.matchedAlias {
+                                    Text("匹配：\(alias)")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
                             }
 
                             Spacer()
@@ -94,6 +100,15 @@ struct SearchSuggestionView: View {
                             Label("复制 tag", systemImage: "doc.on.doc")
                         }
 
+                        Button {
+                            editingTag = TagCustomizationTarget(
+                                tagName: tag.tagName,
+                                officialTranslation: tag.officialTranslation
+                            )
+                        } label: {
+                            Label("编辑译名与别名", systemImage: "pencil")
+                        }
+
                         if accountStore.isLoggedIn {
                             Button {
                                 triggerHaptic()
@@ -107,23 +122,20 @@ struct SearchSuggestionView: View {
             }
         }
         }
+        .sheet(item: $editingTag) { target in
+            NavigationStack {
+                TagCustomizationEditor(
+                    tagName: target.tagName,
+                    officialTranslation: target.officialTranslation
+                )
+            }
+        }
     }
 
     private func completedSearchText(with tagName: String) -> String {
-        let hasTrailingWhitespace = store.searchText.unicodeScalars.last.map {
-            CharacterSet.whitespacesAndNewlines.contains($0)
-        } ?? false
-
-        let tokens = store.searchText
-            .components(separatedBy: .whitespacesAndNewlines)
-            .filter { !$0.isEmpty }
-
-        var completedTokens = tokens
-        if hasTrailingWhitespace || completedTokens.isEmpty {
-            completedTokens.append(tagName)
-        } else {
-            completedTokens[completedTokens.count - 1] = tagName
-        }
-        return completedTokens.joined(separator: " ") + " "
+        TagQueryResolver.completedSearchText(
+            currentInput: store.searchText,
+            suggestion: tagName
+        )
     }
 }

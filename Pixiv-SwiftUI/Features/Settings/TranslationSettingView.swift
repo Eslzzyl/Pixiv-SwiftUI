@@ -280,16 +280,22 @@ struct TranslationSettingView: View {
                 Picker("", selection: $tagTranslationDisplayMode) {
                     Text(String(localized: "不显示译文")).tag(0)
                     Text(String(localized: "仅显示官方译文")).tag(1)
-                    Text(String(localized: "使用本地的优化译文")).tag(2)
+                    Text(String(localized: "优先使用自定义与本地译文")).tag(2)
                 }
                 #if os(macOS)
                 .pickerStyle(.menu)
                 #endif
+
+                NavigationLink {
+                    TagCustomizationSettingsView()
+                } label: {
+                    Label(String(localized: "标签与别名"), systemImage: "tag")
+                }
             }
         } header: {
             Text(String(localized: "标签翻译"))
         } footer: {
-            Text(String(localized: "选择标签翻译的显示方式。"))
+            Text(String(localized: "选择标签翻译的显示方式；自定义译文仅在选择“优先使用自定义与本地译文”时生效。"))
         }
     }
 

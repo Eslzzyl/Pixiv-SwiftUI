@@ -141,10 +141,11 @@ struct WebDAVSyncSafeSettingsPayload: Codable, Sendable {
     let vlmTemperature: Double
     let vlmDetail: String
     let tagTranslationDisplayMode: Int
+    let tagCustomizations: [TagCustomizationRecord]?
     let defaultTab: String
     let checkUpdateOnLaunch: Bool
 
-    init(setting: UserSetting) {
+    init(setting: UserSetting, tagCustomizations: [TagCustomizationRecord]? = nil) {
         self.pictureQuality = setting.pictureQuality
         self.mangaQuality = setting.mangaQuality
         self.feedPreviewQuality = setting.feedPreviewQuality
@@ -195,6 +196,7 @@ struct WebDAVSyncSafeSettingsPayload: Codable, Sendable {
         self.vlmTemperature = setting.vlmTemperature
         self.vlmDetail = setting.vlmDetail
         self.tagTranslationDisplayMode = setting.tagTranslationDisplayMode
+        self.tagCustomizations = tagCustomizations
         self.defaultTab = setting.defaultTab
         self.checkUpdateOnLaunch = setting.checkUpdateOnLaunch
     }

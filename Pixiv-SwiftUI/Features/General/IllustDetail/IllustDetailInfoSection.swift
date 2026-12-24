@@ -451,12 +451,34 @@ private struct IllustDetailTagsSection: View {
     let accountStore: AccountStore
     @Environment(\.dismiss) private var dismiss
     @Environment(ToastPresenter.self) private var toast
+    @State private var editingTag: TagCustomizationTarget?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(String(localized: "标签"))
-                .font(.headline)
-                .foregroundColor(.secondary)
+            HStack(spacing: 8) {
+                Text(String(localized: "标签"))
+                    .font(.headline)
+                    .foregroundColor(.secondary)
+
+                Menu {
+                    ForEach(illust.tags, id: \.name) { tag in
+                        Button {
+                            editingTag = TagCustomizationTarget(
+                                tagName: tag.name,
+                                officialTranslation: tag.translatedName
+                            )
+                        } label: {
+                            Text(tag.name)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "编辑标签译文与别名"))
+                .accessibilityLabel(String(localized: "编辑标签译文与别名"))
+            }
             FlowLayout(spacing: 6, reorderToFill: userSettingStore.userSetting.tagLayoutOptimizationEnabled) {
                 ForEach(illust.tags, id: \.name) { tag in
                     Group {
@@ -486,6 +508,14 @@ private struct IllustDetailTagsSection: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .sheet(item: $editingTag) { target in
+            NavigationStack {
+                TagCustomizationEditor(
+                    tagName: target.tagName,
+                    officialTranslation: target.officialTranslation
+                )
+            }
         }
     }
 
