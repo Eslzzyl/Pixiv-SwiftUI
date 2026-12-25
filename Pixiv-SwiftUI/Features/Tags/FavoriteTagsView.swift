@@ -8,7 +8,7 @@ struct FavoriteTagsView: View {
     @Environment(\.pixivNavigationRouter) private var navigationRouter
 
     @State private var store: FavoriteTagsStore
-    @State private var section: PageSection = .updates
+    @State private var showTagManagement = false
     @State private var selectedTag: FavoriteTagsTagSelection = .all
     @State private var readFilter: FavoriteTagsReadFilter = .unread
     @State private var session = FavoriteTagsSession()
@@ -17,13 +17,6 @@ struct FavoriteTagsView: View {
     @State private var showOperationError = false
     @State private var operationErrorMessage = ""
     private let allowsAutomaticChecks: Bool
-
-    private enum PageSection: String, CaseIterable, Identifiable {
-        case updates
-        case tags
-
-        var id: String { rawValue }
-    }
 
     init(store: FavoriteTagsStore = .shared, allowsAutomaticChecks: Bool = true) {
         _store = State(initialValue: store)
@@ -171,6 +164,9 @@ struct FavoriteTagsView: View {
                     .controlSize(.small)
                 Text(String(localized: "正在检查收藏标签"))
                 Spacer()
+                Button(String(localized: "停止检查")) {
+                    store.cancelChecks()
+                }
             }
             .font(.caption)
             .padding(.horizontal)
@@ -193,36 +189,48 @@ struct FavoriteTagsView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Menu {
-                    Button {
-                        selectedTag = .all
-                    } label: {
-                        Label(String(localized: "全部标签"), systemImage: selectedTag == .all ? "checkmark" : "")
-                    }
-                    ForEach(store.favorites) { record in
-                        Button {
-                            selectedTag = .tag(record.tagName)
-                        } label: {
-                            Label(displayTagName(record.tagName), systemImage: selectedTag == .tag(record.tagName) ? "checkmark" : "")
+                    Picker(String(localized: "收藏标签"), selection: $selectedTag) {
+                        Text(String(localized: "全部标签"))
+                            .tag(FavoriteTagsTagSelection.all)
+                        ForEach(store.favorites) { record in
+                            Text(displayTagName(record.tagName))
+                                .tag(FavoriteTagsTagSelection.tag(record.tagName))
                         }
                     }
                 } label: {
-                    Label(selectedTagTitle, systemImage: "tag")
+                    filterLabel(title: selectedTagTitle, systemImage: "tag")
                 }
+                .accessibilityLabel(String(localized: "收藏标签"))
+                .accessibilityValue(selectedTagTitle)
 
-                Picker(String(localized: "作品状态"), selection: $readFilter) {
-                    Text(String(localized: "待看")).tag(FavoriteTagsReadFilter.unread)
-                    Text(String(localized: "全部")).tag(FavoriteTagsReadFilter.all)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                Spacer(minLength: 0)
 
-                if unreadCount > 0 {
-                    Text(String(unreadCount))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel(String(localized: "待看数量"))
+                Menu {
+                    Picker(String(localized: "作品状态"), selection: $readFilter) {
+                        Text(String(localized: "待看")).tag(FavoriteTagsReadFilter.unread)
+                        Text(String(localized: "全部")).tag(FavoriteTagsReadFilter.all)
+                    }
+                    if !displayedUpdates.isEmpty {
+                        Divider()
+                        Button {
+                            markDisplayedRead()
+                        } label: {
+                            Label(String(localized: "标记当前为已看"), systemImage: "checkmark.circle")
+                        }
+                    }
+                } label: {
+                    filterLabel(
+                        title: readFilter == .unread ? String(localized: "待看") : String(localized: "全部"),
+                        count: readFilter == .unread ? unreadCount : nil
+                    )
                 }
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityLabel(String(localized: "作品状态"))
+                .accessibilityValue(readFilter == .unread ? String(localized: "待看") : String(localized: "全部"))
             }
+            .buttonStyle(.bordered)
+            .tint(.primary)
+            .menuIndicator(.hidden)
             .padding(.horizontal)
             .padding(.vertical, 10)
 
@@ -273,7 +281,17 @@ struct FavoriteTagsView: View {
             }
         }
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
+            ToolbarItem(placement: .primaryAction) {
+                Button(String(localized: "标签管理")) {
+                    showTagManagement = true
+                }
+            }
+            #if os(iOS)
+            if #available(iOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+            }
+            #endif
+            ToolbarItem(placement: .primaryAction) {
                 if store.isChecking {
                     Button {
                         store.cancelChecks()
@@ -287,15 +305,35 @@ struct FavoriteTagsView: View {
                         Label(String(localized: "检查全部标签"), systemImage: "arrow.clockwise")
                     }
                 }
-                if !displayedUpdates.isEmpty {
-                    Button {
-                        markDisplayedRead()
-                    } label: {
-                        Label(String(localized: "标记当前为已看"), systemImage: "checkmark.circle")
-                    }
-                }
             }
         }
+    }
+
+    private func filterLabel(title: String, systemImage: String? = nil, count: Int? = nil) -> some View {
+        HStack(spacing: 6) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if let count {
+                Text(String(count))
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(String(localized: "待看数量"))
+            }
+            Image(systemName: "chevron.down")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .fixedSize()
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(.primary)
+        .frame(minWidth: 24, minHeight: 36)
+        .contentShape(Rectangle())
     }
 
     private var selectedTagTitle: String {
@@ -385,7 +423,7 @@ struct FavoriteTagsView: View {
             Button {
                 selectedTag = .tag(record.tagName)
                 readFilter = .unread
-                section = .updates
+                showTagManagement = false
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "tag")
@@ -486,21 +524,9 @@ struct FavoriteTagsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker(String(localized: "收藏标签"), selection: $section) {
-                Text(String(localized: "作品")).tag(PageSection.updates)
-                Text(String(localized: "标签管理")).tag(PageSection.tags)
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            .padding(.vertical, 10)
-
+        Group {
             if isLoggedIn || !store.updates.isEmpty {
-                if section == .updates {
-                    updatesContent
-                } else {
-                    tagsContent
-                }
+                updatesContent
             } else {
                 FavoriteTagsEmptyView(
                     systemImage: "person.crop.circle.badge.questionmark",
@@ -510,6 +536,26 @@ struct FavoriteTagsView: View {
             }
         }
         .navigationTitle(String(localized: "收藏标签"))
+        .navigationDestination(isPresented: $showTagManagement) {
+            tagsContent
+                .navigationTitle(String(localized: "标签管理"))
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        if store.isChecking {
+                            Button {
+                                store.cancelChecks()
+                            } label: {
+                                Label(String(localized: "停止检查"), systemImage: "stop.circle")
+                            }
+                        }
+                    }
+                }
+                .alert(String(localized: "操作失败"), isPresented: $showOperationError) {
+                    Button(String(localized: "确定"), role: .cancel) {}
+                } message: {
+                    Text(operationErrorMessage)
+                }
+        }
         .onChange(of: selectedTag) { _, _ in rebuildProjection() }
         .onChange(of: readFilter) { _, _ in rebuildProjection() }
         .onChange(of: store.revision) { _, _ in mergeProjection() }
@@ -522,10 +568,16 @@ struct FavoriteTagsView: View {
         }
         .onFilterSettingsChange(from: settingStore, perform: rebuildProjection)
         .onDisappear {
-            guard !isInIllustDetail else { return }
+            guard !isInIllustDetail, !showTagManagement else { return }
             session.invalidate()
         }
-        .alert(String(localized: "操作失败"), isPresented: $showOperationError) {
+        .alert(
+            String(localized: "操作失败"),
+            isPresented: Binding(
+                get: { showOperationError && !showTagManagement },
+                set: { showOperationError = $0 }
+            )
+        ) {
             Button(String(localized: "确定"), role: .cancel) {}
         } message: {
             Text(operationErrorMessage)

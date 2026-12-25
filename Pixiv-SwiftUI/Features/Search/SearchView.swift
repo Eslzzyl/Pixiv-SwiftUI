@@ -89,6 +89,11 @@ struct SearchView: View {
                     .accessibilityLabel(String(localized: "收藏标签"))
                 }
                 if accountStore.isLoggedIn {
+                    #if os(iOS)
+                    if #available(iOS 26.0, *) {
+                        ToolbarSpacer(.fixed)
+                    }
+                    #endif
                     ToolbarItem {
                         Button(action: {
                             vm.startSauceNaoSearch()
