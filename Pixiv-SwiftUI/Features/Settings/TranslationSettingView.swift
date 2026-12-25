@@ -285,12 +285,12 @@ struct TranslationSettingView: View {
                 #if os(macOS)
                 .pickerStyle(.menu)
                 #endif
+            }
 
-                NavigationLink {
-                    TagCustomizationSettingsView()
-                } label: {
-                    Label(String(localized: "标签与别名"), systemImage: "tag")
-                }
+            NavigationLink {
+                TagCustomizationSettingsView()
+            } label: {
+                Label(String(localized: "标签与别名"), systemImage: "tag")
             }
         } header: {
             Text(String(localized: "标签翻译"))

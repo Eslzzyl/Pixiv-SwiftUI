@@ -1,6 +1,6 @@
 import Foundation
 
-struct TagCustomizationTarget: Identifiable {
+struct TagCustomizationTarget: Identifiable, Hashable {
     let tagName: String
     let officialTranslation: String?
 

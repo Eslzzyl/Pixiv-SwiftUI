@@ -167,7 +167,7 @@ final class TagCustomizationStore {
         for value in record.aliases {
             let alias = value.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !alias.isEmpty else { continue }
-            guard !alias.contains(where: \.isWhitespace), alias.uppercased() != "OR", !alias.hasPrefix("-") else {
+            guard TagAliasRules.isValid(alias) else {
                 throw TagCustomizationValidationError.invalidAlias
             }
             let normalized = Self.normalized(alias)
