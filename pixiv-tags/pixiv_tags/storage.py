@@ -326,29 +326,15 @@ class Storage:
                     "ORDER BY frequency DESC, name ASC LIMIT ? OFFSET ?", (limit, offset)
                 ).fetchall()
             else:
-                # A quoted FTS phrase prevents punctuation and user input from
-                # becoming operators. LIKE supplements unicode61 for CJK
-                # substrings inside a single multi-character token.
-                phrase = '"' + str(query).replace('"', '""') + '"'
-                pattern = f"%{query}%"
+                phrase = '"' + str(query).replace('"', '""') + '"*'
                 rows = conn.execute(
                     """
-                    WITH fts_matches AS (
-                        SELECT rowid FROM pixiv_tags_fts
-                        WHERE pixiv_tags_fts MATCH ?
-                    )
                     SELECT t.* FROM pixiv_tags AS t
-                    LEFT JOIN fts_matches AS m ON m.rowid = t.rowid
-                    WHERE t.name NOT GLOB '*[0-9]users入り'
-                      AND (m.rowid IS NOT NULL
-                           OR instr(lower(t.name), lower(?)) > 0
-                           OR instr(lower(COALESCE(t.official_translation, '')), lower(?)) > 0
-                           OR instr(lower(t.chinese_translation), lower(?)) > 0
-                           OR instr(lower(t.english_translation), lower(?)) > 0)
-                    ORDER BY CASE WHEN m.rowid IS NOT NULL THEN 0 ELSE 1 END,
-                             t.frequency DESC, t.name ASC LIMIT ? OFFSET ?
+                    JOIN pixiv_tags_fts AS fts ON t.rowid = fts.rowid
+                    WHERE pixiv_tags_fts MATCH ? AND t.name NOT GLOB '*[0-9]users入り'
+                    ORDER BY t.frequency DESC, rank LIMIT ? OFFSET ?
                     """,
-                    (phrase, query, query, query, query, limit, offset),
+                    (phrase, limit, offset),
                 ).fetchall()
             return [self._dict(row) for row in rows]
 

@@ -7,7 +7,7 @@ from typing import Literal
 from uuid import uuid4
 
 logger = logging.getLogger(__name__)
-Operation = Literal["crawl", "search", "watch", "lookup", "translate", "import"]
+Operation = Literal["crawl", "search", "lookup", "translate", "import"]
 
 
 def timestamp() -> str:
@@ -33,9 +33,10 @@ class Job:
     message: str | None = None
     created_at: str = field(default_factory=timestamp)
     finished_at: str | None = None
+    result_page: Callable[[int, int], tuple[list[dict], int]] | None = field(default=None, repr=False)
 
     def payload(self) -> dict:
-        return vars(self).copy()
+        return {key: value for key, value in vars(self).items() if key != "result_page"}
 
 
 class JobContext:
@@ -110,7 +111,7 @@ class Runs:
             job.status = "done"
         except (JobCancelled, asyncio.CancelledError):
             job.status = "cancelled"
-            ctx.update(progress={"stop_reason": "已停止", "wait_until": None, "next_run_at": None}, message="已停止，已写入的数据会保留。")
+            ctx.update(progress={"stop_reason": "已停止", "wait_until": None}, message="已停止，已写入的数据会保留。")
         except Exception as exc:
             logger.exception("Job %s (%s) failed", job.id, job.kind)
             job.status = "failed"
@@ -119,6 +120,9 @@ class Runs:
             job.finished_at = timestamp()
             self._active.pop(job.kind, None)
             self.publish()
+
+    def latest(self, kind: Operation) -> Job | None:
+        return self._latest.get(kind)
 
     def cancel(self, kind: Operation) -> Job | None:
         job = self._latest.get(kind)

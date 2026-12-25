@@ -24,7 +24,7 @@ _TAG_SKIP_RE = re.compile(r"[0-9]+users入り$")
 
 
 class Operations:
-    """Dispatch crawl/search/watch/lookup/translate jobs."""
+    """Dispatch crawl/search/lookup/translate jobs."""
 
     def __init__(self, storage):
         self.storage = storage
@@ -50,7 +50,6 @@ class Operations:
         dispatch = {
             "crawl": self._crawl,
             "search": self._search,
-            "watch": self._watch,
             "lookup": self._lookup,
             "translate": self._translate,
         }
@@ -72,6 +71,15 @@ class Operations:
         message: str | None = None,
         data_changed: bool = False,
     ) -> None:
+        if progress is not None and result is not None:
+            if ctx.job.kind in {"crawl", "search"}:
+                total = progress["tags"]
+            elif ctx.job.kind == "translate":
+                total = progress["processed"]
+            else:
+                total = None
+            if total is not None:
+                progress = progress | {"result_total": total, "result_truncated": total > len(result)}
         ctx.update(progress=progress, result=result, message=message, data_changed=data_changed)
 
     async def _storage(self, method: str, *args):
@@ -128,10 +136,6 @@ class Operations:
         except (TypeError, ValueError, OverflowError):
             return (0, value)
 
-    @staticmethod
-    def _utc_now() -> str:
-        return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
-
     def _observe_illusts(
         self,
         raw_illusts: list[dict],
@@ -181,6 +185,13 @@ class Operations:
             Operations._time_key(item["last_seen_at"]), item["count"], item["name"],
         ))
         return [item.copy() for item in results]
+
+    @staticmethod
+    def _aggregate_page(aggregate: dict[str, dict], offset: int, limit: int) -> tuple[list[dict], int]:
+        rows = sorted(aggregate.values(), key=lambda item: (
+            Operations._time_key(item["last_seen_at"]), item["count"], item["name"],
+        ), reverse=True)
+        return [item.copy() for item in rows[offset:offset + limit]], len(rows)
 
     @staticmethod
     def _validate_next_url(next_url: Any) -> str | None:
@@ -246,13 +257,11 @@ class Operations:
         aggregate: dict[str, dict],
         seen_ids: set[str],
         progress: dict[str, Any],
-    ) -> dict[str, set[str] | str]:
+    ) -> str:
         target = "exact_match_for_tags" if exact else "partial_match_for_tags"
         next_url: str | None = None
         seen_urls: set[str] = set()
         catalog_new_names: set[str] = set()
-        sample_names: set[str] = set()
-        sample_ids: set[str] = set()
         stop_reason = "游标耗尽"
         page_index = 0
         request_times: deque[float] = deque()
@@ -288,15 +297,6 @@ class Operations:
             observations = record.observations
             catalog_new_names.update(record.new_names)
             _, duplicate_works = self._observe_illusts(illusts, aggregate, seen_ids)
-            for illust in illusts:
-                if not isinstance(illust, dict) or illust.get("id") is None:
-                    continue
-                sample_ids.add(str(illust["id"]))
-                for tag in illust.get("tags", []) or []:
-                    if isinstance(tag, dict):
-                        name = self._tag_name(tag)
-                        if name:
-                            sample_names.add(name)
             page_index += 1
             progress["pages"] = int(progress.get("pages") or 0) + 1
             progress["requests_per_minute"] = self._count_request(request_times)
@@ -304,8 +304,7 @@ class Operations:
             progress["duplicate_works"] = int(progress.get("duplicate_works") or 0) + duplicate_works
             progress["tags"] = len(aggregate)
             progress["catalog_new_tags"] = len(catalog_new_names)
-            if "cycle" not in progress:
-                progress["new_tags"] = len(catalog_new_names)
+            progress["new_tags"] = len(catalog_new_names)
             progress["existing_tags"] = len(aggregate.keys() - catalog_new_names)
             progress["observations"] = int(progress.get("observations") or 0) + observations
             progress["processed"] = progress["works"]
@@ -326,22 +325,16 @@ class Operations:
             self._update(ctx, progress=dict(progress), result=self._result(aggregate), data_changed=bool(observations))
             if next_url is None or (pages is not None and page_index >= pages):
                 break
-        return {
-            "ids": sample_ids,
-            "tags": sample_names,
-            "catalog_new_tags": catalog_new_names,
-            "stop_reason": stop_reason,
-        }
+        return stop_reason
 
     async def _search_once(self, params: dict, ctx) -> list[dict]:
         query = params.get("query")
         if not isinstance(query, str) or not query.strip():
             raise ValueError("query must be a non-empty string")
         pages = self._optional_int_param(params, "pages", minimum=1, default=1)
-        if pages is not None and pages > 100:
-            raise ValueError("pages must be at most 100")
         exact = bool(params.get("exact", False))
         aggregate: dict[str, dict] = {}
+        ctx.job.result_page = lambda offset, limit: self._aggregate_page(aggregate, offset, limit)
         progress: dict[str, Any] = {
             "phase": "search", "current_tag": query.strip(), "depth": None,
             "max_depth_reached": None, "searched": 0, "pending": 0,
@@ -352,14 +345,15 @@ class Operations:
             "stop_reason": None, "processed": 0, "total": pages,
         }
         seen_ids: set[str] = set()
-        details = await self._search_pages(
+        self._update(ctx, progress=progress, result=[])
+        stop_reason = await self._search_pages(
             query.strip(), pages, exact, ctx,
             aggregate=aggregate, seen_ids=seen_ids, progress=progress,
         )
         progress["tags"] = len(aggregate)
         progress["phase"] = "finished"
         progress["current_tag"] = None
-        progress["stop_reason"] = details["stop_reason"]
+        progress["stop_reason"] = stop_reason
         self._update(ctx, progress=progress, result=self._result(aggregate), message="搜索完成")
         return self._result(aggregate)
 
@@ -367,57 +361,6 @@ class Operations:
         if not self.pixiv_configured:
             raise RuntimeError("Pixiv 未配置：请设置 REFRESH_TOKEN")
         return await self._search_once(params, ctx)
-
-    async def _watch(self, params: dict, ctx) -> list[dict]:
-        if not self.pixiv_configured:
-            raise RuntimeError("Pixiv 未配置：请设置 REFRESH_TOKEN")
-        interval = self._int_param(params, "interval", minimum=0, default=60)
-        pages = self._optional_int_param(params, "pages", minimum=1, default=1)
-        if pages is None:
-            raise ValueError("watch pages must be a bounded integer")
-        if pages > 100:
-            raise ValueError("pages must be at most 100")
-        query = params.get("query")
-        if not isinstance(query, str) or not query.strip():
-            raise ValueError("query must be a non-empty string")
-        previous_ids: set[str] | None = None
-        previous_tags: set[str] | None = None
-        cycle = 1
-        latest: list[dict] = []
-        while True:
-            self._checkpoint(ctx)
-            aggregate: dict[str, dict] = {}
-            seen_ids: set[str] = set()
-            progress: dict[str, Any] = {
-                "phase": "search", "current_tag": query.strip(), "pages": 0,
-                "works": 0, "duplicate_works": 0, "tags": 0, "new_tags": 0,
-                "existing_tags": 0, "observations": 0, "processed": 0,
-                "total": pages, "cycle": cycle, "cycles_completed": cycle - 1,
-                "last_run_at": None, "next_run_at": None,
-                "new_works": 0, "catalog_new_tags": 0, "wait_until": None,
-            }
-            details = await self._search_pages(
-                query.strip(), pages, bool(params.get("exact", False)), ctx,
-                aggregate=aggregate, seen_ids=seen_ids, progress=progress,
-            )
-            latest = self._result(aggregate)
-            current_ids = details["ids"]
-            current_tags = details["tags"]
-            progress["new_works"] = 0 if previous_ids is None else len(current_ids - previous_ids)
-            progress["new_tags"] = 0 if previous_tags is None else len(current_tags - previous_tags)
-            progress["catalog_new_tags"] = len(details["catalog_new_tags"])
-            progress["cycles_completed"] = cycle
-            progress["last_run_at"] = self._utc_now()
-            next_run = datetime.now(UTC) + timedelta(seconds=interval)
-            progress["next_run_at"] = next_run.isoformat(timespec="seconds").replace("+00:00", "Z")
-            progress["phase"] = "waiting"
-            progress["stop_reason"] = details["stop_reason"]
-            self._update(ctx, progress=progress, result=latest, message="监视周期完成")
-            previous_ids = set(current_ids)
-            previous_tags = set(current_tags)
-            cycle += 1
-            self._checkpoint(ctx)
-            await ctx.wait(interval)
 
     async def _lookup(self, params: dict, ctx) -> list[dict]:
         if not self.pixiv_configured:
@@ -459,6 +402,7 @@ class Operations:
         max_depth = self._int_param(params, "depth", minimum=0, default=3)
         max_requests = self._optional_int_param(params, "max_requests", minimum=1, default=None)
         aggregate: dict[str, dict] = {}
+        ctx.job.result_page = lambda offset, limit: self._aggregate_page(aggregate, offset, limit)
         seen_ids: set[str] = set()
         catalog_new_names: set[str] = set()
         progress: dict[str, Any] = {
@@ -469,6 +413,7 @@ class Operations:
             "requests_per_minute": None, "wait_until": None,
             "stop_reason": None, "processed": 0, "total": max_requests,
         }
+        self._update(ctx, progress=progress, result=[])
         self._checkpoint(ctx)
         seed = await self._pixiv_get(
             "/v1/illust/recommended", ctx, progress,
@@ -514,7 +459,6 @@ class Operations:
             response = await self._pixiv_get(
                 _PIXIV_SEARCH_PATH, ctx, progress,
                 params={
-                    "filter": "for_ios", "merge_plain_keyword_results": "true",
                     "word": tag_name, "sort": "date_desc",
                     "search_target": "partial_match_for_tags", "offset": "0",
                 },
@@ -640,10 +584,13 @@ class Operations:
             "skipped": 0, "current_tag": None,
         }
         recent: list[dict] = []
+        all_results: list[dict] = []
+        ctx.job.result_page = lambda offset, limit: (all_results[offset:offset + limit], len(all_results))
         truncated = False
 
         def add_recent(entry: dict) -> None:
             nonlocal truncated
+            all_results.append(entry)
             recent.append(entry)
             if len(recent) > _MAX_RECENT_TRANSLATIONS:
                 del recent[:-_MAX_RECENT_TRANSLATIONS]

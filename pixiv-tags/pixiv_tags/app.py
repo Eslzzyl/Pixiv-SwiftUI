@@ -22,7 +22,6 @@ logger = logging.getLogger(__name__)
 Language = Literal["zh", "en"]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 Translation = Annotated[str, StringConstraints(max_length=2000)]
-PAGES_MAX = 30
 IMPORT_MAX_BYTES = 32 * 1024 * 1024
 IMPORT_BATCH = 250
 
@@ -40,11 +39,6 @@ class SearchParams(Input):
     query: Text
     pages: int | None = Field(default=None, ge=1)
     exact: bool = False
-
-
-class WatchParams(SearchParams):
-    pages: int = Field(default=3, ge=1, le=PAGES_MAX)
-    interval: int = Field(default=120, ge=30, le=86400)
 
 
 class LookupParams(Input):
@@ -181,10 +175,6 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
     async def start_search(body: SearchParams):
         return start_operation("search", body.model_dump())
 
-    @app.post("/api/watch/start", status_code=202)
-    async def start_watch(body: WatchParams):
-        return start_operation("watch", body.model_dump())
-
     @app.post("/api/lookup/start", status_code=202)
     async def start_lookup(body: LookupParams):
         return start_operation("lookup", body.model_dump())
@@ -199,6 +189,19 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         if run is None:
             raise HTTPException(404, "这项操作还没有运行记录。")
         return run.payload()
+
+    @app.get("/api/{kind}/results")
+    async def operation_results(
+        kind: Literal["crawl", "search", "translate"],
+        job_id: str,
+        offset: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+    ):
+        job = runs.latest(kind)
+        if job is None or job.id != job_id:
+            raise HTTPException(404, "任务不存在或已被新的任务替换。")
+        items, total = job.result_page(offset, limit) if job.result_page else ([], 0)
+        return {"items": items, "total": total, "has_more": offset + len(items) < total}
 
     @app.get("/api/tags")
     def search_tags(q: Annotated[str, Query(max_length=500)] = "", limit: Annotated[int, Query(ge=1, le=100)] = 30,

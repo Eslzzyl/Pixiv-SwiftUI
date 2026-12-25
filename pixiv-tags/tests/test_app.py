@@ -69,12 +69,28 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(job["progress"], {"total": 3, "processed": 3, "imported": 1, "preserved": 1, "skipped": 1})
         self.assertEqual(self.client.get("/api/export").json()["tags"], {"夜空": {"zh": "夜空", "en": "Night sky"}})
 
+    def test_result_pages_are_scoped_to_current_job(self):
+        async def run(_operations, kind, _params, ctx):
+            rows = [{"name": str(index)} for index in range(3)]
+            ctx.job.result_page = lambda offset, limit: (rows[offset:offset + limit], len(rows))
+            ctx.update(progress={"result_total": 3, "result_truncated": False}, result=rows)
+
+        with patch.dict(os.environ, {"REFRESH_TOKEN": "fixture"}):
+            app = create_app(self.path)
+            with (patch("pixiv_tags.operations.Operations.run", new=run),
+                  TestClient(app, base_url="http://localhost") as client):
+                job = client.post("/api/search/start", json={"query": "cat", "pages": 101}).json()
+                response = client.get("/api/search/results", params={"job_id": job["id"], "offset": 1, "limit": 1})
+                self.assertEqual(response.json(), {"items": [{"name": "1"}], "total": 3, "has_more": True})
+                self.assertEqual(client.get("/api/search/results", params={"job_id": "old"}).status_code, 404)
+                self.assertNotIn("result_page", client.get("/api/state").json()["operations"]["search"])
+
     def test_routes_reject_invalid_parameters_and_cross_site_writes(self):
-        invalid = self.client.post("/api/watch/start", json={"query": "猫", "interval": 0})
+        invalid = self.client.post("/api/search/start", json={"query": ""})
         self.assertEqual(invalid.status_code, 422)
         unconfigured = self.client.post("/api/search/start", json={"query": "猫"})
         self.assertEqual(unconfigured.status_code, 400)
-        cross_site = self.client.post("/api/watch/stop", headers={"Origin": "https://elsewhere.example"})
+        cross_site = self.client.post("/api/search/stop", headers={"Origin": "https://elsewhere.example"})
         self.assertEqual(cross_site.status_code, 403)
         self.assertEqual(self.client.post("/api/import", json={"tags": []}).status_code, 422)
 
@@ -98,13 +114,13 @@ class ApiTests(unittest.TestCase):
 
 
 class JobTests(unittest.IsolatedAsyncioTestCase):
-    async def test_duplicate_watch_and_cancellation_preserve_parallel_search(self):
+    async def test_duplicate_crawl_and_cancellation_preserve_parallel_search(self):
         jobs = Runs()
         self.addAsyncCleanup(jobs.close)
         ready = asyncio.Event()
         stop = asyncio.Event()
 
-        async def watch(ctx):
+        async def crawl(ctx):
             ctx.update(progress={"cycle": 1}, result=[{"name": "猫"}], data_changed=True)
             ready.set()
             await ctx.wait(60)
@@ -114,21 +130,21 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
             ctx.update(progress={"pages": 1})
 
         params = {"query": "猫", "exact": True}
-        watcher = jobs.start("watch", params, watch)
+        crawler = jobs.start("crawl", params, crawl)
         await asyncio.wait_for(ready.wait(), 1)
         with self.assertRaises(JobConflict):
-            jobs.start("watch", params | {"query": "犬"}, watch)
+            jobs.start("crawl", params | {"query": "犬"}, crawl)
         search_job = jobs.start("search", params, search)
         changed = jobs.changed
-        self.assertEqual(set(jobs.payload()), {"watch", "search"})
-        jobs.cancel("watch")
-        self.assertEqual(watcher.status, "stopping")
+        self.assertEqual(set(jobs.payload()), {"crawl", "search"})
+        jobs.cancel("crawl")
+        self.assertEqual(crawler.status, "stopping")
         self.assertTrue(changed.is_set())
         async with asyncio.timeout(1):
-            while watcher.status == "stopping":
+            while crawler.status == "stopping":
                 await jobs.changed.wait()
-        self.assertEqual(watcher.status, "cancelled")
-        self.assertEqual(watcher.result, [{"name": "猫"}])
+        self.assertEqual(crawler.status, "cancelled")
+        self.assertEqual(crawler.result, [{"name": "猫"}])
         self.assertEqual(jobs.catalog_version, 1)
         self.assertEqual(search_job.status, "running")
         stop.set()

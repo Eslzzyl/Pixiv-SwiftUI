@@ -54,6 +54,7 @@ class PixivClient:
         self._client = httpx.AsyncClient(timeout=timeout, transport=transport)
         self._wait_429 = max(0.0, float(os.getenv("PIXIV_429_WAIT_TIME") or "300"))
         self._max_429_retries = max(0, int(os.getenv("PIXIV_429_MAX_RETRIES") or "3"))
+        self._cooldown_until = 0.0
         self._closed = False
 
     @staticmethod
@@ -141,6 +142,12 @@ class PixivClient:
         refreshed = False
         while True:
             token = await self._refresh_access_token()
+            while True:
+                remaining = self._cooldown_until - asyncio.get_running_loop().time()
+                if remaining <= 0:
+                    break
+                await self._notify_cooldown(on_cooldown, remaining)
+                await self._wait(remaining, waiter)
             try:
                 response = await self._client.get(
                     url, params=params, headers=self._headers(token)
@@ -150,6 +157,9 @@ class PixivClient:
                 raise PixivAPIError(f"连接 Pixiv 失败（{self._safe_url(url)}）") from exc
 
             if response.status_code == 429:
+                self._cooldown_until = max(
+                    self._cooldown_until, asyncio.get_running_loop().time() + self._wait_429,
+                )
                 if retries_429 >= self._max_429_retries:
                     logger.error("Pixiv rate limit retry limit reached")
                     raise PixivAPIError("Pixiv 持续限流，已达到重试上限")
@@ -161,8 +171,6 @@ class PixivClient:
                     retries_429,
                     self._max_429_retries,
                 )
-                await self._notify_cooldown(on_cooldown, delay)
-                await self._wait(delay, waiter)
                 continue
 
             if response.status_code in (400, 401) and not refreshed:

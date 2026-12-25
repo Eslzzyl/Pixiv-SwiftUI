@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 
-from pixiv_tags.jobs import Job, JobCancelled, JobContext
+from pixiv_tags.jobs import Job, JobContext
 from pixiv_tags.operations import Operations
 from pixiv_tags.pixiv_client import PixivAPIError, PixivClient
 from pixiv_tags.storage import Storage
@@ -81,9 +81,50 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         assert tag is not None
         self.assertEqual(tag["frequency"], 2)
 
-    async def test_pixiv_429_uses_fixed_local_wait_and_exact_retry_limit(self):
+    async def test_search_and_crawl_publish_truncated_results_and_full_pages(self):
+        names = [f"tag-{index:03}" for index in range(105)]
+        self.pixiv(lambda _: {"illusts": [artwork(1, "2026-01-01T00:00:00Z", *names)]})
+        for kind, params in (("search", {"query": "tag", "pages": 101}),
+                             ("crawl", {"depth": 0, "max_requests": 1})):
+            ctx = self.context(kind)
+            snapshots = []
+            ctx.publish = lambda _: snapshots.append((ctx.job.progress.copy(), len(ctx.job.result)))
+            await self.ops.run(kind, params, ctx)
+            self.assertTrue(any(p.get("result_total") == 105 and p.get("result_truncated") and size == 100
+                                for p, size in snapshots))
+            self.assertEqual(ctx.job.progress["result_total"], 105)
+            self.assertTrue(ctx.job.progress["result_truncated"])
+            first, total = ctx.job.result_page(0, 100)
+            last, _ = ctx.job.result_page(100, 100)
+            self.assertEqual(total, 105)
+            self.assertEqual(first, ctx.job.result)
+            self.assertEqual(len(last), 5)
+            self.assertEqual({row["name"] for row in first + last}, set(names))
+
+    async def test_translation_reports_processed_total_and_full_results(self):
+        names = [f"tag-{index:03}" for index in range(105)]
+        self.storage.record_illusts([artwork(1, "2026-01-01T00:00:00Z", *names)])
+        ctx = self.context("translate")
+        snapshots = []
+        ctx.publish = lambda _: snapshots.append((ctx.job.progress.copy(), len(ctx.job.result)))
+        async def translate(_language, items):
+            return [{"name": item["name"], "translation": "translated"} for item in items]
+        with patch.object(self.ops, "_llm_translate_batch", side_effect=translate):
+            await self.ops.run("translate", {"language": "en", "limit": 105}, ctx)
+        self.assertTrue(any(p.get("result_total") == 100 and not p.get("result_truncated") and size == 100
+                            for p, size in snapshots))
+        self.assertTrue(any(p.get("result_total") == 101 and p.get("result_truncated") and size == 100
+                            for p, size in snapshots))
+        self.assertEqual(ctx.job.progress["result_total"], 105)
+        rows, total = ctx.job.result_page(0, 200)
+        self.assertEqual(total, 105)
+        self.assertEqual(rows[-100:], ctx.job.result)
+        self.assertEqual({row["name"] for row in rows}, set(names))
+
+    async def test_pixiv_429_cooldown_is_shared_and_retry_limit_is_exact(self):
         requests = []
-        waits = []
+        waiting = asyncio.Event()
+        other_waiting = asyncio.Event()
 
         def handler(request):
             path = request.url.path
@@ -92,26 +133,27 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             requests.append(path)
             if path == "/v2/search/autocomplete":
                 return httpx.Response(200, json={"tags": []})
-            return httpx.Response(429, headers={"Retry-After": "30"})
+            return httpx.Response(429)
 
-        with patch.dict(os.environ, {"PIXIV_429_MAX_RETRIES": "2", "PIXIV_429_WAIT_TIME": "11"}):
+        with patch.dict(os.environ, {"PIXIV_429_MAX_RETRIES": "2", "PIXIV_429_WAIT_TIME": "0.03"}):
             client = PixivClient(transport=httpx.MockTransport(handler))
         self.addAsyncCleanup(client.close)
-        observer = AsyncMock()
 
-        async def wait(seconds):
-            waits.append(seconds)
-            if len(waits) == 1:
-                self.assertEqual(await client.get("/v2/search/autocomplete", waiter=AsyncMock()), {"tags": []})
+        async def first_cooldown(_):
+            waiting.set()
 
+        async def other_cooldown(_):
+            other_waiting.set()
+
+        first = asyncio.create_task(client.get("/v1/search/illust", on_cooldown=first_cooldown))
+        await asyncio.wait_for(waiting.wait(), 1)
+        other = asyncio.create_task(client.get("/v2/search/autocomplete", on_cooldown=other_cooldown))
+        await asyncio.wait_for(other_waiting.wait(), 1)
+        self.assertNotIn("/v2/search/autocomplete", requests)
+        self.assertEqual(await asyncio.wait_for(other, 1), {"tags": []})
         with self.assertRaises(PixivAPIError):
-            await asyncio.wait_for(client.get("/v1/search/illust", waiter=wait, on_cooldown=observer), 1)
-        self.assertEqual(waits, [11, 11])
-        self.assertEqual([args.args for args in observer.await_args_list], [(11,), (11,)])
+            await asyncio.wait_for(first, 1)
         self.assertEqual(requests.count("/v1/search/illust"), 3)
-        no_wait = AsyncMock()
-        await client.get("/v2/search/autocomplete", waiter=no_wait)
-        no_wait.assert_not_awaited()
 
     async def test_pagination_never_sends_auth_to_foreign_host(self):
         requests = self.pixiv(lambda _: {"illusts": [], "next_url": "https://app-api.pixiv.net.example/v1/search/illust"})
@@ -137,7 +179,9 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
             await self.ops.run("crawl", {"depth": 3, "max_requests": 2}, crawl)
         wait.assert_awaited_once_with(1)
         self.assertEqual(len(requests), 2)
-        self.assertEqual(requests[1].url.params["word"], "dog")
+        self.assertEqual(dict(requests[1].url.params), {
+            "word": "dog", "sort": "date_desc", "search_target": "partial_match_for_tags", "offset": "0",
+        })
         self.assertEqual(crawl.job.progress["stop_reason"], "达到请求上限")
         self.assertEqual(crawl.job.progress["duplicate_works"], 1)
         self.assertEqual(crawl.job.progress["new_tags"], 2)
@@ -162,43 +206,6 @@ class OperationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx.job.progress["max_depth_reached"], 0)
         self.assertEqual(ctx.job.progress["stop_reason"], "队列已耗尽")
         self.assertIsNotNone(self.storage.find("child"))
-
-    async def test_watch_reports_changes_between_completed_samples(self):
-        samples = iter([
-            [artwork(1, "2026-01-03T00:00:00Z", "cat")],
-            [artwork(2, "2026-01-04T00:00:00Z", "cat", "kitten")],
-        ])
-        self.pixiv(lambda _: {"illusts": next(samples)})
-        ctx = self.context("watch")
-
-        async def wait(seconds):
-            self.assertEqual(seconds, 30)
-            if ctx.job.progress["cycles_completed"] == 2:
-                raise JobCancelled
-
-        with patch.object(ctx, "wait", side_effect=wait), self.assertRaises(JobCancelled):
-            await self.ops.run("watch", {"query": "cat", "pages": 1, "interval": 30}, ctx)
-        progress = ctx.job.progress
-        self.assertEqual((progress["new_works"], progress["new_tags"], progress["catalog_new_tags"]), (1, 1, 1))
-        self.assertGreater(progress["next_run_at"], progress["last_run_at"])
-
-    async def test_watch_is_cancellable_during_the_interval(self):
-        requests = self.pixiv(lambda _: {"illusts": [artwork(1, "2026-01-03T00:00:00Z", "cat")]})
-        reached = asyncio.Event()
-        job = Job("test", "watch", {})
-
-        def publish(_):
-            if job.result:
-                reached.set()
-
-        ctx = JobContext(job, publish)
-        task = asyncio.create_task(self.ops.run("watch", {"query": "cat", "pages": 1, "exact": True, "interval": 30}, ctx))
-        await asyncio.wait_for(reached.wait(), 1)
-        ctx.stop.set()
-        with self.assertRaises(JobCancelled):
-            await asyncio.wait_for(task, 1)
-        self.assertEqual(len(requests), 1)
-        self.assertEqual(job.result[0]["name"], "cat")
 
     async def test_manual_edit_wins_while_model_reply_is_in_flight(self):
         self.storage.record_illusts([artwork(1, "2026-01-03T00:00:00Z", "犬", "猫")])
