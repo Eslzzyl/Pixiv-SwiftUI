@@ -17,7 +17,7 @@ struct ProfilePanelView: View {
     @State private var refreshTokenToExport: String = ""
     private let imageCacheSettings = ImageCacheSettingsStore.shared
     @State private var navigationRouter = PixivNavigationRouter()
-    @SceneStorage("pixiv.profile.authSheet.presented") private var showingAuthView = false
+    @State private var showingAuthView = false
     @State private var loginWebViewItem: LoginWebViewItem?
     @State private var showingManualPHPSESSIDAlert = false
     @State private var manualPHPSESSIDInput = ""
