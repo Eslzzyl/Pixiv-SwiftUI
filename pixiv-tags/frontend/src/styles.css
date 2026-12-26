@@ -130,11 +130,18 @@ button { color:inherit; }
 .review-actionbar { position:sticky; bottom:0; z-index:3; padding:12px 0; margin-top:20px; background:var(--canvas); }
 .review-actionbar>div { align-items:center; }
 .export-link:hover { text-decoration:underline; }
+.review-layout { display:grid; grid-template-columns:minmax(220px,300px) minmax(0,1fr); gap:24px; align-items:start; }
+.review-main { min-width:0; }
+.review-layout .review-search { position:sticky; top:20px; min-width:0; padding:0; }
+.review-layout .review-search-results { position:static; max-height:calc(100vh - 120px); margin-top:8px; }
 .library-search input { min-width:0; }
 .drawer { overflow:auto; }
 .drawer h3 { overflow-wrap:anywhere; }
 @media (max-width:1050px) { .sidebar { width:220px; flex-basis:220px; } }
 @media (max-width:720px) {
+  .review-layout { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .review-layout .review-search { position:static; }
+  .review-layout .review-search-results { max-height:40vh; }
   .app-shell { display:block; }
   .sidebar { position:static; width:auto; min-height:0; height:auto; padding:14px 10px 10px; border-inline-end:0; border-bottom:1px solid var(--line); }
   .brand { padding:0 8px 12px; }

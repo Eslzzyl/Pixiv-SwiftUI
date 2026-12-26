@@ -245,6 +245,7 @@ function Review({ catalogVersion, initialTag, summary, notice, onDirty }: { cata
         name: tag.name, language, translation: draft, reviewed, revision,
       }) })
       showTag(saved)
+      setResults(current => current.map(item => item.name === saved.name ? { ...item, ...saved } : item))
       notice('ok', reviewed ? '审核已保存' : '草稿已保存')
       if (move) { focusAfterSave.current = true; await load('next', true, false, true) }
     } catch (e) {
@@ -341,8 +342,6 @@ function Review({ catalogVersion, initialTag, summary, notice, onDirty }: { cata
       const next = await api<Tag>(`/tag?name=${encodeURIComponent(name)}&language=${language}`)
       if (id !== request.current) return
       showTag(next)
-      setQuery('')
-      setResults([])
     } catch (e) { if (id === request.current) setError(e instanceof Error ? e.message : '跳转失败') }
     finally { if (id === request.current) setLoading(false) }
   }
@@ -370,12 +369,8 @@ function Review({ catalogVersion, initialTag, summary, notice, onDirty }: { cata
   const position = tag?.position ?? null
   return <div className="content">
     <div className="page-intro"><h1>人工审核</h1></div>
-    <section className="review-controls">
-      <select aria-label="审核语言" value={language} onChange={e => { if (guard()) { clearDirty(); setLanguage(e.target.value as 'zh' | 'en') } }}>
-        <option value="zh">中文审核</option><option value="en">英文审核</option>
-      </select>
-      <label className="toggle-label"><input type="checkbox" checked={pending} onChange={e => { if (guard()) { clearDirty(); setPending(e.target.checked) } }} />仅看待审核</label>
-      <div className="review-search">
+    <div className="review-layout">
+      <aside className="review-search" aria-label="搜索标签">
         <input aria-label="搜索标签或译文" role="combobox" aria-autocomplete="list" aria-expanded={results.length > 0} aria-controls="review-search-list" aria-activedescendant={results[searchIndex] ? `review-search-${searchIndex}` : undefined} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => {
           if (e.nativeEvent.isComposing) return
           if (e.key === 'ArrowDown' && results.length) { e.preventDefault(); setSearchIndex(index => Math.min(index + 1, results.length - 1)) }
@@ -393,7 +388,13 @@ function Review({ catalogVersion, initialTag, summary, notice, onDirty }: { cata
           {query.trim() && !searchLoading && !searchError && !results.length && <p className="muted">未找到匹配的标签</p>}
           {searchMore && <Button disabled={searchLoading} onClick={() => void moreResults()}>加载更多</Button>}
         </div>}
-      </div>
+      </aside>
+      <div className="review-main">
+    <section className="review-controls">
+      <select aria-label="审核语言" value={language} onChange={e => { if (guard()) { clearDirty(); setLanguage(e.target.value as 'zh' | 'en') } }}>
+        <option value="zh">中文审核</option><option value="en">英文审核</option>
+      </select>
+      <label className="toggle-label"><input type="checkbox" checked={pending} onChange={e => { if (guard()) { clearDirty(); setPending(e.target.checked) } }} />仅看待审核</label>
       <details className="review-add"><summary>手动添加</summary><form onSubmit={addTag}><input name="name" placeholder="原文" aria-label="新标签原文" required /><input name="translation" placeholder="译文" aria-label="新标签译文" required /><Button type="submit" variant="secondary">添加</Button></form></details>
       <span className="review-position">{position ? `${number.format(position)} / ${number.format(total)}` : `— / ${number.format(total)}`} · 待审核 {number.format(pendingCount)} · {percent.toFixed(1)}%</span>
     </section>
@@ -415,6 +416,8 @@ function Review({ catalogVersion, initialTag, summary, notice, onDirty }: { cata
         </div>
       </> : <Empty title={error ? '载入失败' : '暂无审核条目'} detail={error || '当前筛选范围没有待审核标签。'} />}
     </section>
+      </div>
+    </div>
   </div>
 }
 
