@@ -7,8 +7,8 @@ setup:
 start: setup
     uv run --locked python -m pixiv_tags start
 
-export:
-    uv run --locked python -m pixiv_tags export
+export path="../Resources/tags.json":
+    uv run --locked python -m pixiv_tags export --output {{quote(path)}}
 
 check: setup
     uv run --locked python -m unittest discover -s tests -v

@@ -38,5 +38,5 @@ just start
 - `frontend/`：pnpm 管理的网页项目。
 - `data/pixiv_tags.db`：既有 SQLite 文件，首次启动时原地升级。也可通过 `.env` 的 `SQLITE_DB_PATH` 选用本机上的其他路径。
 - SQLite 使用 WAL 与短写入事务。同一作品里的同一标签在各个任务间累计一次；历史频次保留，作品级去重从升级后开始记录。最近出现时间来自作品发布时间，缺少日期时显示空值。同一标签的中英文各有独立版本，过期编辑会提示重新读取。
-- `just export` 将已审核译文导出到上层 Swift 项目的 `Resources/tags.json`；自定义路径可用 `uv run python -m pixiv_tags export --output PATH`。
+- `just export` 将已审核译文导出到上层 Swift 项目的 `Resources/tags.json`；使用 `just export PATH` 导出到指定文件。
 - `just check` 运行后端测试和前端构建。
