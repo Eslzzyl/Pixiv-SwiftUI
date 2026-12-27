@@ -1,5 +1,6 @@
 import Foundation
 import NativeCurl
+import os.log
 
 nonisolated private struct PixivDirectEndpointKey: Hashable {
     let host: String
@@ -94,6 +95,7 @@ nonisolated struct PixivBeforeSendFailure: Error {
 nonisolated private final class PixivCurlTransfer: @unchecked Sendable {
     var headers: UnsafeMutablePointer<curl_slist>?
     var connectTo: UnsafeMutablePointer<curl_slist>?
+    let errorBuffer: UnsafeMutablePointer<CChar>
     let request: URLRequest
     let deadline: PixivRequestDeadline
     let firstResponseDeadline: DispatchTime
@@ -111,6 +113,8 @@ nonisolated private final class PixivCurlTransfer: @unchecked Sendable {
     private let maxResponseBytes = 128 * 1024 * 1024
 
     init(request: URLRequest, deadline: PixivRequestDeadline, firstResponseDeadline: DispatchTime, onResponse: (@Sendable (HTTPURLResponse) throws -> Void)?, onBody: (@Sendable (Data) throws -> Void)?) {
+        errorBuffer = .allocate(capacity: Int(CURL_ERROR_SIZE))
+        errorBuffer.initialize(repeating: 0, count: Int(CURL_ERROR_SIZE))
         self.request = request
         self.deadline = deadline
         self.firstResponseDeadline = firstResponseDeadline
@@ -121,6 +125,8 @@ nonisolated private final class PixivCurlTransfer: @unchecked Sendable {
     deinit {
         curl_slist_free_all(headers)
         curl_slist_free_all(connectTo)
+        errorBuffer.deinitialize(count: Int(CURL_ERROR_SIZE))
+        errorBuffer.deallocate()
     }
 
     var headerTimedOut: Bool {
@@ -272,6 +278,13 @@ nonisolated final class PixivDirectConnection: @unchecked Sendable {
                     try self.configure(handle, transfer: transfer, address: address, tcp: tcp)
                 }
                 try Task.checkCancellation()
+                if code != CURLE_OK {
+                    let elapsedMs = Int(Date().timeIntervalSince(started) * 1000)
+                    let protocolName = tcp ? "http1.1-tcp" : "http3-quic"
+                    let rawDetail = String(cString: transfer.errorBuffer)
+                    let detail = rawDetail.replacingOccurrences(of: url.absoluteString, with: host)
+                    AppLog.network.error("direct endpoint failed host=\(host, privacy: .public) address=\(address, privacy: .public) transport=\(protocolName, privacy: .public) curlCode=\(code.rawValue) elapsedMs=\(elapsedMs) remainingMs=\(Int(deadline.remainingTimeInterval * 1000)) headerTimedOut=\(transfer.headerTimedOut) status=\(transfer.response?.statusCode ?? 0) bodyBytes=\(transfer.bodyBytes) message=\(String(cString: curl_easy_strerror(code)), privacy: .public) detail=\(detail, privacy: .public)")
+                }
                 try self.validate(code, transfer: transfer)
                 guard let response = transfer.response else { throw PixivDirectConnectionError.invalidResponse }
                 await endpointHealth.reportSuccess(address, host: host, latency: Date().timeIntervalSince(started))
@@ -294,6 +307,7 @@ nonisolated final class PixivDirectConnection: @unchecked Sendable {
         func string(_ option: CURLoption, _ value: String) throws { try value.withCString { try check(native_curl_setopt_string(handle, option, $0)) } }
         let request = transfer.request
         guard let url = request.url else { throw PixivDirectConnectionError.invalidRequest }
+        try check(native_curl_setopt_pointer(handle, CURLOPT_ERRORBUFFER, UnsafeMutableRawPointer(transfer.errorBuffer)))
         try string(CURLOPT_URL, url.absoluteString)
         try string(CURLOPT_PROXY, "")
         try long(CURLOPT_NOSIGNAL, 1)
