@@ -11,11 +11,9 @@ final class PixivTransferCoordinator {
 
     private var system = PixivURLSessionTransport(officialImages: false)
     private var officialImages = PixivURLSessionTransport(officialImages: true)
-    private var fallback = PixivDirectTCPFallbackPolicy()
     private var active: [UUID: ActiveTransfer] = [:]
     private let monitor = NWPathMonitor()
     private var lastPath: NWPath?
-    private var pathRevision: UInt64 = 0
     private(set) var generation: UInt64 = 0
 
     init() {
@@ -39,8 +37,6 @@ final class PixivTransferCoordinator {
     }
 
     private func resetPath() {
-        pathRevision &+= 1
-        fallback = PixivDirectTCPFallbackPolicy()
         Task { await PixivDirectConnection.shared.networkPathChanged() }
     }
 
@@ -113,7 +109,7 @@ final class PixivTransferCoordinator {
             var request = route.request
             let body = try transfer.makeBody(request: &request)
             do {
-                let result = try await dispatch(request, backend: route.backend, body: body, deadline: deadline, forceTCP: transfer.forceTCP)
+                let result = try await dispatch(request, backend: route.backend, body: body, deadline: deadline)
                 try Task.checkCancellation()
                 if transfer.shouldRetry(status: result.1.statusCode) {
                     throw PixivHTTPFailure(response: result.1)
@@ -132,38 +128,17 @@ final class PixivTransferCoordinator {
         _ request: URLRequest,
         backend: PixivTransferRoute.Backend,
         body: PixivTransferBody?,
-        deadline: PixivRequestDeadline,
-        forceTCP: Bool
+        deadline: PixivRequestDeadline
     ) async throws -> PixivTransportResult {
-        let revision = pathRevision
         let transport: any PixivTransport
-        let selection: (origin: String, choice: PixivDirectTCPFallbackPolicy.Choice)?
         switch backend {
         case .system:
             transport = system
-            selection = nil
         case .officialImages:
             transport = officialImages
-            selection = nil
-        case let .direct(origin):
-            let choice = forceTCP ? .tcp : fallback.choose(for: origin)
-            transport = PixivNativeDirectTransport(useTCP: choice == .tcp)
-            selection = (origin, choice)
-            if choice != .http3 {
-                AppLog.network.info("direct transport origin=\(origin, privacy: .public) choice=\(String(describing: choice), privacy: .public) fallback=\(forceTCP)")
-            }
+        case .direct:
+            transport = PixivNativeDirectTransport()
         }
-        do {
-            let result = try await transport.send(request, body: body, deadline: deadline)
-            if let selection, revision == pathRevision {
-                fallback.record(selection.choice, for: selection.origin, success: true)
-            }
-            return result
-        } catch {
-            guard let selection else { throw error }
-            let failure = PixivTransferAttempt.classify(error, tcp: selection.choice == .tcp)
-            if revision == pathRevision { fallback.record(selection.choice, for: selection.origin, success: failure.health) }
-            throw failure
-        }
+        return try await transport.send(request, body: body, deadline: deadline)
     }
 }

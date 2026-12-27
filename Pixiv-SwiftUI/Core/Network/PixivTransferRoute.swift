@@ -4,7 +4,7 @@ struct PixivTransferRoute {
     enum Backend: Equatable {
         case system
         case officialImages
-        case direct(String)
+        case direct
     }
 
     let request: URLRequest
@@ -20,7 +20,7 @@ struct PixivTransferRoute {
             self.request = Self.makeDirectImageSessionRequest(request)
         } else if direct, routed.scheme?.lowercased() == "https", let host = routed.host,
                   PixivNetworkConfiguration.supportsHTTP3DirectConnection(host: host) {
-            backend = .direct("https://\(host.lowercased()):\(routed.port ?? 443)")
+            backend = .direct
             self.request = request
         } else {
             backend = .system

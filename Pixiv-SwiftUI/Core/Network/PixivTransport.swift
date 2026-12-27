@@ -77,24 +77,14 @@ struct PixivURLSessionTransport: PixivTransport {
 }
 
 struct PixivNativeDirectTransport: PixivTransport {
-    let useTCP: Bool
-
     func send(_ request: URLRequest, body: PixivTransferBody?, deadline: PixivRequestDeadline) async throws -> PixivTransportResult {
         let connection = PixivDirectConnection.shared
         guard let body else {
-            if useTCP { return try await connection.tcpData(for: request, deadline: deadline) }
             return try await connection.data(for: request, deadline: deadline)
         }
-        let response: HTTPURLResponse
-        if useTCP {
-            (response, _) = try await connection.tcpStream(
-                for: request, deadline: deadline, onResponse: body.receive, onBody: body.append
-            )
-        } else {
-            (response, _) = try await connection.stream(
-                for: request, deadline: deadline, onResponse: body.receive, onBody: body.append
-            )
-        }
+        let (response, _) = try await connection.stream(
+            for: request, deadline: deadline, onResponse: body.receive, onBody: body.append
+        )
         try Task.checkCancellation()
         return (try body.finish(), response)
     }

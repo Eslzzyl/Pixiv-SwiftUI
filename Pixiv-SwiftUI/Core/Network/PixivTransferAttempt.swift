@@ -2,20 +2,12 @@ import Foundation
 import os.log
 
 struct PixivTransferAttempt {
-    struct Failure: Error {
-        let underlying: Error
-        let health: Bool?
-        let tcp: Bool
-        let beforeSend: Bool
-    }
-
     private let target: PixivTransferDestination
     private let canReplay: Bool
     private let hasRange: Bool
     private let maxRetries: Int
     private var retries = 0
     private var restarted = false
-    private(set) var forceTCP = false
 
     init(route: PixivTransferRoute, destination: PixivTransferDestination, maxRetries: Int) {
         self.maxRetries = maxRetries
@@ -37,27 +29,13 @@ struct PixivTransferAttempt {
         }
     }
 
-    static func classify(_ error: Error, tcp: Bool) -> Failure {
-        let beforeSend = error as? PixivBeforeSendFailure
-        let underlying = beforeSend?.underlying ?? error
-        let health: Bool?
-        if underlying is PixivHTTPFailure {
-            health = true
-        } else if isRetryableNetworkError(underlying) {
-            health = false
-        } else {
-            health = nil
-        }
-        return Failure(underlying: underlying, health: health, tcp: tcp, beforeSend: beforeSend != nil)
-    }
-
     func shouldRetry(status: Int) -> Bool {
         canReplay && retries < maxRetries && isRetryableHTTPStatus(status)
     }
 
     mutating func recover(from error: Error, deadline: PixivRequestDeadline) async throws {
-        let failure = error as? Failure
-        let cause = failure?.underlying ?? error
+        let beforeSend = error as? PixivBeforeSendFailure
+        let cause = beforeSend?.underlying ?? error
         let response = (cause as? PixivHTTPFailure)?.response
         let rangeRejected: Bool
         if case NetworkError.rangeNotSupported = cause {
@@ -69,22 +47,16 @@ struct PixivTransferAttempt {
             restarted = true
             return
         }
-        if let failure, !failure.tcp, failure.health == false, canReplay || failure.beforeSend {
-            forceTCP = true
-            AppLog.network.info("HTTP/1.1 TCP fallback started beforeSend=\(failure.beforeSend) remainingMs=\(Int(deadline.remainingTimeInterval * 1000))")
-            return
-        }
         if let response {
             guard shouldRetry(status: response.statusCode) else {
                 throw NetworkError.httpError(response.statusCode)
             }
         } else {
-            guard canReplay, retries < maxRetries, Self.isRetryableNetworkError(cause) else { throw cause }
+            guard canReplay || beforeSend != nil, retries < maxRetries, Self.isRetryableNetworkError(cause) else { throw cause }
         }
         let delay = downloadRetryDelay(retryCount: retries, retryAfterMilliseconds: response.flatMap(pixivRetryAfterMilliseconds))
         guard deadline.remainingTimeInterval * 1_000 > Double(delay) else { throw PixivDirectConnectionError.timedOut }
         retries += 1
-        forceTCP = false
         AppLog.network.debug("请求将在 \(delay)ms 后自动重试 attempt=\(retries) status=\(response?.statusCode ?? -1)")
         try await Task.sleep(for: .milliseconds(delay))
     }
