@@ -7,6 +7,7 @@ struct NovelFontPickerView: View {
     @State private var showingImporter = false
     @State private var deletingFont: NovelImportedFont?
     @State private var errorMessage: String?
+    @Environment(\.scenePhase) private var scenePhase
 
     init(store: NovelReaderStore, fontStore: NovelFontStore = .shared) {
         self.store = store
@@ -19,14 +20,35 @@ struct NovelFontPickerView: View {
                 ForEach(ReaderFontFamily.allCases, id: \.self) { family in
                     Button {
                         selectBuiltin(family)
+                        if !fontStore.isAvailable(family) {
+                            Task {
+                                do {
+                                    try await fontStore.download(family)
+                                } catch {
+                                    errorMessage = error.localizedDescription
+                                }
+                            }
+                        }
                     } label: {
-                        fontRow(
-                            name: family.displayName,
-                            font: family.font(size: 16),
-                            selected: store.settings.customFontPostScriptName == nil && store.settings.fontFamily == family
-                        )
+                        VStack(alignment: .leading, spacing: 6) {
+                            fontRow(
+                                name: family.displayName,
+                                font: (fontStore.isAvailable(family) ? family : .default).font(size: 16),
+                                selected: store.settings.customFontPostScriptName == nil && store.settings.fontFamily == family
+                            )
+                            if fontStore.downloadingFamily == family {
+                                ProgressView(value: fontStore.downloadProgress) {
+                                    Text("正在下载…")
+                                }
+                            } else if !fontStore.isAvailable(family) {
+                                Label("需要下载，点按下载", systemImage: "arrow.down.circle")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
                     .buttonStyle(.plain)
+                    .disabled(fontStore.downloadingFamily != nil)
                 }
             }
             Section("导入字体") {
@@ -134,7 +156,11 @@ struct NovelFontPickerView: View {
         }
         .task {
             await fontStore.load()
+            fontStore.refreshSystemFonts()
             if let error = fontStore.error { errorMessage = error.localizedDescription }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { fontStore.refreshSystemFonts() }
         }
     }
 

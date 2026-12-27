@@ -443,7 +443,8 @@ struct NovelReaderSettings: Codable, Equatable {
         if let name = customFontPostScriptName, fontStore.contains(name) {
             return .custom(name, fixedSize: size)
         }
-        return fontFamily.font(size: size, weight: weight)
+        let family = fontStore.isAvailable(fontFamily) ? fontFamily : .default
+        return family.font(size: size, weight: weight)
     }
 
     private static func normalizedFontSize(_ size: CGFloat) -> CGFloat {
@@ -458,6 +459,16 @@ struct NovelReaderFontNotice {
     @MainActor
     mutating func message(for settings: NovelReaderSettings, fontStore: NovelFontStore = .shared) -> String? {
         guard fontStore.isLoaded else { return nil }
+        if settings.customFontPostScriptName == nil {
+            let family = settings.fontFamily
+            guard !fontStore.isAvailable(family) else {
+                lastMissingFontName = nil
+                return nil
+            }
+            guard lastMissingFontName != family.postScriptName else { return nil }
+            lastMissingFontName = family.postScriptName
+            return String(localized: "「\(family.displayName)」需要下载，请在阅读设置的字体列表中下载。当前使用系统默认字体。")
+        }
         guard let name = settings.customFontPostScriptName, !fontStore.contains(name) else {
             lastMissingFontName = nil
             return nil
@@ -465,7 +476,7 @@ struct NovelReaderFontNotice {
         guard lastMissingFontName != name else { return nil }
         lastMissingFontName = name
         let displayName = settings.customFontDisplayName ?? name
-        let fallback = settings.fontFamily.displayName
+        let fallback = (fontStore.isAvailable(settings.fontFamily) ? settings.fontFamily : .default).displayName
         return String(localized: "当前设备未安装「\(displayName)」，已使用「\(fallback)」。")
     }
 }
@@ -473,26 +484,41 @@ struct NovelReaderFontNotice {
 enum ReaderFontFamily: String, Codable, CaseIterable {
     case `default`
     case serif
+    case songtiTraditional
+    case kaitiSimplified
+    case kaitiTraditional
+    case hiraginoMincho
+    case yuMincho
 
     var displayName: String {
         switch self {
         case .default: return String(localized: "系统默认")
-        case .serif: return String(localized: "宋体 / 衬线")
+        case .serif: return String(localized: "宋体（简体）")
+        case .songtiTraditional: return String(localized: "宋体（繁体）")
+        case .kaitiSimplified: return String(localized: "楷体（简体）")
+        case .kaitiTraditional: return String(localized: "楷体（繁体）")
+        case .hiraginoMincho: return String(localized: "冬青明朝（日文）")
+        case .yuMincho: return String(localized: "游明朝（日文）")
+        }
+    }
+
+    var postScriptName: String? {
+        switch self {
+        case .default: return nil
+        case .serif: return "SongtiSC-Regular"
+        case .songtiTraditional: return "SongtiTC-Regular"
+        case .kaitiSimplified: return "KaitiSC-Regular"
+        case .kaitiTraditional: return "KaitiTC-Regular"
+        case .hiraginoMincho: return "HiraginoMinchoProN-W3"
+        case .yuMincho: return "YuMin-Medium"
         }
     }
 
     func font(size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        switch self {
-        case .default:
-            return .system(size: size, weight: weight, design: .default)
-        case .serif:
-            #if os(iOS)
-            // iOS .serif design 不支持 CJK，需要手动指定系统衬线字体
-            return .custom("Songti SC", fixedSize: size).weight(weight)
-            #else
-            return .system(size: size, weight: weight, design: .serif)
-            #endif
+        if let postScriptName {
+            return .custom(postScriptName, fixedSize: size).weight(weight)
         }
+        return .system(size: size, weight: weight)
     }
 }
 

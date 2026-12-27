@@ -19,6 +19,9 @@ final class NovelFontStore {
     private(set) var isLoaded = false
     private(set) var isBusy = false
     private(set) var error: AppError?
+    private(set) var downloadingFamily: ReaderFontFamily?
+    private(set) var downloadProgress: Double = 0
+    private var systemFontNames: Set<String> = []
     private var availableNames: Set<String> = []
     private let directory: URL
     @ObservationIgnored private var loadingTask: Task<Void, Never>?
@@ -42,6 +45,7 @@ final class NovelFontStore {
                 Self.scan(directory: directory)
             }.value
             setFonts(result.fonts)
+            refreshSystemFonts()
             retiredFiles = result.retiredFiles
             if !result.errors.isEmpty {
                 error = .decodingError(result.errors.joined(separator: "\n"))
@@ -107,6 +111,78 @@ final class NovelFontStore {
 
     func contains(_ name: String) -> Bool {
         availableNames.contains(name)
+    }
+
+    func isAvailable(_ family: ReaderFontFamily) -> Bool {
+        guard let name = family.postScriptName else { return true }
+        return systemFontNames.contains(name)
+    }
+
+    func refreshSystemFonts() {
+        systemFontNames = Set(ReaderFontFamily.allCases.compactMap(\.postScriptName).filter { name in
+            let font = CTFontCreateWithName(name as CFString, 12, nil)
+            return CTFontCopyPostScriptName(font) as String == name
+        })
+    }
+
+    func download(_ family: ReaderFontFamily) async throws {
+        await load()
+        refreshSystemFonts()
+        guard !isAvailable(family), let name = family.postScriptName else { return }
+        guard downloadingFamily == nil else {
+            throw AppError.decodingError(String(localized: "字体正在下载，请稍后重试。"))
+        }
+        downloadingFamily = family
+        downloadProgress = 0
+        defer {
+            refreshSystemFonts()
+            downloadingFamily = nil
+            downloadProgress = 0
+        }
+        var failure: String?
+        for await event in Self.downloadEvents(name: name) {
+            switch event {
+            case .progress(let progress): downloadProgress = progress
+            case .failure(let message): failure = message
+            }
+        }
+        refreshSystemFonts()
+        guard isAvailable(family) else {
+            throw AppError.decodingError(failure ?? String(localized: "字体下载未完成，请重试。"))
+        }
+    }
+
+    private enum DownloadEvent: Sendable {
+        case progress(Double)
+        case failure(String)
+    }
+
+    private nonisolated static func downloadEvents(name: String) -> AsyncStream<DownloadEvent> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontNameAttribute: name] as CFDictionary)
+            let started = CTFontDescriptorMatchFontDescriptorsWithProgressHandler([descriptor] as CFArray, nil) { state, info in
+                let info = info as NSDictionary
+                switch state {
+                case .downloading:
+                    let percentage = (info[kCTFontDescriptorMatchingPercentage] as? NSNumber)?.doubleValue ?? 0
+                    continuation.yield(.progress(min(max(percentage / 100, 0), 1)))
+                case .didFailWithError:
+                    let error = info[kCTFontDescriptorMatchingError] as? NSError
+                    continuation.yield(.failure(error?.localizedDescription ?? String(localized: "字体下载失败，请重试。")))
+                    continuation.finish()
+                    return false
+                case .didFinish:
+                    continuation.finish()
+                default:
+                    break
+                }
+                return true
+            }
+            if !started {
+                continuation.yield(.failure(String(localized: "字体下载启动失败，请重试。")))
+                continuation.finish()
+            }
+        }
     }
 
     private func beginOperation() throws {

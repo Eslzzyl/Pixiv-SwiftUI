@@ -8,6 +8,7 @@ struct NovelReaderView: View {
     @Environment(ToastPresenter.self) private var toast
     @Environment(\.pixivNavigationRouter) private var navigationRouter
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showSettings = false
     @State private var showSeriesNavigation = false
     @State private var selectedTab = 0
@@ -26,6 +27,7 @@ struct NovelReaderView: View {
         let family: ReaderFontFamily
         let customFontName: String?
         let isCustomFontAvailable: Bool
+        let isBuiltinFontAvailable: Bool
     }
 
     private var typography: Typography {
@@ -34,15 +36,19 @@ struct NovelReaderView: View {
             size: settings.fontSize,
             family: settings.fontFamily,
             customFontName: settings.customFontPostScriptName,
-            isCustomFontAvailable: settings.customFontPostScriptName.map { NovelFontStore.shared.contains($0) } ?? false
+            isCustomFontAvailable: settings.customFontPostScriptName.map { NovelFontStore.shared.contains($0) } ?? false,
+            isBuiltinFontAvailable: NovelFontStore.shared.isAvailable(settings.fontFamily)
         )
     }
 
     private var missingFontName: String? {
-        guard NovelFontStore.shared.isLoaded,
-              let name = store.settings.customFontPostScriptName,
-              !NovelFontStore.shared.contains(name) else { return nil }
-        return name
+        let fontStore = NovelFontStore.shared
+        guard fontStore.isLoaded else { return nil }
+        if let name = store.settings.customFontPostScriptName {
+            return fontStore.contains(name) ? nil : name
+        }
+        let family = store.settings.fontFamily
+        return fontStore.isAvailable(family) ? nil : family.postScriptName
     }
 
     init(novelId: Int) {
@@ -154,6 +160,7 @@ struct NovelReaderView: View {
         }
         .task {
             await NovelFontStore.shared.load()
+            NovelFontStore.shared.refreshSystemFonts()
             await store.fetch()
         }
         .task(id: store.scriptConversionRequest) {
@@ -166,6 +173,9 @@ struct NovelReaderView: View {
         }
         .onChange(of: missingFontName) { _, _ in
             notifyMissingFont()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { NovelFontStore.shared.refreshSystemFonts() }
         }
         .onChange(of: showSettings) { _, showing in
             if !showing && isEditingFontSize {
