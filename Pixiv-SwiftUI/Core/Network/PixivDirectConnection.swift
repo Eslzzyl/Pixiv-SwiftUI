@@ -227,6 +227,10 @@ nonisolated final class PixivDirectConnection: @unchecked Sendable {
     private let multi = PixivCurlMulti()
     private let endpointHealth = PixivDirectEndpointHealth()
     private let fallbackAddresses = ["104.18.42.239", "172.64.145.17"]
+    private enum Route {
+        case pixiv
+        case dnsBootstrap(String)
+    }
     private init() {}
 
     func data(for request: URLRequest, deadline: PixivRequestDeadline? = nil) async throws -> (Data, HTTPURLResponse) {
@@ -239,21 +243,75 @@ nonisolated final class PixivDirectConnection: @unchecked Sendable {
         return (response, transfer.bodyBytes)
     }
 
+    func dataForDNSQuery<Value: Sendable>(_ request: URLRequest, decode: @escaping @Sendable (Data, HTTPURLResponse) -> Value?) async throws -> Value {
+        let deadline = PixivRequestDeadline(timeoutInterval: request.timeoutInterval)
+        try deadline.check()
+        let addresses = await endpointHealth.ordered(fallbackAddresses, host: "cloudflare-dns.com")
+        return try await Self.performDNSRace(addresses: addresses, deadline: deadline) { address in
+            let (transfer, response) = try await self.perform(request, deadline: deadline, onResponse: nil, onBody: nil, route: .dnsBootstrap(address))
+            guard let value = decode(transfer.data, response) else { throw PixivDirectConnectionError.invalidResponse }
+            return value
+        }
+    }
+
+    private static func performDNSRace<Value: Sendable>(addresses: [String], deadline: PixivRequestDeadline, operation: @escaping @Sendable (String) async throws -> Value) async throws -> Value {
+        try Task.checkCancellation()
+        try deadline.check()
+        return try await withThrowingTaskGroup(of: Value.self) { group in
+            defer { group.cancelAll() }
+            for (index, address) in addresses.enumerated() {
+                group.addTask {
+                    if index > 0 {
+                        let delay = min(0.25 * Double(index), deadline.remainingTimeInterval)
+                        try await Task.sleep(for: .seconds(delay))
+                    }
+                    try Task.checkCancellation()
+                    try deadline.check()
+                    return try await operation(address)
+                }
+            }
+            var lastError: any Error = PixivDirectConnectionError.allEndpointsFailed
+            while let result = await group.nextResult() {
+                try Task.checkCancellation()
+                switch result {
+                case let .success(value):
+                    try deadline.check()
+                    return value
+                case let .failure(error):
+                    lastError = error
+                }
+            }
+            try deadline.check()
+            throw lastError
+        }
+    }
+
     func networkPathChanged() async {
         multi.reset()
         await PixivDirectDNSResolver.shared.reset()
         await endpointHealth.reset()
     }
 
-    private func perform(_ request: URLRequest, deadline requestedDeadline: PixivRequestDeadline?, onResponse: (@Sendable (HTTPURLResponse) throws -> Void)?, onBody: (@Sendable (Data) throws -> Void)?) async throws -> (PixivCurlTransfer, HTTPURLResponse) {
+    private func perform(_ request: URLRequest, deadline requestedDeadline: PixivRequestDeadline?, onResponse: (@Sendable (HTTPURLResponse) throws -> Void)?, onBody: (@Sendable (Data) throws -> Void)?, route: Route = .pixiv) async throws -> (PixivCurlTransfer, HTTPURLResponse) {
         let deadline = requestedDeadline ?? PixivRequestDeadline(timeoutInterval: request.timeoutInterval)
         guard let url = request.url, let host = url.host, url.scheme?.lowercased() == "https", (1...65535).contains(url.port ?? 443), request.httpBodyStream == nil else { throw PixivDirectConnectionError.invalidRequest }
-        guard PixivNetworkConfiguration.supportsHTTP3DirectConnection(host: host) else { throw PixivDirectConnectionError.unsupportedHost }
+        switch route {
+        case .pixiv:
+            guard PixivNetworkConfiguration.supportsHTTP3DirectConnection(host: host) else { throw PixivDirectConnectionError.unsupportedHost }
+        case .dnsBootstrap:
+            guard host == "cloudflare-dns.com", (url.port ?? 443) == 443 else { throw PixivDirectConnectionError.unsupportedHost }
+        }
         let headersSize = (request.allHTTPHeaderFields ?? [:]).reduce(0) { $0 + $1.key.utf8.count + $1.value.utf8.count + 4 }
         guard (request.httpBody?.count ?? 0) + headersSize <= 32 * 1024 * 1024 else { throw PixivDirectConnectionError.requestTooLarge }
         try deadline.check()
-        let candidates = await PixivDirectDNSResolver.shared.addresses(for: host, fallbackAddresses: fallbackAddresses, deadline: deadline)
-        let addresses = await endpointHealth.ordered(candidates, host: host)
+        let addresses: [String]
+        switch route {
+        case .pixiv:
+            let candidates = await PixivDirectDNSResolver.shared.addresses(for: host, fallbackAddresses: fallbackAddresses, deadline: deadline)
+            addresses = await endpointHealth.ordered(candidates, host: host)
+        case let .dnsBootstrap(address):
+            addresses = [address]
+        }
         guard !addresses.isEmpty else { throw PixivBeforeSendFailure(PixivDirectConnectionError.allEndpointsFailed) }
         let firstResponseDeadline = DispatchTime.now() + min(deadline.remainingTimeInterval, 10)
         var lastError: Error?

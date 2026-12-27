@@ -22,7 +22,6 @@ private struct PixivDirectDNSLookup {
 actor PixivDirectDNSResolver {
     static let shared = PixivDirectDNSResolver()
 
-    private let session: URLSession
     private let maximumCachedLifetime: TimeInterval = 300
     private let staleGracePeriod: TimeInterval = 300
     private let failedLookupCooldown: TimeInterval = 30
@@ -32,14 +31,7 @@ actor PixivDirectDNSResolver {
     private var cache: [String: PixivDirectDNSCacheEntry] = [:]
     private var inFlightLookups: [String: PixivDirectDNSLookup] = [:]
 
-    private init() {
-        let configuration = URLSessionConfiguration.default
-        configuration.timeoutIntervalForRequest = lookupTimeout
-        configuration.timeoutIntervalForResource = lookupTimeout + 1
-        configuration.waitsForConnectivity = false
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        session = URLSession(configuration: configuration)
-    }
+    private init() {}
 
     func addresses(
         for host: String,
@@ -95,13 +87,11 @@ actor PixivDirectDNSResolver {
         }
         let id = UUID()
         let maximumAddresses = maximumAddressesPerHost
-        let session = self.session
         let task = Task {
             let resolution = await Self.performLookup(
                 host: host,
                 timeout: timeout,
-                maximumAddresses: maximumAddresses,
-                session: session
+                maximumAddresses: maximumAddresses
             )
             self.handleResolution(resolution, for: host, lookupID: id)
             return resolution
@@ -182,11 +172,10 @@ actor PixivDirectDNSResolver {
     private nonisolated static func performLookup(
         host: String,
         timeout: TimeInterval,
-        maximumAddresses: Int,
-        session: URLSession
+        maximumAddresses: Int
     ) async -> PixivDirectDNSResolution? {
         guard let query = PixivDirectDNSMessage.makeQuery(for: host),
-              let endpoint = URL(string: "https://doh.360.cn/dns-query") else {
+              let endpoint = URL(string: "https://cloudflare-dns.com/dns-query") else {
             return nil
         }
 
@@ -202,35 +191,39 @@ actor PixivDirectDNSResolver {
         request.setValue("application/dns-message", forHTTPHeaderField: "Accept")
 
         do {
-            let (data, response) = try await session.data(for: request)
-            guard let httpResponse = response as? HTTPURLResponse,
-                  (200...299).contains(httpResponse.statusCode),
-                  let contentType = httpResponse.value(forHTTPHeaderField: "Content-Type")?
-                    .split(separator: ";", maxSplits: 1)
-                    .first?
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .lowercased(),
-                  contentType == "application/dns-message" else {
-                return nil
+            return try await PixivDirectConnection.shared.dataForDNSQuery(request) { data, httpResponse in
+                Self.decodeResponse(data, response: httpResponse, host: host, queryID: query.id, maximumAddresses: maximumAddresses)
             }
-            let resolution = PixivDirectDNSMessage.parseResponse(
-                data,
-                for: host,
-                queryID: query.id,
-                maximumAddresses: maximumAddresses
-            )
-            if resolution == nil {
-                AppLog.network.notice(
-                    "HTTP/3 DoH response rejected host=\(host, privacy: .public) reason=no usable IPv4 answer"
-                )
-            }
-            return resolution
         } catch {
             AppLog.network.debug(
                 "HTTP/3 DoH lookup failed host=\(host, privacy: .public) error=\(error.localizedDescription, privacy: .public)"
             )
             return nil
         }
+    }
+
+    private nonisolated static func decodeResponse(_ data: Data, response: HTTPURLResponse, host: String, queryID: UInt16, maximumAddresses: Int) -> PixivDirectDNSResolution? {
+        guard (200...299).contains(response.statusCode),
+              let contentType = response.value(forHTTPHeaderField: "Content-Type")?
+                .split(separator: ";", maxSplits: 1)
+                .first?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased(),
+              contentType == "application/dns-message" else {
+            return nil
+        }
+        let resolution = PixivDirectDNSMessage.parseResponse(
+            data,
+            for: host,
+            queryID: queryID,
+            maximumAddresses: maximumAddresses
+        )
+        if resolution == nil {
+            AppLog.network.notice(
+                "HTTP/3 DoH response rejected host=\(host, privacy: .public) reason=no usable IPv4 answer"
+            )
+        }
+        return resolution
     }
 }
 
