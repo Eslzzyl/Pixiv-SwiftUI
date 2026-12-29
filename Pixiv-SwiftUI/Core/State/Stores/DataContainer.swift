@@ -59,10 +59,11 @@ final class DataContainer {
             self.mainContext = ModelContext(container)
             self.isPersistent = true
             self.persistenceErrorDescription = nil
+            AppLog.database.info("SwiftData 存储就绪: \(DataContainer.storeFileDescription(at: modelConfiguration.url), privacy: .public) isPersistent=true")
             return
         } catch {
             persistenceErrorDescription = error.localizedDescription
-            AppLog.database.error("无法初始化持久化 SwiftData 容器: \(error.localizedDescription, privacy: .public)")
+            AppLog.database.error("无法初始化持久化 SwiftData 容器: \(error.localizedDescription, privacy: .public) | \(DataContainer.storeFileDescription(at: modelConfiguration.url), privacy: .public)")
         }
 
         // 尝试全 Schema 内存容器
@@ -72,6 +73,7 @@ final class DataContainer {
             self.mainContext = ModelContext(container)
             self.isPersistent = false
             self.persistenceErrorDescription = persistenceErrorDescription
+            AppLog.database.error("SwiftData 已回退到内存存储: \(DataContainer.storeFileDescription(at: modelConfiguration.url), privacy: .public) isPersistent=false error=\(persistenceErrorDescription ?? "无", privacy: .public)")
             return
         }
 
@@ -83,6 +85,28 @@ final class DataContainer {
         self.mainContext = ModelContext(fallbackContainer)
         self.isPersistent = false
         self.persistenceErrorDescription = persistenceErrorDescription ?? "无法创建 SwiftData 容器"
+        AppLog.database.error("SwiftData 回退到最小化内存容器: \(DataContainer.storeFileDescription(at: modelConfiguration.url), privacy: .public) isPersistent=false error=\(self.persistenceErrorDescription ?? "无", privacy: .public)")
+    }
+
+    /// 记录 SwiftData 存储文件的存在性、大小和修改时间，便于诊断账号记录丢失。
+    private static func storeFileDescription(at url: URL) -> String {
+        let fileManager = FileManager.default
+        let displayPath = "\(url.deletingLastPathComponent().lastPathComponent)/\(url.lastPathComponent)"
+        guard fileManager.fileExists(atPath: url.path) else {
+            return "path=\(displayPath) exists=false"
+        }
+        let attributes = try? fileManager.attributesOfItem(atPath: url.path)
+        let size = (attributes?[.size] as? NSNumber)?.int64Value ?? -1
+        let modifiedAt = (attributes?[.modificationDate] as? Date).map { ISO8601DateFormatter().string(from: $0) } ?? "未知"
+        var parts = ["path=\(displayPath)", "exists=true", "size=\(size)", "mtime=\(modifiedAt)"]
+        for suffix in ["-wal", "-shm"] {
+            let sidecarURL = URL(fileURLWithPath: url.path + suffix)
+            if let sidecarAttributes = try? fileManager.attributesOfItem(atPath: sidecarURL.path),
+               let sidecarSize = (sidecarAttributes[.size] as? NSNumber)?.int64Value {
+                parts.append("\(suffix.dropFirst())=\(sidecarSize)")
+            }
+        }
+        return parts.joined(separator: " ")
     }
 
     /// 创建一个最小化的内存 ModelContainer 作为最后回退
