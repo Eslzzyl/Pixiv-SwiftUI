@@ -9,6 +9,7 @@ struct IllustCard: View {
     @Environment(\.openWindow) var openWindow
     #endif
     @Environment(BookmarkActionService.self) private var bookmarkService
+    @State private var bookmarkFeedbackTrigger = 0
     let illust: Illusts
     let bookmark: BookmarkPresentation?
     var columnWidth: CGFloat?
@@ -185,7 +186,7 @@ struct IllustCard: View {
                             .font(.system(size: 20))
                     }
                     .buttonStyle(.plain)
-                    .sensoryFeedback(.impact(weight: .light), trigger: illust.isBookmarked)
+                    .sensoryFeedback(.impact(weight: .light), trigger: bookmarkFeedbackTrigger)
                 }
             }
             .padding(8)
@@ -300,12 +301,14 @@ struct IllustCard: View {
 
     private func toggleBookmark(isPrivate: Bool = false, forceUnbookmark: Bool = false) {
         Task {
+            let wasBookmarked = illust.isBookmarked
             let succeeded = await bookmarkService.toggleBookmark(
                 illust: illust,
                 isPrivate: isPrivate,
                 forceUnbookmark: forceUnbookmark
             )
             if succeeded {
+                if wasBookmarked != illust.isBookmarked { bookmarkFeedbackTrigger &+= 1 }
                 onBookmarkChanged?(illust)
             }
         }

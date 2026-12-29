@@ -234,6 +234,7 @@ private struct IllustDetailAuthorSection: View {
     @Binding var isFollowed: Bool
     let onFetchAuthorLatestIllusts: () -> Void
     @State private var isFollowLoading = false
+    @State private var followFeedbackTrigger = 0
     @Environment(ToastPresenter.self) private var toast
 
     private var isLoggedIn: Bool { accountStore.isLoggedIn }
@@ -273,7 +274,7 @@ private struct IllustDetailAuthorSection: View {
                 }
                 .buttonStyle(GlassButtonStyle(color: isFollowed ? nil : themeManager.currentColor))
                 .disabled(isFollowLoading)
-                .sensoryFeedback(.impact(weight: .medium), trigger: isFollowed)
+                .sensoryFeedback(.impact(weight: .medium), trigger: followFeedbackTrigger)
             }
         }
         .padding(.vertical, 4)
@@ -329,6 +330,7 @@ private struct IllustDetailAuthorSection: View {
                     isFollowed = true
                     illust.user.isFollowed = true
                 }
+                followFeedbackTrigger &+= 1
             } catch {
                 AppLog.general.error("Follow toggle failed: \(error)")
             }
@@ -345,6 +347,7 @@ private struct IllustDetailActionButtons: View {
     @Binding var isBookmarked: Bool
     @Binding var totalComments: Int?
     @Binding var isCommentsPanelPresented: Bool
+    @State private var bookmarkFeedbackTrigger = 0
     @Environment(ToastPresenter.self) private var toast
 
     private var bookmarkIconName: String {
@@ -399,7 +402,7 @@ private struct IllustDetailActionButtons: View {
                 }
             }
             .buttonStyle(.plain)
-            .sensoryFeedback(.impact(weight: .light), trigger: isBookmarked)
+            .sensoryFeedback(.impact(weight: .light), trigger: bookmarkFeedbackTrigger)
             .contextMenu {
                 if isBookmarked {
                     if illust.bookmarkRestrict == "private" {
@@ -435,13 +438,17 @@ private struct IllustDetailActionButtons: View {
         let requestGeneration = accountStore.accountGeneration
         let requestUserId = accountStore.currentUserId
         Task {
-            _ = await BookmarkActionService.shared.toggleBookmark(
+            let wasBookmarked = illust.isBookmarked
+            let succeeded = await BookmarkActionService.shared.toggleBookmark(
                 illust: illust,
                 isPrivate: isPrivate,
                 forceUnbookmark: forceUnbookmark
             )
             guard accountStore.isCurrentAccount(generation: requestGeneration, userId: requestUserId) else { return }
             isBookmarked = illust.isBookmarked
+            if succeeded && wasBookmarked != illust.isBookmarked {
+                bookmarkFeedbackTrigger &+= 1
+            }
         }
     }
 }

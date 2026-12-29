@@ -10,6 +10,7 @@ struct UserDetailView: View {
     @Environment(ToastPresenter.self) var toast
     @State private var isFollowLoading = false
     @State private var isFollowed: Bool = false
+    @State private var followFeedbackTrigger = 0
     @State private var isBlockTriggered: Bool = false
     @Environment(\.dismiss) private var dismiss
 
@@ -35,6 +36,7 @@ struct UserDetailView: View {
                         UserDetailHeaderView(
                             detail: detail,
                             isFollowed: $isFollowed,
+                            followFeedbackTrigger: followFeedbackTrigger,
                             onFollowTapped: {
                                 Task {
                                     await toggleFollow()
@@ -222,6 +224,7 @@ struct UserDetailView: View {
                 isFollowed = true
                 store.userDetail?.user.isFollowed = true
             }
+            followFeedbackTrigger &+= 1
         } catch {
             AppLog.user.error("Follow toggle failed: \(error)")
         }
@@ -238,6 +241,7 @@ struct UserDetailView: View {
         do {
             try await PixivAPI.shared.userAPI.followUser(userId: userId, restrict: isPrivate ? "private" : "public")
             guard accountStore.isCurrentAccount(generation: requestGeneration, userId: requestUserId) else { return }
+            if !isFollowed { followFeedbackTrigger &+= 1 }
             isFollowed = true
             store.userDetail?.user.isFollowed = true
         } catch {
@@ -256,6 +260,7 @@ struct UserDetailView: View {
         do {
             try await PixivAPI.shared.userAPI.unfollowUser(userId: userId)
             guard accountStore.isCurrentAccount(generation: requestGeneration, userId: requestUserId) else { return }
+            if isFollowed { followFeedbackTrigger &+= 1 }
             isFollowed = false
             store.userDetail?.user.isFollowed = false
         } catch {
@@ -279,6 +284,7 @@ struct UserDetailView: View {
 struct UserDetailHeaderView: View {
     let detail: UserDetailResponse
     @Binding var isFollowed: Bool
+    let followFeedbackTrigger: Int
     let onFollowTapped: () -> Void
     let onFollowPublic: () -> Void
     let onFollowPrivate: () -> Void
@@ -326,7 +332,7 @@ struct UserDetailHeaderView: View {
                 }
                 .buttonStyle(GlassButtonStyle(color: isFollowed ? nil : themeManager.currentColor))
                 .padding(.bottom, 8)
-                .sensoryFeedback(.impact(weight: .medium), trigger: isFollowed)
+                .sensoryFeedback(.impact(weight: .medium), trigger: followFeedbackTrigger)
                 .contextMenu {
                     if isFollowed {
                         Button(role: .destructive, action: onUnfollow) {
