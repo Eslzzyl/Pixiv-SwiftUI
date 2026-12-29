@@ -16,7 +16,7 @@ final class SearchSuggestionManager {
     ///   - limit: 最大返回数量
     /// - Returns: 合并后的搜索建议
     func fetchSuggestions(query: String, limit: Int = 30) async -> [UnifiedSearchSuggestion] {
-        guard !query.isEmpty else { return [] }
+        guard !query.isEmpty, !Task.isCancelled else { return [] }
 
         let revision = TagCustomizationStore.shared.revision
         let localResults = tagTranslationService.searchTags(query: query, limit: limit)
@@ -24,6 +24,7 @@ final class SearchSuggestionManager {
         var officialResults: [UnifiedSearchSuggestion] = []
         do {
             let apiSuggestions = try await api.searchAPI.getSearchAutoCompleteKeywords(word: query)
+            guard !Task.isCancelled else { return [] }
             for tag in apiSuggestions {
                 tagTranslationService.rememberCanonicalTag(tag.name)
                 let displayTranslation = tagTranslationService.getDisplayTranslation(
@@ -39,9 +40,12 @@ final class SearchSuggestionManager {
                 officialResults.append(suggestion)
             }
         } catch {
-            AppLog.search.error("Failed to fetch API suggestions: \(error.localizedDescription, privacy: .public)")
+            if !Task.isCancelled, !(error is CancellationError), (error as? URLError)?.code != .cancelled {
+                AppLog.search.error("Failed to fetch API suggestions: \(error.localizedDescription, privacy: .public)")
+            }
         }
 
+        guard !Task.isCancelled else { return [] }
         let currentLocal = revision == TagCustomizationStore.shared.revision
             ? localResults : tagTranslationService.searchTags(query: query, limit: limit)
         let mergedResults = mergeResults(local: currentLocal, official: officialResults, limit: limit)

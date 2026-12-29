@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 import Observation
 import os.log
 
@@ -11,9 +10,7 @@ class SearchStore {
     var searchText: String = "" {
         didSet {
             guard oldValue != searchText else { return }
-            if !suggestions.isEmpty { suggestions = [] }
-            suggestionRequest &+= 1
-            searchTextSubject.send(searchText)
+            scheduleSuggestions(debounced: true)
         }
     }
     var searchHistory: [SearchTag] = []
@@ -24,8 +21,8 @@ class SearchStore {
     var isLoadingRecommendedTags: Bool = false
     var recommendByTagGroups: [RecommendByTagGroup] = []
 
-    private var cancellables = Set<AnyCancellable>()
-    private let searchTextSubject = PassthroughSubject<String, Never>()
+    private var suggestionTask: Task<Void, Never>?
+    private var suggestionsActive = false
     private let api = PixivAPI.shared
     private let cache: CacheStorageProtocol
     private let authSession: AuthSessionProtocol
@@ -49,20 +46,6 @@ class SearchStore {
         self.authSession = authSession
         self.cache = cache
         loadSearchHistory()
-
-        searchTextSubject
-            .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
-            .sink { [weak self] text in
-                guard let self = self else { return }
-                guard let searchWord = self.activeSuggestionToken(in: text) else {
-                    self.suggestions = []
-                    return
-                }
-                Task {
-                    await self.fetchSuggestions(word: searchWord)
-                }
-            }
-            .store(in: &cancellables)
 
         NotificationCenter.default.addObserver(
             forName: .tagCustomizationsDidChange,
@@ -319,32 +302,58 @@ class SearchStore {
         }
     }
 
-    func refreshSuggestions() {
-        suggestionRequest &+= 1
-        guard let word = activeSuggestionToken(in: searchText) else {
-            suggestions = []
-            return
+    func setSuggestionsActive(_ active: Bool) {
+        guard suggestionsActive != active else { return }
+        suggestionsActive = active
+        if active {
+            scheduleSuggestions(debounced: true)
+        } else {
+            cancelSuggestions()
         }
-        suggestions = TagTranslationService.shared.searchTags(query: word, limit: 30)
-        Task { await fetchSuggestions(word: word) }
     }
 
-    private func fetchSuggestions(word: String) async {
+    func cancelSuggestions() {
         suggestionRequest &+= 1
+        suggestionTask?.cancel()
+        suggestionTask = nil
+        if !suggestions.isEmpty { suggestions = [] }
+    }
+
+    func refreshSuggestions() {
+        scheduleSuggestions(debounced: false)
+    }
+
+    private func scheduleSuggestions(debounced: Bool) {
+        cancelSuggestions()
+        guard suggestionsActive, let word = activeSuggestionToken(in: searchText) else { return }
         let request = suggestionRequest
+        suggestionTask = Task { [weak self] in
+            if debounced {
+                do {
+                    try await Task.sleep(for: .milliseconds(300))
+                } catch {
+                    return
+                }
+            }
+            guard !Task.isCancelled, let self else { return }
+            await self.fetchSuggestions(word: word, request: request)
+        }
+    }
+
+    private func fetchSuggestions(word: String, request: UInt) async {
         let generation = requestGeneration
         let revision = TagCustomizationStore.shared.revision
         suggestions = TagTranslationService.shared.searchTags(query: word, limit: 30)
         let matches = await suggestionManager.fetchSuggestions(query: word)
-        guard request == suggestionRequest, generation == requestGeneration,
-              revision == TagCustomizationStore.shared.revision,
+        guard !Task.isCancelled, suggestionsActive, request == suggestionRequest,
+              generation == requestGeneration, revision == TagCustomizationStore.shared.revision,
               word == activeSuggestionToken(in: searchText) else { return }
         suggestions = matches
     }
 
     func clearMemoryCache() {
         requestGeneration &+= 1
-        suggestionRequest &+= 1
+        cancelSuggestions()
         self.trendTags = []
         self.recommendedSearchTags = []
         self.recommendByTagGroups = []

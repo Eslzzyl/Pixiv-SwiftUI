@@ -115,6 +115,13 @@ struct SearchView: View {
             }
             .onAppear {
                 store.loadSearchHistory()
+                store.setSuggestionsActive(isSearchPresented)
+            }
+            .onDisappear {
+                store.setSuggestionsActive(false)
+            }
+            .onChange(of: isSearchPresented) { _, isPresented in
+                store.setSuggestionsActive(isPresented)
             }
             .task {
                 await store.fetchTrendTags()
@@ -261,6 +268,7 @@ struct SearchView: View {
     }
 
     private func submitSearch() {
+        store.cancelSuggestions()
         guard accountStore.isLoggedIn else { return }
         let submittedText = store.searchText
         guard submittedText.contains(where: { !$0.isWhitespace }) else { return }

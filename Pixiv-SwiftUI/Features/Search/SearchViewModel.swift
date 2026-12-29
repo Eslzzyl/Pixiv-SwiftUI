@@ -129,6 +129,7 @@ final class SearchViewModel {
 
         store.addHistory(SearchTag(name: normalizedWord, translatedName: translatedName))
         store.searchText = normalizedWord
+        store.cancelSuggestions()
 
         let preloadToken = UUID()
         SearchResultStore.scheduleSearchEntryPseudoPopularPreload(
