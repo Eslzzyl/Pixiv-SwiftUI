@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import Kingfisher
 import UniformTypeIdentifiers
 
 enum IllustDetailNavigationDirection {
@@ -75,18 +76,26 @@ final class IllustDetailNavigationSession: Hashable {
     }
 }
 
+@MainActor @Observable
+final class IllustDetailNavigationPreview {
+    var image: KFCrossPlatformImage?
+}
+
 struct IllustDetailNavigationTarget: Hashable {
     let illust: Illusts
     let session: IllustDetailNavigationSession
+    let preview: IllustDetailNavigationPreview?
 
     init(
         illust: Illusts,
         context: [Illusts] = [],
         contextProvider: IllustDetailNavigationContextProvider? = nil,
         hasMore: IllustDetailNavigationLoadingState? = nil,
-        loadMore: IllustDetailNavigationLoadMore? = nil
+        loadMore: IllustDetailNavigationLoadMore? = nil,
+        preview: IllustDetailNavigationPreview? = nil
     ) {
         self.illust = illust
+        self.preview = preview
         self.session = IllustDetailNavigationSession(
             selectedIllust: illust,
             context: context,
@@ -213,6 +222,7 @@ struct IllustDetailNavigationLink<Label: View>: View {
         contextProvider: IllustDetailNavigationContextProvider? = nil,
         hasMore: IllustDetailNavigationLoadingState? = nil,
         loadMore: IllustDetailNavigationLoadMore? = nil,
+        preview: IllustDetailNavigationPreview? = nil,
         @ViewBuilder label: @escaping () -> Label
     ) {
         _targetHolder = StateObject(wrappedValue: IllustDetailNavigationTargetHolder(
@@ -221,7 +231,8 @@ struct IllustDetailNavigationLink<Label: View>: View {
                 context: context,
                 contextProvider: contextProvider,
                 hasMore: hasMore,
-                loadMore: loadMore
+                loadMore: loadMore,
+                preview: preview
             )
         ))
         self.label = label
@@ -304,6 +315,7 @@ struct IllustDetailBrowserView: View {
     #endif
     private let transitionNamespace: Namespace.ID?
     private let transitionSource: IllustDetailTransitionSource?
+    private let initialPreview: (illustID: Int, image: KFCrossPlatformImage)?
 
     private let preloadThreshold = 2
 
@@ -329,6 +341,7 @@ struct IllustDetailBrowserView: View {
         self.loadMore = loadMore ?? session.loadMore
         self.transitionNamespace = transitionNamespace
         self.transitionSource = transitionSource
+        initialPreview = (target.preview?.image).map { (illustID: target.illust.id, image: $0) }
         _currentIllustID = State(initialValue: target.illust.id)
         _currentDetailViewModel = State(initialValue: IllustDetailViewModel(illust: target.illust))
     }
@@ -720,6 +733,11 @@ struct IllustDetailBrowserView: View {
         }
     }
 
+    private func previewImage(for illustID: Int) -> KFCrossPlatformImage? {
+        guard let initialPreview, initialPreview.illustID == illustID else { return nil }
+        return initialPreview.image
+    }
+
     @ViewBuilder
     private func browserContent(width: CGFloat) -> some View {
         if let currentIndex {
@@ -731,6 +749,7 @@ struct IllustDetailBrowserView: View {
                     let isCurrent = illust.id == currentIllustID
                     IllustDetailView(
                         illust: illust,
+                        previewImage: previewImage(for: illust.id),
                         currentPage: isCurrent ? $currentDetailSubpage : .constant(0),
                         containerWidth: width,
                         viewModel: isCurrent ? currentDetailViewModel : nil,
@@ -747,6 +766,7 @@ struct IllustDetailBrowserView: View {
             #else
             IllustDetailView(
                 illust: context[currentIndex],
+                previewImage: previewImage(for: currentIllustID),
                 currentPage: $currentDetailSubpage,
                 containerWidth: nil,
                 viewModel: currentDetailViewModel,

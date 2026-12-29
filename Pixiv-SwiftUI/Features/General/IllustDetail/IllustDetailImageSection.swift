@@ -7,6 +7,7 @@ import AppKit
 
 struct IllustDetailImageSection: View {
     let illust: Illusts
+    let previewImage: KFCrossPlatformImage?
     let userSettingStore: UserSettingStore
     @Binding var isFullscreen: Bool
     let animation: Namespace.ID
@@ -53,6 +54,10 @@ struct IllustDetailImageSection: View {
 
     private var imageCount: Int {
         illust.metaPages.isEmpty ? 1 : illust.metaPages.count
+    }
+
+    private var entryPreview: KFCrossPlatformImage? {
+        userSettingStore.userSetting.progressiveQualityFallback ? previewImage : nil
     }
 
     private func imageURL(for page: Int) -> String? {
@@ -119,7 +124,8 @@ struct IllustDetailImageSection: View {
                         illust: illust,
                         store: ugoiraStore,
                         isFullscreen: $isFullscreen,
-                        allowsFullscreenPresentation: allowsFullscreenPresentation
+                        allowsFullscreenPresentation: allowsFullscreenPresentation,
+                        seedImage: entryPreview
                     )
                     #if os(iOS)
                     .viewerSource(sources, index: 0)
@@ -155,7 +161,8 @@ struct IllustDetailImageSection: View {
             aspectRatio: illust.safeAspectRatio,
             contentMode: .fit,
             idealWidth: containerWidth,
-            expiration: DefaultCacheExpiration.illustDetail
+            expiration: DefaultCacheExpiration.illustDetail,
+            seedImage: entryPreview
         )
         #if os(iOS)
         .viewerSource(sources, index: 0)
@@ -259,6 +266,7 @@ struct IllustDetailImageSection: View {
                             aspectRatio: ratio,
                             idealWidth: containerWidth,
                             expiration: DefaultCacheExpiration.illustDetail,
+                            seedImage: page == 0 ? entryPreview : nil,
                             onSizeChange: { size in
                                 handleSizeChange(size: size, for: page)
                             }
@@ -309,6 +317,7 @@ struct IllustDetailImageSection: View {
                 aspectRatio: aspectRatioForPage(page),
                 idealWidth: containerWidth,
                 expiration: DefaultCacheExpiration.illustDetail,
+                seedImage: page == 0 ? entryPreview : nil,
                 onSizeChange: { size in
                     handleSizeChange(size: size, for: page)
                 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 import os.log
 
 struct IllustDetailInfoSection: View {
@@ -561,7 +562,7 @@ private struct IllustDetailAuthorLatestWorksSection: View {
     let isLoading: Bool
 
     @Environment(UserSettingStore.self) private var settingStore
-    @ScaledMetric(relativeTo: .body) private var thumbnailSize = 88.0
+    @ScaledMetric(relativeTo: .body) private var thumbnailHeight = 88.0
 
     private var visibleIllusts: [Illusts] {
         Array(settingStore.filterIllusts(illusts).prefix(4))
@@ -592,7 +593,7 @@ private struct IllustDetailAuthorLatestWorksSection: View {
                 ForEach(0..<4, id: \.self) { _ in
                     RoundedRectangle(cornerRadius: 10)
                         .fill(.quaternary)
-                        .frame(width: thumbnailSize, height: thumbnailSize)
+                        .frame(width: thumbnailHeight, height: thumbnailHeight)
                         .redacted(reason: .placeholder)
                 }
             }
@@ -600,23 +601,20 @@ private struct IllustDetailAuthorLatestWorksSection: View {
     }
 
     private var worksScrollView: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let feedPreviewQuality = settingStore.userSetting.feedPreviewQuality
+        return ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 12) {
                 ForEach(visibleIllusts) { illust in
-                    IllustDetailNavigationLink(
+                    IllustDetailAuthorLatestWorksThumbnail(
                         illust: illust,
-                        context: visibleIllusts
-                    ) {
-                        IllustDetailAuthorLatestWorksThumbnail(
-                            illust: illust,
-                            size: thumbnailSize
-                        )
-                    }
-                    .buttonStyle(.plain)
+                        context: visibleIllusts,
+                        height: thumbnailHeight,
+                        feedPreviewQuality: feedPreviewQuality
+                    )
                 }
 
                 NavigationLink(value: PixivNavigationRoute.user(id: illust.user.id.stringValue)) {
-                    IllustDetailAuthorLatestWorksMoreButton(size: thumbnailSize)
+                    IllustDetailAuthorLatestWorksMoreButton(size: thumbnailHeight)
                 }
                 .buttonStyle(.plain)
             }
@@ -627,25 +625,41 @@ private struct IllustDetailAuthorLatestWorksSection: View {
 
 private struct IllustDetailAuthorLatestWorksThumbnail: View {
     let illust: Illusts
-    let size: CGFloat
+    let context: [Illusts]
+    let height: CGFloat
+    let feedPreviewQuality: Int
 
-    private var thumbnailURL: String {
-        illust.imageUrls.squareMedium.isEmpty
-            ? illust.imageUrls.medium
-            : illust.imageUrls.squareMedium
+    @State private var preview = IllustDetailNavigationPreview()
+
+    private var previewURL: String {
+        if let firstPageURL = ImageURLHelper.getPageImageURL(from: illust, page: 0, quality: feedPreviewQuality),
+           !firstPageURL.isEmpty {
+            return firstPageURL
+        }
+        return ImageURLHelper.getImageURL(from: illust, quality: feedPreviewQuality)
     }
 
     var body: some View {
-        CachedAsyncImage(
-            urlString: thumbnailURL,
-            aspectRatio: 1,
-            idealWidth: size,
-            expiration: DefaultCacheExpiration.illustDetail
-        )
-        .frame(width: size, height: size)
-        .clipShape(.rect(cornerRadius: 10))
-        .contentShape(Rectangle())
-        .accessibilityLabel(illust.title)
+        let previewURL = previewURL
+        let aspectRatio = illust.safeAspectRatio
+        let width = height * aspectRatio
+        IllustDetailNavigationLink(illust: illust, context: context, preview: preview) {
+            CachedAsyncImage(
+                urlString: previewURL.isEmpty ? illust.imageUrls.squareMedium : previewURL,
+                aspectRatio: aspectRatio,
+                contentMode: .fit,
+                idealWidth: width,
+                expiration: DefaultCacheExpiration.illustDetail,
+                onImageLoaded: { image in
+                    preview.image = previewURL.isEmpty ? nil : image
+                }
+            )
+            .frame(width: width, height: height)
+            .clipShape(.rect(cornerRadius: 10))
+            .contentShape(Rectangle())
+            .accessibilityLabel(illust.title)
+        }
+        .buttonStyle(.plain)
     }
 }
 

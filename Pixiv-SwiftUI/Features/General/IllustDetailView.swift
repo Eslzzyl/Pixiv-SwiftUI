@@ -15,6 +15,7 @@ struct IllustDetailView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.pixivNavigationRouter) private var navigationRouter
     let illust: Illusts
+    let previewImage: KFCrossPlatformImage?
     @Binding var currentPage: Int
     let containerWidth: CGFloat?
     let viewModel: IllustDetailViewModel?
@@ -77,6 +78,7 @@ struct IllustDetailView: View {
                                     }
                                 IllustDetailImageSection(
                                     illust: illust,
+                                    previewImage: previewImage,
                                     userSettingStore: userSettingStore,
                                     isFullscreen: $isFullscreen,
                                     animation: animation,
@@ -113,6 +115,7 @@ struct IllustDetailView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             IllustDetailImageSection(
                                 illust: illust,
+                                previewImage: previewImage,
                                 userSettingStore: userSettingStore,
                                 isFullscreen: $isFullscreen,
                                 animation: animation,

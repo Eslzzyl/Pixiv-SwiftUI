@@ -63,7 +63,7 @@ public struct CachedAsyncImage: View {
     /// 是否在图片加载完成时执行淡入动画
     public var shouldAnimateLoad: Bool
     /// 图片加载完成回调
-    public var onImageLoaded: ((CGSize) -> Void)?
+    public var onImageLoaded: ((KFCrossPlatformImage) -> Void)?
     private let ugoiraID: Int?
 
     @State private var loaded: (url: String, image: KFCrossPlatformImage)?
@@ -79,7 +79,7 @@ public struct CachedAsyncImage: View {
         targetCache: ImageCache? = nil,
         shouldAnimateLoad: Bool = true,
         ugoiraID: Int? = nil,
-        onImageLoaded: ((CGSize) -> Void)? = nil
+        onImageLoaded: ((KFCrossPlatformImage) -> Void)? = nil
     ) {
         self.urlString = urlString
         self.placeholder = placeholder
@@ -159,7 +159,7 @@ public struct CachedAsyncImage: View {
                     loaded = (urlString, image)
                 }
             }
-            onImageLoaded?(image.size)
+            onImageLoaded?(image)
             if let ugoiraID { IllustCardImageSeedStore.shared.store(image, for: ugoiraID) }
             let stateUpdateDurationMs = (DispatchTime.now().uptimeNanoseconds - stateUpdateStartedAt) / 1_000_000
             AppLog.network.info(

@@ -403,6 +403,7 @@ struct ProgressiveMultiPageAsyncImage: View {
     let idealWidth: CGFloat?
     let expiration: CacheExpiration
     let allowFallback: Bool?
+    let seedImage: KFCrossPlatformImage?
     let onSizeChange: ((CGSize) -> Void)?
 
     init(
@@ -413,6 +414,7 @@ struct ProgressiveMultiPageAsyncImage: View {
         idealWidth: CGFloat? = nil,
         expiration: CacheExpiration,
         allowFallback: Bool? = nil,
+        seedImage: KFCrossPlatformImage? = nil,
         onSizeChange: ((CGSize) -> Void)? = nil
     ) {
         self.illust = illust
@@ -422,6 +424,7 @@ struct ProgressiveMultiPageAsyncImage: View {
         self.idealWidth = idealWidth
         self.expiration = expiration
         self.allowFallback = allowFallback
+        self.seedImage = seedImage
         self.onSizeChange = onSizeChange
     }
 
@@ -441,6 +444,7 @@ struct ProgressiveMultiPageAsyncImage: View {
             idealWidth: idealWidth,
             expiration: expiration,
             allowFallback: allowFallback,
+            seedImage: seedImage,
             onSizeChange: onSizeChange
         )
     }

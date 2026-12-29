@@ -26,7 +26,8 @@ struct SpotlightWorkCard: View {
                     aspectRatio: aspectRatio,
                     contentMode: .fill,
                     idealWidth: columnWidth,
-                    onImageLoaded: { size in
+                    onImageLoaded: { image in
+                        let size = image.size
                         guard size.width > 0, size.height > 0 else { return }
                         let newRatio = size.width / size.height
                         guard newRatio > 0, newRatio.isFinite else { return }

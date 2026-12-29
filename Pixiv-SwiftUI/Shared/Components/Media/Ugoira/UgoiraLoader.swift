@@ -5,6 +5,7 @@ struct UgoiraLoader: View {
     let illust: Illusts
     let store: UgoiraStore?
     let expiration: CacheExpiration
+    let seedImage: KFCrossPlatformImage?
     @Binding var isFullscreen: Bool
     var allowsFullscreenPresentation = true
 
@@ -16,11 +17,13 @@ struct UgoiraLoader: View {
         store: UgoiraStore?,
         isFullscreen: Binding<Bool>,
         expiration: CacheExpiration = .hours(1),
-        allowsFullscreenPresentation: Bool = true
+        allowsFullscreenPresentation: Bool = true,
+        seedImage: KFCrossPlatformImage? = nil
     ) {
         self.illust = illust
         self.store = store
         self.expiration = expiration
+        self.seedImage = seedImage
         self._isFullscreen = isFullscreen
         self.allowsFullscreenPresentation = allowsFullscreenPresentation
     }
@@ -82,7 +85,7 @@ struct UgoiraLoader: View {
             expiration: expiration,
             thumbnailURL: thumbnailURLString,
             isPlaying: isPlaying,
-            seedImage: IllustCardImageSeedStore.shared.image(for: illust.id),
+            seedImage: seedImage ?? IllustCardImageSeedStore.shared.image(for: illust.id),
             fallbackURLs: fallbackURLs,
             onDecodeFailure: { [weak store] in store?.recoverFromDecodeFailure() }
         )
