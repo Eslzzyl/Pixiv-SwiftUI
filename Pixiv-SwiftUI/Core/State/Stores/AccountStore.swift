@@ -31,6 +31,8 @@ final class AccountStore: AuthSessionProtocol {
     var tokenRefreshErrorMessage: String = ""
     private(set) var accountGeneration: UInt = 0
     private(set) var webSessionGeneration: UInt = 0
+    /// 暂时读不到的 App 凭证重读成功时递增，供推荐页等据此自动重新加载
+    private(set) var credentialReloadGeneration: UInt = 0
     private(set) var isWebSessionExpired = false
     private(set) var needsCredentialReloadOnActive: Bool = false
     private var cachedTokenExpiry: Date?
@@ -224,6 +226,7 @@ final class AccountStore: AuthSessionProtocol {
         case .loaded:
             needsCredentialReloadOnActive = false
             isLoggedIn = true
+            credentialReloadGeneration &+= 1
             PixivAPI.shared.setAccessToken(account.accessToken)
             PixivAPI.shared.setAjaxSessionCookies(
                 phpSessId: account.webPHPSESSID,

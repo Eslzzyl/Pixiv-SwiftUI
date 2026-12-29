@@ -15,7 +15,7 @@ enum AuthCredentialLoadResult {
     case loaded(AuthTokenSnapshot)
     /// 钥匙串可正常读取，但没有可用的 refresh token（确实没有凭证）
     case noCredentials
-    /// 至少有一个条目暂时读不到（例如设备尚未首次解锁）；不能当作未登录，也不能写回钥匙串
+    /// 至少有一个 App 登录凭证条目暂时读不到（例如设备尚未首次解锁）；不能当作未登录，也不能写回钥匙串
     case temporarilyUnavailable
 }
 
@@ -86,8 +86,10 @@ enum AuthCredentialStorage {
     }
 
     /// 加载账号凭证：区分「确实没有凭证」与「暂时读不到凭证」。
-    /// 只要有一条读取失败就返回 `.temporarilyUnavailable`，不写回钥匙串，避免用空值覆盖已有凭证；
-    /// 等下次重读成功后再继续加载或迁移写入。
+    /// App 登录所需的字段（accessToken / refreshToken / expiry）只要有一条读取失败就返回
+    /// `.temporarilyUnavailable`，不写回钥匙串，避免用空值覆盖已有凭证；
+    /// Web 会话的 PHPSESSID 读取失败不影响已读到的 App 凭证，照常返回 `.loaded`，
+    /// 但本次不会写回钥匙串，避免把已有的 Web Cookie 覆盖为空。
     static func loadTokens(userId: String) -> AuthCredentialLoadResult {
         let accessToken = readKeychainItem(.accessToken, userId: userId)
         let refreshToken = readKeychainItem(.refreshToken, userId: userId)
@@ -96,8 +98,15 @@ enum AuthCredentialStorage {
 
         if case .unreadable = accessToken { return .temporarilyUnavailable }
         if case .unreadable = refreshToken { return .temporarilyUnavailable }
-        if case .unreadable = phpSessId { return .temporarilyUnavailable }
         if case .unreadable = expiry { return .temporarilyUnavailable }
+
+        let isPHPSESSIDUnreadable: Bool
+        if case .unreadable = phpSessId {
+            isPHPSESSIDUnreadable = true
+            AppLog.auth.debug("PHPSESSID temporarily unreadable for \(userId, privacy: .public), continuing with loaded App credentials")
+        } else {
+            isPHPSESSIDUnreadable = false
+        }
 
         guard let refreshTokenValue = refreshToken.stringValue, !refreshTokenValue.isEmpty else {
             return .noCredentials
@@ -110,8 +119,9 @@ enum AuthCredentialStorage {
             tokenExpiryISO8601: expiry.stringValue
         )
 
-        // 所有条目都已确认（存在或确实不存在）后才执行一次无障碍属性迁移
-        if !UserDefaults.standard.bool(forKey: migrationKeyPrefix + userId) {
+        // 所有条目都已确认（存在或确实不存在）后才执行一次无障碍属性迁移；
+        // PHPSESSID 没读到时先跳过，等下次完整读出后再写回，避免删掉已有的 Web Cookie。
+        if !isPHPSESSIDUnreadable, !UserDefaults.standard.bool(forKey: migrationKeyPrefix + userId) {
             if saveSnapshotToKeychain(snapshot, userId: userId) {
                 UserDefaults.standard.set(true, forKey: migrationKeyPrefix + userId)
             }
