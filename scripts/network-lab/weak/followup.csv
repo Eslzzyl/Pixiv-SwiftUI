@@ -1,0 +1,49 @@
+case,policy,seed,requests,received,connections,packets,dropped,udp_bytes,cpu_ms
+cross-normal,current,2026,q0:A:234:A q1:A:210:A,q0:A1 q1:A2,2,22,0,17360,12.905
+cross-normal,split,2026,q0:A:231:A q1:A:224:A,q0:A1 q1:A2,2,25,0,20035,13.166
+cross-normal,no-pipewait,2026,q0:A:226:A q1:A:217:A,q0:A1 q1:A2,2,22,0,19188,11.431
+cross-normal,limit-one,2026,q0:A:231:A q1:A:395:A,q0:A1 q1:A2,2,22,0,17793,12.793
+stale,leader,2026,warm:A:243:A q0:B:1259:AB after:B:106:B,warm:A1 q0:B1 after:B1,2,37,7,20549,20.617
+stale,hedge:1000,2026,warm:A:224:A q0:B:1252:AB after:B:1108:AB,warm:A1 q0:B1 after:B1,2,40,10,19529,19.254
+cross-drop,current,2026,q0:B:3730:AB q1:A:218:A,q1:A1 q0:B1,2,32,6,26844,16.88
+cross-drop,split,2026,q0:B:3749:AB q1:A:211:A,q1:A1 q0:B1,2,33,6,27325,17.037
+cross-drop,no-pipewait,2026,q0:B:3744:AB q1:A:220:A,q1:A1 q0:B1,2,32,6,27280,14.49
+cross-drop,limit-one,2026,q0:B:3747:AB q1:B:3915:AB,q0:B1 q1:B2,3,37,6,32840,17.699
+flip,hedge:1000,2026,warm:A:236:A q0:B:1228:AB after:A:109:A,warm:A1 q0:A1 after:A1 q0:B1,2,37,0,20230,16.879
+flip,hedge:1000,2027,warm:A:227:A q0:B:1245:AB after:A:103:A,warm:A1 q0:A1 after:A1 q0:B1,2,38,0,21437,18.603
+flip,leader,2026,warm:A:227:A q0:B:1236:AB after:A:1106:BA,warm:A1 q0:A1 after:A1 q0:B1 after:B1,2,45,0,21093,17.871
+flip,leader,2027,warm:A:226:A q0:B:1229:AB after:A:1123:BA,warm:A1 q0:A1 after:A1 q0:B1 after:B1,2,45,0,20379,17.752
+stale,leader,2027,warm:A:230:A q0:B:1223:AB after:B:102:B,warm:A1 q0:B1 after:B1,2,39,7,21793,17.791
+stale,hedge:1000,2027,warm:A:225:A q0:B:1227:AB after:B:1172:AB,warm:A1 q0:B1 after:B1,2,42,12,20097,17.168
+stale,distinct,2026,warm:A:225:A q0:B:10879:AB after:B:103:B,warm:A1 q0:B1 after:B1,2,44,13,22403,22.08
+stale,current,2026,warm:A:221:A q0:B:10966:AB after:B:105:B,warm:A1 q0:B1 after:B1,2,44,19,24359,22.688
+cross-drop,no-pipewait,2027,q0:B:3728:AB q1:A:227:A,q1:A1 q0:B1,2,34,6,26211,19.053
+cross-drop,limit-one,2027,q0:B:3739:AB q1:B:3906:AB,q0:B1 q1:B2,3,36,6,30679,20.416
+cross-drop,split,2027,q0:B:3727:AB q1:A:222:A,q1:A1 q0:B1,2,32,6,27287,18.467
+cross-drop,current,2027,q0:B:3726:AB q1:A:223:A,q1:A1 q0:B1,2,35,6,28127,19.142
+cross-normal,no-pipewait,2027,q0:A:226:A q1:A:240:A,q0:A1 q1:A2,2,28,0,19727,13.404
+stale,distinct,2027,warm:A:221:A q0:B:10858:AB after:B:105:B,warm:A1 q0:B1 after:B1,2,42,13,21164,22.729
+cross-normal,split,2027,q0:A:221:A q1:A:232:A,q0:A1 q1:A2,2,26,0,19649,8.164
+cross-normal,current,2027,q0:A:214:A q1:A:223:A,q0:A1 q1:A2,2,23,0,19235,9.136
+cross-normal,limit-one,2027,q0:A:227:A q1:A:388:A,q0:A1 q1:A2,2,26,0,18486,8.273
+cross-normal,current,2028,q0:A:219:A q1:A:213:A,q0:A1 q1:A2,2,23,0,17836,10.282
+cross-normal,split,2028,q0:A:217:A q1:A:214:A,q0:A1 q1:A2,2,25,0,18866,9.856
+cross-normal,no-pipewait,2028,q0:A:222:A q1:A:212:A,q0:A1 q1:A2,2,23,0,18804,12.309
+cross-normal,limit-one,2028,q0:A:224:A q1:A:393:A,q0:A1 q1:A2,2,27,0,18951,12.44
+stale,current,2027,warm:A:228:A q0:B:10890:AB after:B:107:B,warm:A1 q0:B1 after:B1,2,42,13,21170,21.147
+cross-drop,current,2028,q0:B:3725:AB q1:A:214:A,q1:A1 q0:B1,2,31,6,27235,15.181
+flip,current,2026,warm:A:225:A q0:B:10820:AB after:A:10603:BA,warm:A1 q0:A1 after:A1 q0:B1 after:B1,2,55,0,21487,28.484
+cross-drop,split,2028,q0:B:3744:AB q1:A:216:A,q1:A1 q0:B1,2,32,6,26116,15.656
+cross-drop,limit-one,2028,q0:B:3744:AB q1:B:3921:AB,q0:B1 q1:B2,3,38,6,31738,16.263
+cross-drop,no-pipewait,2028,q0:B:3735:AB q1:A:221:A,q1:A1 q0:B1,2,35,6,27404,17.608
+flip,distinct,2026,warm:A:224:A q0:B:10915:AB after:A:10747:BA,warm:A1 q0:A1 after:A1 q0:B1 after:B1,2,53,0,21431,27.048
+stale,leader,2028,warm:A:225:A q0:B:1220:AB after:B:103:B,warm:A1 q0:B1 after:B1,2,37,7,20556,17.427
+flip,distinct,2027,warm:A:229:A q0:B:10717:AB after:A:10644:BA,warm:A1 q0:A1 after:A1 q0:B1 after:B1,2,49,0,20548,24.376
+stale,hedge:1000,2028,warm:A:229:A q0:B:1222:AB after:B:1114:AB,warm:A1 q0:B1 after:B1,2,41,12,20772,22.618
+flip,hedge:1000,2028,warm:A:230:A q0:B:1244:AB after:A:103:A,warm:A1 q0:A1 after:A1 q0:B1,2,40,0,21522,20.283
+flip,leader,2028,warm:A:227:A q0:B:1261:AB after:A:1111:BA,warm:A1 q0:A1 after:A1 q0:B1 after:B1,2,47,0,21894,22.558
+stale,current,2028,warm:A:215:A q0:B:10922:AB after:B:116:B,warm:A1 q0:B1 after:B1,2,43,13,20487,22.567
+stale,distinct,2028,warm:A:239:A q0:B:10917:AB after:B:111:B,warm:A1 q0:B1 after:B1,2,45,11,21573,21.988
+flip,current,2027,warm:A:229:A q0:B:10877:AB after:timedOut:20552:BB,warm:A1 q0:A1 q0:B1 after:B1 after:B1,2,54,0,21002,36.626
+flip,current,2028,warm:A:230:A q0:B:10693:AB after:A:10773:BA,warm:A1 q0:A1 after:A1 q0:B1 after:B1,2,49,0,21274,28.649
+flip,distinct,2028,warm:A:222:A q0:B:10781:AB after:A:10660:BA,warm:A1 q0:A1 after:A1 q0:B1 after:B1,2,53,0,21428,28.601

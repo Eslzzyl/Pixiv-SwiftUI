@@ -1,0 +1,83 @@
+request=0 status=400 bytes=191 elapsed=0.339 error=0
+request=1 status=200 bytes=21820 elapsed=0.533 error=0 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=2 status=200 bytes=21820 elapsed=0.989 error=0 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=3 status=206 bytes=1024 elapsed=0.989 error=0
+summary mode=URLSession first=0.339 first_image=0.533 all=0.989 cpu=0.054 range_matches=yes
+transactions=1:h2/reused=false;2:h2/reused=false;3:h2/reused=true;4:h2/reused=true
+request=0 status=0 curl=28 version=0 bytes=0 connections=0 elapsed=4.009
+request=1 status=0 curl=28 version=0 bytes=0 connections=0 elapsed=4.009
+request=2 status=0 curl=28 version=0 bytes=0 connections=0 elapsed=4.009
+request=3 status=0 curl=28 version=0 bytes=0 connections=0 elapsed=4.009
+summary mode=shared destination=dns first=4.009 first_image=-1.000 all=4.009 cpu=0.056 connections=0 range_matches=no
+request=0 status=0 curl=28 version=0 bytes=0 connections=0 elapsed=4.005
+request=1 status=0 curl=28 version=0 bytes=0 connections=0 elapsed=4.006
+request=2 status=0 curl=28 version=0 bytes=0 connections=0 elapsed=4.006
+request=3 status=0 curl=28 version=0 bytes=0 connections=0 elapsed=4.006
+summary mode=separate destination=dns first=4.005 first_image=-1.000 all=4.006 cpu=0.054 connections=0 range_matches=no
+request=0 status=400 curl=0 version=30 bytes=191 connections=1 elapsed=0.421
+request=1 status=200 curl=0 version=30 bytes=21820 connections=1 elapsed=0.421 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=2 status=200 curl=0 version=30 bytes=21820 connections=0 elapsed=0.438 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=3 status=206 curl=0 version=30 bytes=1024 connections=0 elapsed=0.439
+summary mode=shared destination=104.18.42.239 first=0.421 first_image=0.421 all=0.439 cpu=0.033 connections=2 range_matches=yes
+request=1 status=200 curl=0 version=30 bytes=21820 connections=1 elapsed=0.364 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=3 status=206 curl=0 version=30 bytes=1024 connections=0 elapsed=0.379
+request=0 status=400 curl=0 version=30 bytes=191 connections=1 elapsed=0.391
+request=2 status=200 curl=0 version=30 bytes=21820 connections=0 elapsed=0.486 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+summary mode=separate destination=104.18.42.239 first=0.364 first_image=0.364 all=0.486 cpu=0.036 connections=2 range_matches=yes
+request=1 status=200 curl=0 version=30 bytes=21820 connections=1 elapsed=0.797 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=2 status=200 curl=0 version=30 bytes=21820 connections=0 elapsed=0.822 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=3 status=206 curl=0 version=30 bytes=1024 connections=0 elapsed=0.823
+request=0 status=400 curl=0 version=30 bytes=191 connections=1 elapsed=1.731
+summary mode=shared destination=172.64.145.17 first=0.797 first_image=0.797 all=1.731 cpu=0.063 connections=2 range_matches=yes
+request=3 status=206 curl=0 version=30 bytes=1024 connections=0 elapsed=0.417
+request=1 status=200 curl=0 version=30 bytes=21820 connections=1 elapsed=0.430 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=2 status=200 curl=0 version=30 bytes=21820 connections=0 elapsed=0.445 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=0 status=400 curl=0 version=30 bytes=191 connections=1 elapsed=0.457
+summary mode=separate destination=172.64.145.17 first=0.417 first_image=0.430 all=0.457 cpu=0.051 connections=2 range_matches=yes
+request=0 status=400 curl=0 version=30 bytes=191 connections=1 elapsed=0.301
+request=1 status=200 curl=0 version=30 bytes=21820 connections=1 elapsed=0.301 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=2 status=200 curl=0 version=30 bytes=21820 connections=0 elapsed=0.326 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=3 status=206 curl=0 version=30 bytes=1024 connections=0 elapsed=0.326
+summary mode=shared destination=172.64.145.1 first=0.301 first_image=0.301 all=0.326 cpu=0.048 connections=2 range_matches=yes
+request=1 status=200 curl=0 version=30 bytes=21820 connections=1 elapsed=0.307 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=2 status=200 curl=0 version=30 bytes=21820 connections=0 elapsed=0.324 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=3 status=206 curl=0 version=30 bytes=1024 connections=0 elapsed=0.324
+request=0 status=400 curl=0 version=30 bytes=191 connections=1 elapsed=0.337
+summary mode=separate destination=172.64.145.1 first=0.307 first_image=0.307 all=0.337 cpu=0.037 connections=2 range_matches=yes
+request=0 status=400 curl=0 version=30 bytes=191 connections=1 elapsed=0.439
+request=1 status=200 curl=0 version=30 bytes=21820 connections=1 elapsed=0.453 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=2 status=200 curl=0 version=30 bytes=21820 connections=0 elapsed=0.485 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=3 status=206 curl=0 version=30 bytes=1024 connections=0 elapsed=0.486
+summary mode=shared destination=104.18.10.118 first=0.439 first_image=0.453 all=0.486 cpu=0.055 connections=2 range_matches=yes
+request=1 status=200 curl=0 version=30 bytes=21820 connections=1 elapsed=0.428 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=2 status=200 curl=0 version=30 bytes=21820 connections=0 elapsed=0.448 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=3 status=206 curl=0 version=30 bytes=1024 connections=0 elapsed=0.448
+request=0 status=400 curl=0 version=30 bytes=191 connections=1 elapsed=0.459
+summary mode=separate destination=104.18.10.118 first=0.428 first_image=0.428 all=0.459 cpu=0.043 connections=2 range_matches=yes
+request=1 status=200 curl=0 version=30 bytes=21820 connections=1 elapsed=0.323 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=2 status=200 curl=0 version=30 bytes=21820 connections=0 elapsed=0.349 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=3 status=206 curl=0 version=30 bytes=1024 connections=0 elapsed=0.350
+request=0 status=400 curl=0 version=30 bytes=191 connections=1 elapsed=0.372
+summary mode=shared destination=104.18.11.118 first=0.323 first_image=0.323 all=0.372 cpu=0.039 connections=2 range_matches=yes
+request=1 status=200 curl=0 version=30 bytes=21820 connections=1 elapsed=0.425 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=0 status=400 curl=0 version=30 bytes=191 connections=1 elapsed=0.455
+request=2 status=200 curl=0 version=30 bytes=21820 connections=0 elapsed=0.456 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=3 status=206 curl=0 version=30 bytes=1024 connections=0 elapsed=0.457
+summary mode=separate destination=104.18.11.118 first=0.425 first_image=0.425 all=0.457 cpu=0.043 connections=2 range_matches=yes
+cancellation=100ms
+request=1 status=0 bytes=0 elapsed=0.115 error=-999
+request=0 status=400 bytes=191 elapsed=0.317 error=0
+request=2 status=200 bytes=21820 elapsed=0.644 error=0 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+request=3 status=206 bytes=1024 elapsed=1.033 error=0
+summary mode=URLSession first=0.115 first_image=0.644 all=1.033 cpu=0.060 range_matches=yes
+transactions=1:h2/reused=false;2:none/reused=false;3:h2/reused=false;4:h2/reused=true
+request=1 status=0 curl=42 version=0 bytes=0 connections=0 elapsed=0.102
+request=3 status=206 curl=0 version=30 bytes=1024 connections=0 elapsed=0.434
+request=0 status=400 curl=0 version=30 bytes=191 connections=1 elapsed=0.446
+request=2 status=200 curl=0 version=30 bytes=21820 connections=1 elapsed=0.607 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+summary mode=shared destination=104.18.42.239 first=0.102 first_image=0.607 all=0.607 cpu=0.042 connections=2 range_matches=yes
+request=1 status=0 curl=42 version=0 bytes=0 connections=0 elapsed=0.103
+request=0 status=400 curl=0 version=30 bytes=191 connections=1 elapsed=0.386
+request=3 status=206 curl=0 version=30 bytes=1024 connections=0 elapsed=0.461
+request=2 status=200 curl=0 version=30 bytes=21820 connections=1 elapsed=0.486 sha256=332aa8c7f04a332d813cbf27813104df27d2dd50f5155667aac5227ecddac08c decoded=yes dimensions=260x260
+summary mode=separate destination=104.18.42.239 first=0.103 first_image=0.486 all=0.486 cpu=0.037 connections=2 range_matches=yes

@@ -1,0 +1,73 @@
+case,policy,seed,requests,received,connections,packets,dropped,udp_bytes,cpu_ms
+normal,budget:5000,2026,q0:A:232:A,q0:A1,1,11,0,9593,11.901
+normal,budget:2000,2026,q0:A:238:A,q0:A1,1,11,0,9593,11.478
+normal,current,2026,q0:A:241:A,q0:A1,1,14,0,10440,11.829
+normal,budget:3000,2026,q0:A:248:A,q0:A1,1,12,0,9635,9.564
+stall,budget:2000,2026,q0:B:2476:AB,q0:A1 q0:B1,2,29,0,19028,20.243
+stall,budget:3000,2026,q0:B:3476:AB,q0:A1 q0:B1,2,31,0,20268,19.368
+down,budget:2000,2026,q0:B:3728:AB,q0:B1,1,17,6,16800,16.145
+down,budget:3000,2026,q0:B:3737:AB,q0:B1,1,17,6,16794,12.904
+down,current,2026,q0:B:3742:AB,q0:B1,1,17,6,16793,12.047
+down,budget:5000,2026,q0:B:3745:AB,q0:B1,1,18,6,16835,11.599
+both-stall,budget:2000,2026,q0:timedOut:4437:AB,q0:A1 q0:B1,2,35,0,19256,19.993
+stall,budget:5000,2026,q0:B:5238:AB,q0:A1 q0:B1,2,29,0,19749,20.253
+both-stall,budget:3000,2026,q0:timedOut:6258:AB,q0:A1 q0:B1,2,35,0,19689,20.596
+slow-origin,budget:3000,2026,q0:A:2823:A,q0:A1,1,13,0,9247,11.287
+slow-origin,budget:5000,2026,q0:A:2821:A,q0:A1,1,13,0,9247,9.868
+slow-origin,current,2026,q0:A:2824:A,q0:A1,1,14,0,9285,8.924
+slow-origin,budget:2000,2026,q0:timedOut:4443:AB,q0:A1 q0:B1,2,36,0,20454,22.192
+rtt1500,budget:2000,2026,q0:timedOut:4196:AB,q0:A1,2,38,0,27105,20.02
+rtt1500,current,2026,q0:A:3030:A,q0:A1,1,24,0,15601,15.823
+rtt1500,budget:5000,2026,q0:A:3098:A,q0:A1,1,21,0,15918,14.106
+rtt1500,current,2027,q0:A:3080:A,q0:A1,1,22,0,15956,9.723
+rtt1500,budget:5000,2027,q0:A:3078:A,q0:A1,1,21,0,15911,8.62
+stall,current,2026,q0:B:10676:AB,q0:A1 q0:B1,2,31,0,18673,23.136
+rtt1500,budget:3000,2027,q0:A:3024:A,q0:A1,1,24,0,15602,13.79
+rtt1500,budget:3000,2026,q0:B:6106:AB,q0:A1 q0:B1,2,49,0,30286,25.521
+slow-origin,current,2027,q0:A:2816:A,q0:A1,1,14,0,9719,9.509
+slow-origin,budget:5000,2027,q0:A:2821:A,q0:A1,1,14,0,9720,8.524
+slow-origin,budget:3000,2027,q0:A:2819:A,q0:A1,1,13,0,9247,10.34
+both-stall,budget:5000,2026,q0:timedOut:10030:AB,q0:A1 q0:B1,2,36,0,19729,25.269
+rtt1500,budget:2000,2027,q0:timedOut:4199:AB,q0:A1,2,38,0,27105,25.219
+slow-origin,budget:2000,2027,q0:timedOut:4470:AB,q0:A1 q0:B1,2,36,0,20455,22.334
+stall,budget:2000,2027,q0:B:2451:AB,q0:A1 q0:B1,2,28,0,18999,23.814
+stall,budget:3000,2027,q0:B:3449:AB,q0:A1 q0:B1,2,29,0,19035,21.563
+both-stall,budget:2000,2027,q0:timedOut:4428:AB,q0:A1 q0:B1,2,36,0,20462,24.9
+stall,budget:5000,2027,q0:B:5239:AB,q0:A1 q0:B1,2,29,0,19014,22.155
+down,current,2027,q0:B:3727:AB,q0:B1,1,17,6,16793,16.112
+normal,current,2027,q0:A:225:A,q0:A1,1,12,0,9202,13.45
+both-stall,budget:3000,2027,q0:timedOut:6455:AB,q0:A1 q0:B1,2,35,0,19242,31.401
+normal,budget:5000,2027,q0:A:226:A,q0:A1,1,12,0,9639,11.143
+normal,budget:3000,2027,q0:A:218:A,q0:A1,1,11,0,9594,8.405
+normal,budget:2000,2027,q0:A:217:A,q0:A1,1,12,0,9195,9.724
+normal,budget:2000,2028,q0:A:218:A,q0:A1,1,10,0,8156,7.642
+normal,budget:3000,2028,q0:A:217:A,q0:A1,1,11,0,9594,7.214
+normal,budget:5000,2028,q0:A:224:A,q0:A1,1,13,0,9240,11.953
+normal,current,2028,q0:A:218:A,q0:A1,1,12,0,9202,8.982
+down,budget:5000,2027,q0:B:3751:AB,q0:B1,1,19,6,17602,24.051
+down,budget:3000,2027,q0:B:3740:AB,q0:B1,1,18,6,17563,23.81
+down,budget:2000,2027,q0:B:3735:AB,q0:B1,1,19,6,17602,23.21
+both-stall,budget:5000,2027,q0:timedOut:10038:AB,q0:A1 q0:B1,2,35,0,19978,28.604
+down,budget:2000,2028,q0:B:3722:AB,q0:B1,1,18,6,16402,15.766
+stall,budget:2000,2028,q0:B:2435:AB,q0:A1 q0:B1,2,29,0,19757,20.949
+down,budget:3000,2028,q0:B:3731:AB,q0:B1,1,19,6,17595,17.538
+down,budget:5000,2028,q0:B:3719:AB,q0:B1,1,19,6,17596,12.752
+down,current,2028,q0:B:3737:AB,q0:B1,1,19,6,17602,21.95
+stall,current,2027,q0:B:10709:AB,q0:A1 q0:B1,2,32,0,19574,23.57
+both-stall,current,2026,q0:timedOut:20597:AB,q0:A1 q0:B1,2,36,0,19306,33.99
+stall,budget:3000,2028,q0:B:3459:AB,q0:A1 q0:B1,2,30,0,19794,18.536
+stall,budget:5000,2028,q0:B:5237:AB,q0:A1 q0:B1,2,27,0,18955,25.379
+both-stall,budget:2000,2028,q0:timedOut:4433:AB,q0:A1 q0:B1,2,36,0,20462,23.384
+slow-origin,budget:3000,2028,q0:A:2824:A,q0:A1,1,13,0,9247,11.352
+slow-origin,budget:5000,2028,q0:A:2822:A,q0:A1,1,14,0,10447,13.753
+slow-origin,budget:2000,2028,q0:timedOut:4396:AB,q0:A1 q0:B1,2,35,0,19261,22.325
+both-stall,budget:3000,2028,q0:timedOut:6416:AB,q0:A1 q0:B1,2,34,0,19944,27.632
+slow-origin,current,2028,q0:A:2830:A,q0:A1,1,14,0,9719,16.542
+rtt1500,budget:5000,2028,q0:A:3042:A,q0:A1,1,24,0,15601,16.516
+rtt1500,budget:3000,2028,q0:A:3098:A,q0:A1,1,21,0,15911,20.65
+rtt1500,current,2028,q0:A:3090:A,q0:A1,1,21,0,15917,18.467
+rtt1500,budget:2000,2028,q0:timedOut:4194:AB,q0:A1,2,39,0,27146,30.242
+both-stall,current,2027,q0:timedOut:20639:AB,q0:A1 q0:B1,2,36,0,20026,40.762
+both-stall,budget:5000,2028,q0:timedOut:10030:AB,q0:A1 q0:B1,2,35,0,19265,26.124
+stall,current,2028,q0:B:10677:AB,q0:A1 q0:B1,2,30,0,19790,27.555
+both-stall,current,2028,q0:timedOut:20501:AB,q0:A1 q0:B1,2,37,0,20505,42.517

@@ -1,0 +1,82 @@
+{
+  "time_utc": "2026-12-29T02:41:52Z",
+  "resolver": "https://223.5.5.5/dns-query",
+  "config_name": "cloudflare-ech.com",
+  "inner_name": "www.pixiv.net",
+  "observations": [
+    {
+      "ip": "104.18.10.118",
+      "mode": "baseline",
+      "http_age_seconds": 0,
+      "age_header_present": false,
+      "tcp_ms": 140.096,
+      "tls_ms": 32.515,
+      "hostname_and_chain_verified": false,
+      "ech_accepted": false,
+      "error": "read: read: connection reset by peer"
+    },
+    {
+      "ip": "104.18.10.118",
+      "mode": "strict-ech",
+      "config_source": "resolver",
+      "dns_ttl_seconds": 29,
+      "http_age_seconds": 0,
+      "age_header_present": false,
+      "cache_lifetime_seconds": 29,
+      "config_sha256": "9f5562700c75bfadfec6f2ed622b36352151d9512b955cfc07a1c64b707b8111",
+      "tcp_ms": 146.968,
+      "tls_ms": 155.845,
+      "tls_version": "TLS 1.3",
+      "alpn": "http/1.1",
+      "hostname_and_chain_verified": true,
+      "ech_accepted": true,
+      "http_status": 200
+    },
+    {
+      "ip": "104.18.11.118",
+      "mode": "baseline",
+      "http_age_seconds": 0,
+      "age_header_present": false,
+      "tcp_ms": 123.384,
+      "tls_ms": 30.784,
+      "hostname_and_chain_verified": false,
+      "ech_accepted": false,
+      "error": "read: read: connection reset by peer"
+    },
+    {
+      "ip": "104.18.11.118",
+      "mode": "strict-ech",
+      "config_source": "cache",
+      "dns_ttl_seconds": 29,
+      "http_age_seconds": 0,
+      "age_header_present": false,
+      "cache_lifetime_seconds": 29,
+      "config_sha256": "9f5562700c75bfadfec6f2ed622b36352151d9512b955cfc07a1c64b707b8111",
+      "tcp_ms": 133.579,
+      "tls_ms": 152.368,
+      "tls_version": "TLS 1.3",
+      "alpn": "http/1.1",
+      "hostname_and_chain_verified": true,
+      "ech_accepted": true,
+      "http_status": 200
+    },
+    {
+      "ip": "104.18.10.118",
+      "mode": "invalid-config-control",
+      "config_source": "cache",
+      "dns_ttl_seconds": 29,
+      "http_age_seconds": 0,
+      "age_header_present": false,
+      "cache_lifetime_seconds": 29,
+      "config_sha256": "a98e0bcc04d6650f302a531ea0c8b3dc8413e26c8fec6fb5586e47e093242403",
+      "tcp_ms": 138.695,
+      "tls_ms": 152.71,
+      "hostname_and_chain_verified": false,
+      "ech_accepted": false,
+      "error": "tls: server rejected ECH",
+      "ech_rejected": true
+    }
+  ],
+  "dns_queries": 1,
+  "cache_hits": 2
+}

@@ -1,0 +1,13 @@
+case,policy,seed,requests,received,connections,packets,dropped,udp_bytes,cpu_ms
+slow-origin,range,2026,q0:A:2860:A,q0:A1,1,14,0,9774,9.278
+slow-origin,no-retry,2026,q0:A:2876:A,q0:A1,1,13,0,9283,9.504
+slow-origin,post,2026,q0:A:2896:A,q0:A1,1,14,0,9762,8.488
+slow-origin,single,2026,q0:A:2882:A,q0:A1,1,14,0,9720,9.261
+stale,post,2026,warm:A:214:A q0:A:207:A after:A:205:A,warm:A1 q0:A2 after:A3,3,38,1,28206,10.976
+stall,post,2026,q0:timedOut:10071:A,q0:A1,1,15,0,9761,12.019
+stall,range,2026,q0:B:10814:AB,q0:A1 q0:B1,2,29,0,18672,12.473
+stall,no-retry,2026,q0:timedOut:10039:A,q0:A1,1,14,0,9282,10.198
+stale,range,2026,warm:A:212:A q0:B:10760:AB after:B:102:B,warm:A1 q0:B1 after:B1,2,41,13,20433,13.114
+stale,no-retry,2026,warm:A:215:A q0:timedOut:10137:A after:B:207:B,warm:A1 after:B1,2,38,13,19988,14.448
+stale,single,2026,warm:A:218:A q0:A:10748:AA after:A:107:A,warm:A1 q0:A2 after:A2,2,46,17,20474,13.469
+stall,single,2026,q0:timedOut:20516:AA,q0:A1 q0:A2,2,35,0,18815,15.437

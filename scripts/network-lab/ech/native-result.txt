@@ -1,0 +1,5 @@
+curl=8.24.0
+tls=OpenSSL/4.1.1
+features=alt-svc,AsynchDNS,HSTS,HTTP2,HTTP3,HTTPS-proxy,IDN,IPv6,Largefile,libz,AppleSecTrust,SSL,threadsafe,UnixSockets
+CURLOPT_ECH hard=4 (A requested feature, protocol or option was not found built-in in this libcurl due to a build-time decision.)
+CURLOPT_ECH ecl=4 (A requested feature, protocol or option was not found built-in in this libcurl due to a build-time decision.)

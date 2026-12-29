@@ -1,0 +1,5 @@
+curl=8.24.0
+tls=OpenSSL/4.1.1
+features=alt-svc,AsynchDNS,ECH,HSTS,HTTPS-proxy,HTTPSRR,IDN,IPv6,Largefile,libz,AppleSecTrust,SSL,threadsafe,UnixSockets
+CURLOPT_ECH hard=0 (No error)
+CURLOPT_ECH ecl=0 (No error)

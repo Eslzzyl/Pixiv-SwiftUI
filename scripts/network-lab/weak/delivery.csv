@@ -1,0 +1,31 @@
+case,policy,seed,requests,received,connections,packets,dropped,udp_bytes,cpu_ms
+normal,current,2026,q0:A:278:A,q0:A1,1,12,0,9196,8.633
+normal,interactive,2026,q0:A:292:A,q0:A1,1,11,0,9636,8.869
+deadline,current,2026,q0:timedOut:511:A,q0:A1,1,14,0,9261,9.239
+deadline,interactive,2026,q0:timedOut:527:A,q0:A1,1,15,0,9761,9.96
+stall,interactive,2026,q0:B:1244:AB,q0:A1 q0:B1,2,27,0,18999,11.41
+stale,interactive,2026,warm:A:215:A q0:B:1219:AB after:B:102:B,warm:A1 q0:B1 after:B1,2,35,7,19479,11.833
+cancel,current,2026,warm:A:213:A q0:cancelled:250:A q1:cancelled:250:A q2:cancelled:250:A q3:cancelled:250:A after:A:102:A,warm:A1 q0:A1 q2:A1 q1:A1 q3:A1 after:A1,1,26,0,10001,8.543
+flip,interactive,2026,warm:A:218:A q0:B:1230:AB after:A:1107:BA,warm:A1 q0:A1 after:A1 q0:B1 after:B1,2,43,0,19961,13.017
+cancel,interactive,2026,warm:A:212:A q0:cancelled:265:A q1:cancelled:265:A q2:cancelled:265:A q3:cancelled:265:A after:A:102:A,warm:A1 q2:A1 q1:A1 q0:A1 q3:A1 after:A1,1,26,0,10118,8.422
+typing,current,2026,warm:A:214:A q0:cancelled:255:A q1:cancelled:266:A q2:cancelled:262:A q3:A:803:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,1,38,0,10431,10.675
+typing,interactive,2026,warm:A:213:A q0:cancelled:251:A q1:cancelled:263:A q2:cancelled:254:A q3:A:803:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,1,38,0,10532,10.696
+slow-origin,current,2026,q0:A:2815:A,q0:A1,1,13,0,9240,7.451
+slow-origin,interactive,2026,q0:A:2815:AB,q0:A1 q0:B1,2,27,0,18564,9.495
+down,interactive,2026,q0:B:1231:AB,q0:B1,1,16,4,14038,8.126
+both-stall,interactive,2026,q0:timedOut:10045:AB,q0:A1 q0:B1,2,30,0,19522,14.605
+stall,current,2026,q0:B:10842:AB,q0:A1 q0:B1,2,28,0,18984,12.091
+down,current,2026,q0:B:3714:AB,q0:B1,1,18,6,16396,8.481
+partial,current,2026,warm:A:215:A q0:B:10755:AB q1:A:107:A q2:B:10755:AB q3:A:107:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1 q0:B1 q2:B1,2,39,0,19753,13.481
+stale,current,2026,warm:A:232:A q0:B:10967:AB after:B:116:B,warm:A1 q0:B1 after:B1,2,43,16,20792,13.946
+partial,interactive,2026,warm:A:217:A q0:B:1249:AB q1:A:115:A q2:B:10511:AB q3:A:115:A,warm:A1 q1:A1 q2:A1 q0:A1 q3:A1 q0:B1 q2:B1,2,47,0,20764,14.273
+early-503,current,2026,q0:B:813:AB,q0:A1 q0:B1,2,24,0,18148,8.152
+early-503,interactive,2026,q0:B:1028:AB,q0:A1 q0:B1,2,25,0,18520,8.716
+cross-drop,interactive,2026,q0:B:1214:AB q1:A:207:A,q1:A1 q0:B1,2,29,4,23321,10.044
+late-503,interactive,2026,q0:B:1720:AB,q0:A1 q0:B1,2,28,0,19086,9.307
+cross-drop,current,2026,q0:B:3716:AB q1:A:208:A,q1:A1 q0:B1,2,31,6,25638,10.802
+both-down,interactive,2026,q0:curlTimeout:4515:AB,,0,12,12,14400,7.542
+late-503,current,2026,q0:B:2616:AB,q0:A1 q0:B1,2,28,0,18564,9.418
+both-stall,current,2026,q0:timedOut:20590:AB,q0:A1 q0:B1,2,36,0,19294,16.668
+flip,current,2026,warm:A:214:A q0:B:10765:AB after:A:10943:BA,warm:A1 q0:A1 after:A2 q0:B1 after:B1,3,60,0,28760,18.097
+both-down,current,2026,q0:curlTimeout:14651:ABAB,,0,24,24,28800,15.292

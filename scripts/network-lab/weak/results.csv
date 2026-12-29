@@ -1,0 +1,307 @@
+case,policy,seed,requests,received,connections,packets,dropped,udp_bytes,cpu_ms
+normal,short:5000,2026,q0:A:233:A,q0:A1,1,11,0,9594,8.796
+normal,current,2026,q0:A:258:A,q0:A1,1,11,0,9594,9.515
+normal,short:3000,2026,q0:A:258:A,q0:A1,1,11,0,9594,7.878
+normal,short:2000,2026,q0:A:266:A,q0:A1,1,11,0,9594,7.039
+normal,hedge:1000,2026,q0:A:254:A,q0:A1,1,11,0,9594,8.687
+normal,hedge:500,2026,q0:A:258:A,q0:A1,1,12,0,9636,9.03
+fanout,current,2026,q0:A:241:A q1:A:237:A q2:A:237:A q3:A:237:A,q0:A1 q1:A1 q2:A1 q3:A1,1,15,0,10059,6.322
+fanout,short:2000,2026,q0:A:236:A q1:A:233:A q2:A:233:A q3:A:233:A,q1:A1 q2:A1 q0:A1 q3:A1,1,15,0,10053,6.806
+normal,hedge:2000,2026,q0:A:246:A,q0:A1,1,11,0,9593,7.457
+normal,adaptive,2026,q0:A:247:A,q0:A1,1,11,0,9594,7.457
+home,current,2026,q0:A:242:A q1:A:238:A q2:A:238:A,q2:A1 q0:A1 q1:A1,1,14,0,9913,6.811
+normal,hedge:1500,2026,q0:A:251:A,q0:A1,1,11,0,9594,7.636
+fanout,hedge:1000,2026,q0:A:239:A q1:A:236:A q2:A:237:A q3:A:241:A,q0:A1 q1:A1 q2:A1 q3:A1,1,14,0,8615,11.721
+fanout,adaptive,2026,q0:A:250:A q1:A:248:A q2:A:247:A q3:A:247:A,q0:A1 q2:A1 q3:A1 q1:A1,1,15,0,10059,10.581
+loss1,current,2026,q0:A:219:A,q0:A1,1,11,0,9593,8.414
+loss3,current,2026,q0:A:225:A,q0:A1,1,11,1,8195,8.407
+loss5,current,2026,q0:A:222:A,q0:A1,1,11,1,9600,8.663
+rtt500,current,2026,q0:A:1023:A,q0:A1,1,15,0,10500,6.615
+loss10,current,2026,q0:A:223:A,q0:A1,1,11,1,9594,6.615
+loss10,short:2000,2026,q0:A:221:A,q0:A1,1,11,1,8195,5.657
+loss10,hedge:1000,2026,q0:A:568:A,q0:A1,1,18,2,10964,9.822
+loss10,adaptive,2026,q0:A:592:A,q0:A1,1,19,2,10677,8.721
+rtt1000,current,2026,q0:A:2072:A,q0:A1,1,18,0,13206,9.647
+rtt1500,short:5000,2026,q0:A:3021:A,q0:A1,1,23,0,15562,9.64
+rtt1500,hedge:2000,2026,q0:A:3030:AB,q0:A1,2,29,0,20439,11.401
+rtt1500,hedge:500,2026,q0:A:3039:AB,q0:A1 q0:B1,2,46,0,29692,13.832
+rtt1500,current,2026,q0:A:3082:A,q0:A1,1,21,0,15911,9.248
+burst1000,current,2026,q0:A:1238:A,q0:A1,1,12,2,10556,8.647
+rtt1500,short:3000,2026,q0:A:3082:A,q0:A1,1,21,0,15910,8.743
+rtt1500,hedge:1000,2026,q0:A:3078:AB,q0:A1,2,36,0,27049,12.501
+rtt1500,hedge:1500,2026,q0:A:3083:AB,q0:A1,2,29,0,25517,11.276
+rtt1500,adaptive,2026,q0:A:3031:AB,q0:A1,2,41,0,28656,17.49
+down,hedge:500,2026,q0:B:753:AB,q0:B1,1,14,2,12763,12.181
+down,hedge:1000,2026,q0:B:1278:AB,q0:B1,1,18,4,15240,14.022
+rtt1500,short:2000,2026,q0:timedOut:4806:AB,q0:A1,2,39,0,27561,17.361
+burst3000,current,2026,q0:A:3342:A after:A:108:A,q0:A1 after:A1,1,21,5,16631,11.552
+down,hedge:1500,2026,q0:B:1790:AB,q0:B1,1,18,4,15240,12.082
+down,adaptive,2026,q0:B:1349:AB,q0:B1,1,17,4,15202,13.07
+burst3000,adaptive,2026,q0:A:3248:AB after:A:139:A,q0:A1 after:A1,1,25,8,19555,14.963
+burst3000,short:2000,2026,q0:B:4274:AB after:B:103:B,q0:B1 after:B1,1,20,6,16591,17.647
+down,current,2026,q0:B:3725:AB,q0:B1,1,16,6,15356,13.409
+down,short:5000,2026,q0:B:3737:AB,q0:B1,1,18,6,17556,10.734
+down,hedge:2000,2026,q0:B:2353:AB,q0:B1,1,17,4,15196,11.525
+down,short:2000,2026,q0:B:4257:AB,q0:B1,1,17,6,16800,13.637
+down,short:3000,2026,q0:B:4338:AB,q0:B1,1,17,6,16800,13.03
+burst3000,hedge:1000,2026,q0:B:4292:AB after:A:217:A,after:A1 q0:B1,2,36,10,30493,20.406
+stall,hedge:500,2026,q0:B:758:AB,q0:A1 q0:B1,2,28,0,18547,12.939
+stall,hedge:1000,2026,q0:B:1225:AB,q0:A1 q0:B1,2,31,0,19847,14.484
+stall,hedge:1500,2026,q0:B:1825:AB,q0:A1 q0:B1,2,26,0,19339,13.873
+burst5000,current,2026,q0:B:6737:AB,q0:B1,1,21,10,21593,12.881
+stall,short:2000,2026,q0:B:3053:AB,q0:A1 q0:B1,2,28,0,18983,14.712
+stall,adaptive,2026,q0:B:1291:AB,q0:A1 q0:B1,2,27,0,18941,13.645
+stall,hedge:2000,2026,q0:B:2348:AB,q0:A1 q0:B1,2,29,0,20900,13.608
+both-down,hedge:1000,2026,q0:curlTimeout:4572:AB,,0,12,12,14400,12.396
+stall,short:3000,2026,q0:B:4017:AB,q0:A1 q0:B1,2,29,0,19034,14.568
+both-down,adaptive,2026,q0:curlTimeout:4626:AB,,0,12,12,14400,11.564
+stall,short:5000,2026,q0:B:5878:AB,q0:A1 q0:B1,2,33,0,20355,15.312
+both-down,short:2000,2026,q0:timedOut:7473:AB,,0,12,12,14400,16.688
+slow-origin,current,2026,q0:A:2830:A,q0:A1,1,14,0,10447,10.715
+both-stall,short:2000,2026,q0:timedOut:5059:AB,q0:A1 q0:B1,2,34,0,19216,17.528
+stall,current,2026,q0:B:10693:AB,q0:A1 q0:B1,2,31,0,19843,17.782
+slow-origin,short:2000,2026,q0:timedOut:5124:AB,q0:A1 q0:B1,2,34,0,19945,17.83
+slow-origin,short:3000,2026,q0:A:2824:A,q0:A1,1,14,0,9720,9.392
+slow-origin,short:5000,2026,q0:A:2820:A,q0:A1,1,14,0,9285,10.529
+both-down,current,2026,q0:curlTimeout:14621:ABAB,,0,24,24,28800,19.235
+slow-origin,hedge:500,2026,q0:A:2824:AB,q0:A1 q0:B1,2,29,0,20193,19.522
+stall,switch,2026,q0:B:10887:AB,q0:A1 q0:B1,2,33,0,20348,15.284
+stall,both,2026,q0:B:10842:AB,q0:A1 q0:B1,2,27,0,17551,16.352
+slow-origin,hedge:1000,2026,q0:A:2827:AB,q0:A1 q0:B1,2,29,0,19458,13.742
+slow-origin,hedge:1500,2026,q0:A:2838:AB,q0:A1 q0:B1,2,29,0,20186,16.25
+slow-origin,hedge:2000,2026,q0:A:2824:AB,q0:A1 q0:B1,2,30,0,20952,13.457
+both-stall,hedge:1000,2026,q0:timedOut:11120:AB,q0:A1 q0:B1,2,35,0,20414,21.902
+both-stall,adaptive,2026,q0:timedOut:11156:AB,q0:A1 q0:B1,2,33,0,19183,19.427
+slow-origin,adaptive,2026,q0:A:2825:AB,q0:A1 q0:B1,2,29,0,19024,15.394
+stale,hedge:1000,2026,warm:A:221:A q0:B:1281:AB after:B:1171:AB,warm:A1 q0:B1 after:B1,2,41,12,20772,18.976
+stale,short:2000,2026,warm:A:232:A q0:B:2844:AB after:B:121:B,warm:A1 q0:B1 after:B1,2,37,10,20279,18.703
+stale,adaptive,2026,warm:A:225:A q0:B:911:AB after:B:2236:AB,warm:A1 q0:B1 after:B1,2,45,12,22095,20.647
+partial,hedge:1000,2026,warm:A:222:A q0:B:1283:AB q1:A:114:A q2:B:1283:AB q3:A:113:A,warm:A1 q0:A1 q2:A1 q3:A1 q1:A1 q0:B1 q2:B1,2,36,0,19396,18.746
+partial,adaptive,2026,warm:A:243:A q0:B:998:AB q1:A:113:A q2:B:1003:AB q3:A:114:A,warm:A1 q0:A1 q1:A1 q3:A1 q2:A1 q0:B1 q2:B1,2,40,0,20509,19.997
+partial,short:2000,2026,warm:A:223:A q0:B:2888:AB q1:A:117:A q2:B:2904:AB q3:A:117:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1 q0:B1 q2:B1,2,40,0,20968,18.895
+flip,hedge:1000,2026,warm:A:224:A q0:B:1261:AB after:A:102:A,warm:A1 q0:A1 after:A1 q0:B1,2,37,0,20675,16.384
+stall,reuse,2026,q0:timedOut:20543:AA,q0:A1 q0:A1,1,24,0,10926,20.825
+stall,fresh,2026,q0:timedOut:20624:AA,q0:A1 q0:A2,2,38,0,21265,21.252
+flip,adaptive,2026,warm:A:226:A q0:B:947:AB after:A:105:A,warm:A1 q0:A1 after:A1 q0:B1,2,37,0,19954,17.862
+both-stall,current,2026,q0:timedOut:20702:AB,q0:A1 q0:B1,2,39,0,20148,23.428
+stale,current,2026,warm:A:222:A q0:B:10866:AB after:B:108:B,warm:A1 q0:B1 after:B1,2,46,19,24443,20.403
+typing,current,2026,warm:A:229:A q0:cancelled:267:A q1:cancelled:268:A q2:cancelled:282:A q3:A:817:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,1,37,0,11564,16.904
+cancel,current,2026,warm:A:222:A q0:cancelled:257:A q1:cancelled:257:A q2:cancelled:258:A q3:cancelled:258:A after:A:105:A,warm:A1 q1:A1 q2:A1 q0:A1 q3:A1 after:A1,1,39,0,11686,13.74
+typing,short:2000,2026,warm:A:237:A q0:cancelled:264:A q1:cancelled:273:A q2:cancelled:263:A q3:A:807:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,1,38,0,10891,14.373
+cancel,short:2000,2026,warm:A:235:A q0:cancelled:258:A q1:cancelled:258:A q2:cancelled:258:A q3:cancelled:258:A after:A:102:A,warm:A1 q0:A1 q2:A1 q1:A1 q3:A1 after:A1,1,25,0,10416,8.977
+stale,fresh,2026,warm:A:226:A q0:A:11078:AA after:B:212:B,warm:A1 q0:A2 after:B1,3,50,16,28281,20.777
+stale,switch,2026,warm:A:239:A q0:B:10861:AB after:B:106:B,warm:A1 q0:B1 after:B1,2,43,13,20041,19.305
+cancel,hedge:1000,2026,warm:A:220:A q0:cancelled:253:A q1:cancelled:254:A q2:cancelled:254:A q3:cancelled:255:A after:A:102:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1 after:A1,1,35,0,10809,10.411
+typing,hedge:1000,2026,warm:A:219:A q0:cancelled:263:A q1:cancelled:267:A q2:cancelled:267:A q3:A:804:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,1,40,0,10968,13.839
+cancel,adaptive,2026,warm:A:221:A q0:cancelled:266:A q1:cancelled:266:A q2:cancelled:267:A q3:cancelled:267:A after:A:102:A,warm:A1 q0:A1 q2:A1 q3:A1 q1:A1 after:A1,1,33,0,11444,9.835
+stale,both,2026,warm:A:245:A q0:B:10903:AB after:B:102:B,warm:A1 q0:B1 after:B1,2,47,16,20506,17.939
+typing,adaptive,2026,warm:A:229:A q0:cancelled:267:A q1:cancelled:267:A q2:cancelled:268:A q3:A:806:AB,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,2,43,0,15737,16.453
+flip,short:2000,2026,warm:A:225:A q0:B:2850:AB after:A:2888:BA,warm:A1 q0:A1 after:A1 q0:B1 after:B1,2,48,0,21225,19.321
+cancel,adaptive,2027,warm:A:217:A q0:cancelled:266:A q1:cancelled:267:A q2:cancelled:267:A q3:cancelled:267:A after:A:101:A,warm:A1 q0:A1 q1:A1 q3:A1 q2:A1 after:A1,1,29,0,10577,10.945
+cancel,hedge:1000,2027,warm:A:224:A q0:cancelled:266:A q1:cancelled:266:A q2:cancelled:266:A q3:cancelled:266:A after:A:102:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1 after:A1,1,27,0,11206,10.205
+cancel,short:2000,2027,warm:A:216:A q0:cancelled:266:A q1:cancelled:267:A q2:cancelled:267:A q3:cancelled:267:A after:A:108:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1 after:A1,1,32,0,10693,8.537
+cancel,current,2027,warm:A:214:A q0:cancelled:261:A q1:cancelled:261:A q2:cancelled:261:A q3:cancelled:261:A after:A:109:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1 after:A1,1,24,0,9935,7.664
+partial,current,2026,warm:A:225:A q0:B:10704:AB q1:A:116:A q2:B:10704:AB q3:A:116:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1 q2:B1 q0:B1,2,40,0,20966,17.966
+flip,adaptive,2027,warm:A:220:A q0:B:909:AB after:A:104:A,warm:A1 q0:A1 after:A1 q0:B1,2,38,0,19117,15.956
+typing,adaptive,2027,warm:A:217:A q0:cancelled:268:A q1:cancelled:280:A q2:cancelled:270:A q3:A:814:AB,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,2,52,0,19403,22.007
+typing,hedge:1000,2027,warm:A:214:A q0:cancelled:262:A q1:cancelled:267:A q2:cancelled:272:A q3:A:815:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,1,38,0,10884,13.295
+typing,short:2000,2027,warm:A:224:A q0:cancelled:260:A q1:cancelled:272:A q2:cancelled:268:A q3:A:810:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,1,36,0,10796,12.765
+typing,current,2027,warm:A:215:A q0:cancelled:266:A q1:cancelled:267:A q2:cancelled:265:A q3:A:804:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,1,39,0,10488,12.733
+flip,hedge:1000,2027,warm:A:243:A q0:B:1299:AB after:A:122:A,warm:A1 q0:A1 after:A1 q0:B1,2,40,0,20361,18.488
+partial,adaptive,2027,warm:A:242:A q0:B:977:AB q1:A:116:A q2:B:982:AB q3:A:116:A,warm:A1 q1:A1 q0:A1 q2:A1 q3:A1 q0:B1 q2:B1,2,34,0,18606,15.091
+partial,hedge:1000,2027,warm:A:221:A q0:B:1289:AB q1:A:115:A q2:B:1288:AB q3:A:115:A,warm:A1 q0:A1 q2:A1 q3:A1 q1:A1 q2:B1 q0:B1,2,38,0,19717,17.481
+partial,short:2000,2027,warm:A:229:A q0:B:2926:AB q1:A:114:A q2:B:2926:AB q3:A:114:A,warm:A1 q0:A1 q2:A1 q1:A1 q3:A1 q0:B1 q2:B1,2,42,0,21751,16.149
+stale,hedge:1000,2027,warm:A:229:A q0:B:1283:AB after:B:1169:AB,warm:A1 q0:B1 after:B1,2,43,12,21304,17.336
+stale,adaptive,2027,warm:A:222:A q0:B:949:AB after:B:2214:AB,warm:A1 q0:B1 after:B1,2,44,13,20493,16.528
+stale,short:2000,2027,warm:A:225:A q0:B:2883:AB after:B:108:B,warm:A1 q0:B1 after:B1,2,40,10,21119,19.163
+flip,short:2000,2027,warm:A:236:A q0:B:3001:AB after:A:2769:BA,warm:A1 q0:A1 after:A1 q0:B1 after:B1,2,52,0,21382,18.939
+slow-origin,adaptive,2027,q0:A:2821:AB,q0:A1 q0:B1,2,29,0,19752,15.477
+stale,reuse,2026,warm:A:229:A q0:timedOut:20908:AA after:B:216:B,warm:A1 after:B1,2,44,18,20041,29.009
+slow-origin,hedge:2000,2027,q0:A:2844:AB,q0:A1 q0:B1,2,30,0,19790,13.773
+slow-origin,hedge:1500,2027,q0:A:2842:AB,q0:A1 q0:B1,2,29,0,20907,14.009
+partial,current,2027,warm:A:227:A q0:B:10722:AB q1:A:127:A q2:B:10829:AB q3:A:127:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1 q0:B1 q2:B1,2,45,0,20739,23.461
+stale,both,2027,warm:A:222:A q0:B:10715:AB after:B:102:B,warm:A1 q0:B1 after:B1,2,44,13,21247,20.909
+slow-origin,hedge:1000,2027,q0:A:2820:AB,q0:A1 q0:B1,2,28,0,19708,16.243
+slow-origin,hedge:500,2027,q0:A:2833:AB,q0:A1 q0:B1,2,31,0,20990,14.36
+slow-origin,short:5000,2027,q0:A:2824:A,q0:A1,1,14,0,10446,10.594
+stale,switch,2027,warm:A:221:A q0:B:10808:AB after:B:109:B,warm:A1 q0:B1 after:B1,2,43,13,21209,21.271
+stale,fresh,2027,warm:A:222:A q0:A:10888:AA after:B:227:B,warm:A1 q0:A2 after:B1,3,55,13,30732,26.63
+slow-origin,short:3000,2027,q0:A:2826:A,q0:A1,1,14,0,10447,9.971
+stale,current,2027,warm:A:222:A q0:B:10792:AB after:B:106:B,warm:A1 q0:B1 after:B1,2,46,16,20483,20.668
+slow-origin,current,2027,q0:A:2833:A,q0:A1,1,13,0,9247,11.304
+slow-origin,short:2000,2027,q0:timedOut:5103:AB,q0:A1 q0:B1,2,34,0,19217,17.388
+both-stall,short:2000,2027,q0:timedOut:5018:AB,q0:A1 q0:B1,2,36,0,21183,21.029
+flip,current,2026,warm:A:229:A q0:B:10793:AB after:timedOut:20723:BB,warm:A1 q0:A1 q0:B1 after:B1 after:B1,2,57,0,21568,31.818
+stall,adaptive,2027,q0:B:1324:AB,q0:A1 q0:B1,2,30,0,20945,13.641
+both-stall,adaptive,2027,q0:timedOut:11174:AB,q0:A1 q0:B1,2,35,0,21141,24.271
+stale,reuse,2027,warm:A:224:A q0:timedOut:20921:AA after:B:213:B,warm:A1 after:B1,2,42,16,20016,25.956
+both-stall,hedge:1000,2027,q0:timedOut:11132:AB,q0:A1 q0:B1,2,34,0,21098,22.086
+stall,hedge:500,2027,q0:B:739:AB,q0:A1 q0:B1,2,30,0,20945,12.084
+stall,both,2027,q0:B:10857:AB,q0:A1 q0:B1,2,31,0,19555,17.736
+stall,hedge:1000,2027,q0:B:1287:AB,q0:A1 q0:B1,2,26,0,20061,16.571
+stall,switch,2027,q0:B:10867:AB,q0:A1 q0:B1,2,30,0,20236,17.692
+stall,hedge:1500,2027,q0:B:1825:AB,q0:A1 q0:B1,2,27,0,20106,12.12
+stall,hedge:2000,2027,q0:B:2310:AB,q0:A1 q0:B1,2,29,0,19012,11.777
+stall,short:2000,2027,q0:B:2812:AB,q0:A1 q0:B1,2,29,0,19468,13.814
+flip,current,2027,warm:A:220:A q0:B:10663:AB after:timedOut:20723:BB,warm:A1 q0:A1 q0:B1 after:B1 after:B1,2,54,0,22153,30.581
+stall,short:3000,2027,q0:B:3861:AB,q0:A1 q0:B1,2,31,0,20998,15.431
+both-down,hedge:1000,2027,q0:curlTimeout:4576:AB,,0,12,12,14400,8.65
+both-down,adaptive,2027,q0:curlTimeout:4580:AB,,0,12,12,14400,10.25
+idle,current,2026,warm:A:221:A q0:A:107:A,warm:A1 q0:A1,1,16,0,10629,8.382
+idle,current,2027,warm:A:228:A q0:A:124:A,warm:A1 q0:A1,1,16,0,9475,8.809
+down,adaptive,2027,q0:B:1368:AB,q0:B1,1,17,4,15202,12.333
+stall,short:5000,2027,q0:B:5860:AB,q0:A1 q0:B1,2,30,0,20243,16.865
+down,hedge:500,2027,q0:B:758:AB,q0:B1,1,13,2,10595,10.593
+down,hedge:1000,2027,q0:B:1297:AB,q0:B1,1,17,4,15202,13.997
+down,hedge:1500,2027,q0:B:1798:AB,q0:B1,1,15,4,13963,14.092
+down,hedge:2000,2027,q0:B:2268:AB,q0:B1,1,15,4,13963,12.209
+down,short:5000,2027,q0:B:3731:AB,q0:B1,1,19,6,17602,12.223
+both-stall,current,2027,q0:timedOut:20690:AB,q0:A1 q0:B1,2,37,0,20506,24.28
+down,short:3000,2027,q0:B:4293:AB,q0:B1,1,18,6,16839,14.355
+down,current,2027,q0:B:3721:AB,q0:B1,1,18,6,16402,12.949
+down,short:2000,2027,q0:B:4345:AB,q0:B1,1,17,6,16794,16.045
+both-down,short:2000,2027,q0:timedOut:7610:AB,,0,12,12,14400,13.725
+loss10,adaptive,2027,q0:A:480:A,q0:A1,1,17,2,11753,8.699
+loss10,hedge:1000,2027,q0:A:474:A,q0:A1,1,17,2,11746,9.237
+stall,current,2027,q0:B:10814:AB,q0:A1 q0:B1,2,30,0,20230,17.518
+loss10,short:2000,2027,q0:A:465:A,q0:A1,1,17,2,11753,8.225
+burst1000,current,2027,q0:A:1249:A,q0:A1,1,12,2,10556,7.206
+loss10,current,2027,q0:A:466:A,q0:A1,1,17,2,11746,8.977
+loss5,current,2027,q0:A:475:A,q0:A1,1,17,2,11747,8.671
+loss1,current,2027,q0:A:222:A,q0:A1,1,11,0,9600,7.24
+loss3,current,2027,q0:A:467:A,q0:A1,1,17,2,11747,7.059
+burst3000,adaptive,2027,q0:B:4346:AB after:A:229:A,after:A1 q0:B1,2,36,10,32081,13.898
+stall,fresh,2027,q0:timedOut:20649:AA,q0:A1 q0:A2,2,37,0,20506,24.803
+burst3000,hedge:1000,2027,q0:A:3230:AB after:A:104:A,q0:A1 after:A1,1,24,8,19516,13.463
+burst3000,current,2027,q0:A:3248:A after:A:152:A,q0:A1 after:A1,1,20,4,14716,10.715
+burst5000,current,2027,q0:B:6743:AB,q0:B1,1,22,10,21639,12.045
+burst3000,short:2000,2027,q0:B:3943:AB after:B:115:B,q0:B1 after:B1,2,26,4,20337,14.82
+stall,reuse,2027,q0:timedOut:20621:AA,q0:A1 q0:A1,1,24,0,10925,20.069
+rtt1500,adaptive,2027,q0:A:3021:AB,q0:A1,2,41,0,28649,14.747
+rtt1500,hedge:2000,2027,q0:A:3029:AB,q0:A1,2,28,0,20396,11.871
+fanout,hedge:1000,2027,q0:A:222:A q1:A:223:A q2:A:223:A q3:A:223:A,q0:A1 q2:A1 q1:A1 q3:A1,1,18,0,9738,8.798
+fanout,adaptive,2027,q0:A:245:A q1:A:243:A q2:A:243:A q3:A:243:A,q0:A1 q1:A1 q3:A1 q2:A1,1,17,0,10847,10.901
+rtt500,current,2027,q0:A:1044:A,q0:A1,1,13,0,10863,7.93
+rtt1500,hedge:1500,2027,q0:A:3086:AB,q0:A1,2,32,0,28224,13.982
+rtt1500,hedge:1000,2027,q0:A:3090:AB,q0:A1,2,38,0,27568,16.111
+rtt1500,hedge:500,2027,q0:A:3080:AB,q0:A1 q0:B1,2,43,0,29041,13.564
+fanout,short:2000,2027,q0:A:231:A q1:A:228:A q2:A:228:A q3:A:228:A,q0:A1 q2:A1 q3:A1 q1:A1,1,14,0,8615,7.139
+fanout,current,2027,q0:A:227:A q1:A:223:A q2:A:223:A q3:A:223:A,q0:A1 q2:A1 q1:A1 q3:A1,1,14,0,8609,7.378
+home,current,2027,q0:A:221:A q1:A:218:A q2:A:218:A,q0:A1 q1:A1 q2:A1,1,13,0,8470,6.309
+normal,adaptive,2027,q0:A:217:A,q0:A1,1,11,0,9594,7.44
+normal,hedge:2000,2027,q0:A:213:A,q0:A1,1,12,0,9196,6.609
+normal,hedge:1500,2027,q0:A:217:A,q0:A1,1,13,0,10395,6.081
+normal,hedge:500,2027,q0:A:214:A,q0:A1,1,12,0,9196,7.507
+normal,hedge:1000,2027,q0:A:229:A,q0:A1,1,11,0,9594,7.413
+normal,short:3000,2027,q0:A:220:A,q0:A1,1,11,0,9594,6.773
+normal,short:5000,2027,q0:A:225:A,q0:A1,1,11,0,9594,5.892
+normal,short:2000,2027,q0:A:211:A,q0:A1,1,13,0,9240,5.59
+rtt1500,short:5000,2027,q0:A:3078:A,q0:A1,1,21,0,15911,7.708
+normal,current,2027,q0:A:219:A,q0:A1,1,12,0,9195,5.699
+rtt1500,short:3000,2027,q0:A:3073:A,q0:A1,1,20,0,14475,8.965
+normal,current,2028,q0:A:212:A,q0:A1,1,12,0,9196,7.63
+normal,short:2000,2028,q0:A:215:A,q0:A1,1,11,0,9594,5.827
+normal,short:3000,2028,q0:A:212:A,q0:A1,1,11,0,9594,4.93
+normal,short:5000,2028,q0:A:216:A,q0:A1,1,11,0,9594,5.584
+normal,hedge:500,2028,q0:A:211:A,q0:A1,1,12,0,9195,6.108
+normal,hedge:1000,2028,q0:A:214:A,q0:A1,1,11,0,9593,6.063
+normal,hedge:1500,2028,q0:A:213:A,q0:A1,1,11,0,8195,5.768
+normal,hedge:2000,2028,q0:A:214:A,q0:A1,1,11,0,9594,6.242
+normal,adaptive,2028,q0:A:211:A,q0:A1,1,12,0,9195,6.526
+fanout,current,2028,q0:A:213:A q1:A:210:A q2:A:210:A q3:A:210:A,q0:A1 q1:A1 q3:A1 q2:A1,1,14,0,8609,7.251
+home,current,2028,q0:A:211:A q1:A:220:A q2:A:220:A,q0:A1 q1:A1 q2:A1,1,17,0,9586,7.092
+rtt1000,current,2027,q0:A:2058:A,q0:A1,1,18,0,13206,7.619
+fanout,short:2000,2028,q0:A:216:A q1:A:212:A q2:A:212:A q3:A:212:A,q0:A1 q1:A1 q2:A1 q3:A1,1,14,0,8608,6.667
+fanout,hedge:1000,2028,q0:A:211:A q1:A:218:A q2:A:218:A q3:A:218:A,q0:A1 q1:A1 q3:A1 q2:A1,1,18,0,9725,7.29
+fanout,adaptive,2028,q0:A:217:A q1:A:212:A q2:A:212:A q3:A:212:A,q1:A1 q0:A1 q3:A1 q2:A1,1,14,0,8608,7.194
+rtt1500,current,2027,q0:A:3082:A,q0:A1,1,21,0,15911,8.793
+rtt500,current,2028,q0:A:1043:A,q0:A1,1,12,0,9419,8.509
+rtt1000,current,2028,q0:A:2060:A,q0:A1,1,19,0,14650,9.056
+loss1,current,2028,q0:A:223:A,q0:A1,1,10,0,8156,8.315
+rtt1500,short:2000,2027,q0:timedOut:4679:AB,q0:A1,2,39,0,27563,12.874
+both-down,current,2027,q0:curlTimeout:14476:ABAB,,0,24,24,28800,20.554
+loss3,current,2028,q0:A:214:A,q0:A1,1,12,0,9195,7.833
+loss5,current,2028,q0:A:221:A,q0:A1,1,11,0,9594,7.255
+rtt1500,current,2028,q0:A:3110:A,q0:A1,1,21,0,15917,10.831
+rtt1500,hedge:500,2028,q0:A:3099:AB,q0:A1 q0:B1,2,42,0,30401,13.529
+rtt1500,hedge:1500,2028,q0:A:3060:AB,q0:A1,2,31,0,25156,12.873
+rtt1500,short:3000,2028,q0:A:3113:A,q0:A1,1,21,0,15913,9.845
+rtt1500,short:5000,2028,q0:A:3108:A,q0:A1,1,21,0,15912,9.425
+rtt1500,hedge:1000,2028,q0:A:3092:AB,q0:A1,2,38,0,28966,14.74
+loss10,current,2028,q0:A:688:A,q0:A1,1,19,2,13014,7.618
+loss10,short:2000,2028,q0:A:707:A,q0:A1,1,19,2,13014,6.976
+loss10,hedge:1000,2028,q0:A:685:A,q0:A1,1,19,2,13014,8.412
+rtt1500,hedge:2000,2028,q0:A:3090:AB,q0:A1,2,28,0,24310,12.787
+rtt1500,adaptive,2028,q0:A:3095:AB,q0:A1,2,38,0,28966,13.925
+loss10,adaptive,2028,q0:A:889:A,q0:A1,1,24,2,14714,11.905
+burst1000,current,2028,q0:A:1253:A,q0:A1,1,12,2,10556,11.046
+rtt1500,short:2000,2028,q0:timedOut:4700:AB,q0:A1,2,38,0,27108,12.725
+down,hedge:500,2028,q0:B:729:AB,q0:B1,1,14,2,11595,6.982
+down,hedge:1000,2028,q0:B:1241:AB,q0:B1,1,17,4,15202,11.592
+down,hedge:1500,2028,q0:B:1752:AB,q0:B1,1,17,4,15202,12.764
+burst3000,adaptive,2028,q0:A:3247:AB after:A:155:A,q0:A1 after:A1,1,24,8,19509,14.635
+burst3000,hedge:1000,2028,q0:A:3252:AB after:A:154:A,q0:A1 after:A1,1,24,8,19516,17.15
+burst3000,current,2028,q0:B:3739:AB after:B:112:B,q0:B1 after:B1,1,22,6,17829,15.114
+down,current,2028,q0:B:3762:AB,q0:B1,1,19,6,17602,13.679
+down,adaptive,2028,q0:B:1345:AB,q0:B1,1,18,4,15240,10.194
+down,hedge:2000,2028,q0:B:2269:AB,q0:B1,1,18,4,15240,12.177
+burst3000,short:2000,2028,q0:B:3797:AB after:B:116:B,q0:B1 after:B1,2,27,4,20816,14.616
+down,short:2000,2028,q0:B:4293:AB,q0:B1,1,19,6,17601,14.688
+down,short:5000,2028,q0:B:3729:AB,q0:B1,1,17,6,16800,11.04
+down,short:3000,2028,q0:B:4304:AB,q0:B1,1,18,6,16402,14.938
+stall,hedge:500,2028,q0:B:758:AB,q0:A1 q0:B1,2,29,0,20180,11.945
+stall,hedge:1000,2028,q0:B:1302:AB,q0:A1 q0:B1,2,29,0,19745,15.205
+burst5000,current,2028,q0:B:6737:AB,q0:B1,1,22,10,21201,13.437
+stall,short:2000,2028,q0:B:3064:AB,q0:A1 q0:B1,2,33,0,19620,12.191
+stall,hedge:1500,2028,q0:B:1789:AB,q0:A1 q0:B1,2,26,0,19340,12.792
+stall,adaptive,2028,q0:B:1351:AB,q0:A1 q0:B1,2,28,0,20148,14.655
+stall,hedge:2000,2028,q0:B:2354:AB,q0:A1 q0:B1,2,29,0,20901,12.858
+stall,short:3000,2028,q0:B:4012:AB,q0:A1 q0:B1,2,28,0,18559,14.099
+both-down,hedge:1000,2028,q0:curlTimeout:4568:AB,,0,12,12,14400,8.346
+both-down,adaptive,2028,q0:curlTimeout:4627:AB,,0,12,12,14400,10.807
+stall,short:5000,2028,q0:B:5884:AB,q0:A1 q0:B1,2,30,0,19509,15.946
+both-down,short:2000,2028,q0:timedOut:7544:AB,,0,12,12,14400,16.05
+slow-origin,current,2028,q0:A:2833:A,q0:A1,1,15,0,10485,12.246
+both-stall,short:2000,2028,q0:timedOut:5030:AB,q0:A1 q0:B1,2,35,0,19989,18.942
+stall,current,2028,q0:B:10873:AB,q0:A1 q0:B1,2,32,0,19884,17.663
+slow-origin,short:3000,2028,q0:A:2825:A,q0:A1,1,15,0,10485,11.707
+slow-origin,short:5000,2028,q0:A:2837:A,q0:A1,1,16,0,10527,10.019
+slow-origin,short:2000,2028,q0:timedOut:5034:AB,q0:A1 q0:B1,2,34,0,19944,17.437
+slow-origin,hedge:500,2028,q0:A:2825:AB,q0:A1 q0:B1,2,29,0,19752,13.695
+stall,switch,2028,q0:B:10751:AB,q0:A1 q0:B1,2,29,0,18592,13.666
+both-down,current,2028,q0:curlTimeout:14583:ABAB,,0,24,24,28800,17.48
+stall,both,2028,q0:B:10692:AB,q0:A1 q0:B1,2,28,0,18984,13.116
+slow-origin,hedge:1000,2028,q0:A:2826:AB,q0:A1 q0:B1,2,31,0,20997,15.02
+slow-origin,hedge:1500,2028,q0:A:2832:AB,q0:A1 q0:B1,2,29,0,20180,10.734
+slow-origin,hedge:2000,2028,q0:A:2828:AB,q0:A1 q0:B1,2,28,0,19708,10.731
+both-stall,hedge:1000,2028,q0:timedOut:11103:AB,q0:A1 q0:B1,2,35,0,21141,19.106
+both-stall,adaptive,2028,q0:timedOut:11190:AB,q0:A1 q0:B1,2,34,0,20369,20.981
+slow-origin,adaptive,2028,q0:A:2815:AB,q0:A1 q0:B1,2,27,0,18500,9.031
+stale,hedge:1000,2028,warm:A:213:A q0:B:1274:AB after:B:1169:AB,warm:A1 q0:B1 after:B1,2,42,12,20092,10.677
+stale,short:2000,2028,warm:A:214:A q0:B:2823:AB after:B:102:B,warm:A1 q0:B1 after:B1,2,37,10,19825,9.486
+stale,adaptive,2028,warm:A:213:A q0:B:886:AB after:B:2213:AB,warm:A1 q0:B1 after:B1,2,41,12,19607,11.127
+partial,hedge:1000,2028,warm:A:214:A q0:B:1273:AB q1:A:107:A q2:B:1283:AB q3:A:107:A,warm:A1 q0:A1 q2:A1 q3:A1 q1:A1 q0:B1 q2:B1,2,39,0,19299,10.949
+partial,adaptive,2028,warm:A:213:A q0:B:880:AB q1:A:105:A q2:B:890:AB q3:A:105:A,warm:A1 q1:A1 q2:A1 q0:A1 q3:A1 q0:B1 q2:B1,2,37,0,19229,10.707
+partial,short:2000,2028,warm:A:212:A q0:B:2822:AB q1:A:108:A q2:B:2832:AB q3:A:108:A,warm:A1 q0:A1 q2:A1 q1:A1 q3:A1 q0:B1 q2:B1,2,41,0,19385,10.625
+flip,hedge:1000,2028,warm:A:215:A q0:B:1260:AB after:A:102:A,warm:A1 q0:A1 after:A1 q0:B1,2,36,0,19469,9.342
+stall,reuse,2028,q0:timedOut:20667:AA,q0:A1 q0:A1,1,23,0,9720,15.048
+stall,fresh,2028,q0:timedOut:20475:AA,q0:A1 q0:A2,2,35,0,18821,16.649
+flip,adaptive,2028,warm:A:212:A q0:B:881:AB after:A:101:A,warm:A1 q0:A1 after:A1 q0:B1,2,36,0,19021,9.888
+both-stall,current,2028,q0:timedOut:20694:AB,q0:A1 q0:B1,2,35,0,18820,16.436
+stale,current,2028,warm:A:213:A q0:B:10827:AB after:B:106:B,warm:A1 q0:B1 after:B1,2,42,13,19998,11.646
+typing,current,2028,warm:A:213:A q0:cancelled:250:A q1:cancelled:254:A q2:cancelled:256:A q3:A:802:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,1,38,0,10432,9.511
+typing,short:2000,2028,warm:A:213:A q0:cancelled:252:A q1:cancelled:259:A q2:cancelled:263:A q3:A:803:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,1,38,0,10881,8.738
+stale,fresh,2028,warm:A:214:A q0:A:10877:AA after:B:206:B,warm:A1 q0:A2 after:B1,3,52,16,29759,12.171
+typing,hedge:1000,2028,warm:A:214:A q0:cancelled:261:A q1:cancelled:256:A q2:cancelled:264:A q3:A:802:A,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,1,38,0,10432,10.007
+stale,switch,2028,warm:A:212:A q0:B:10740:AB after:B:115:B,warm:A1 q0:B1 after:B1,2,42,13,20440,11.463
+cancel,current,2028,warm:A:215:A q0:cancelled:265:A q1:cancelled:265:A q2:cancelled:265:A q3:cancelled:265:A after:A:101:A,warm:A1 q0:A1 q2:A1 q1:A1 q3:A1 after:A1,1,23,0,10335,7.999
+cancel,short:2000,2028,warm:A:217:A q0:cancelled:250:A q1:cancelled:250:A q2:cancelled:250:A q3:cancelled:250:A after:A:102:A,warm:A1 q1:A1 q0:A1 q3:A1 q2:A1 after:A1,1,23,0,10335,8.776
+cancel,hedge:1000,2028,warm:A:218:A q0:cancelled:256:A q1:cancelled:256:A q2:cancelled:256:A q3:cancelled:256:A after:A:102:A,warm:A1 q0:A1 q2:A1 q3:A1 q1:A1 after:A1,1,26,0,10003,8.264
+typing,adaptive,2028,warm:A:215:A q0:cancelled:251:A q1:cancelled:266:A q2:cancelled:251:A q3:A:802:AB,warm:A1 q0:A1 q1:A1 q2:A1 q3:A1,2,47,0,18472,12.431
+stale,both,2028,warm:A:213:A q0:B:10866:AB after:B:102:B,warm:A1 q0:B1 after:B1,2,41,13,19952,11.759
+cancel,adaptive,2028,warm:A:218:A q0:cancelled:261:A q1:cancelled:261:A q2:cancelled:261:A q3:cancelled:261:A after:A:101:A,warm:A1 q0:A1 q2:A1 q1:A1 q3:A1 after:A1,1,25,0,10416,8.8
+flip,short:2000,2028,warm:A:213:A q0:B:2976:AB after:A:2746:BA,warm:A1 q0:A1 after:A1 q0:B1 after:B1,2,50,0,20140,11.843
+partial,current,2028,warm:A:213:A q0:B:10735:AB q1:A:102:A q2:B:10725:AB q3:A:106:A,warm:A1 q1:A1 q0:A1 q2:A1 q3:A1 q2:B1 q0:B1,2,40,0,19343,11.877
+stale,reuse,2028,warm:A:215:A q0:timedOut:20785:AA after:B:206:B,warm:A1 after:B1,2,43,18,19990,14.527
+flip,current,2028,warm:A:217:A q0:B:10833:AB after:timedOut:20604:BB,warm:A1 q0:A1 q0:B1 after:B1 after:B1,2,53,0,19784,17.099
+idle,current,2028,warm:A:214:A q0:A:105:A,warm:A1 q0:A1,1,16,0,9469,8.157

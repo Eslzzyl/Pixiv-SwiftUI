@@ -1,0 +1,1 @@
+offline: TTL 10 - Age 3 = 7s; reuse at 6s; refetch at 7s and after time jump; HTTP max-age/no-store and expired/truncated responses: PASS
