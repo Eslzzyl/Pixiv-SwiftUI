@@ -29,6 +29,8 @@
 
 当前上游版本以构建脚本中的下载地址和 SHA-256 为准。`native-x.y.z` 是项目原生库发布版本；每个 Release 的说明记录上游库版本。
 
+自 `native-0.1.3` 起，构建脚本为各架构从已校验的压缩包提取独立 curl 源码，应用 [Apple SecTrust 补丁](../scripts/patches/curl-ech-apple-sectrust.patch)。OpenSSL 4.1.1 接受 ECH 且内层域名匹配、证书链仍需系统验证时，curl 继续执行主机名和 SecTrust 校验。升级 curl 或 OpenSSL 时需复核 `SSL_ECH_STATUS_BAD_NAME` 的含义、TLS 认证顺序以及 [ECH 正反例](../scripts/network-lab/ech/README.md)。补丁内容参与本地构建缓存键，应用补丁或检查编译特性失败会终止构建。
+
 ## 构建与发布
 
 GitHub Actions 编译原生库并发布 XCFramework。主包通过 `Package.swift` 指向的 GitHub Release 下载二进制，SwiftPM 使用 checksum 校验下载结果。全新环境使用 Xcode 解析项目依赖即可接入原生库。
