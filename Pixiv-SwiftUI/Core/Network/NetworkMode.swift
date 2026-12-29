@@ -6,9 +6,19 @@ import Observation
 enum NetworkMode: String, Codable, CaseIterable, Identifiable {
     case normal
     case direct
+    case ech
     case customProxy
 
     var id: String { rawValue }
+
+    nonisolated var isDirect: Bool {
+        switch self {
+        case .direct, .ech:
+            true
+        case .normal, .customProxy:
+            false
+        }
+    }
 
     var displayName: String {
         switch self {
@@ -16,6 +26,8 @@ enum NetworkMode: String, Codable, CaseIterable, Identifiable {
             return String(localized: "标准模式")
         case .direct:
             return String(localized: "HTTP/3 直连模式")
+        case .ech:
+            return String(localized: "ECH 直连模式（实验性）")
         case .customProxy:
             return String(localized: "自定义代理")
         }
@@ -27,6 +39,8 @@ enum NetworkMode: String, Codable, CaseIterable, Identifiable {
             return String(localized: "依赖系统 VPN 连接 Pixiv。")
         case .direct:
             return String(localized: "优先使用 HTTP/3 直连访问 Pixiv。")
+        case .ech:
+            return String(localized: "Pixiv API 使用 TCP 严格 ECH 直连，失败时不会回退；图片连接方式单独设置。")
         case .customProxy:
             return String(localized: "仅通过指定的 HTTP CONNECT 或 SOCKS5 代理访问 Pixiv。")
         }
@@ -38,6 +52,8 @@ enum NetworkMode: String, Codable, CaseIterable, Identifiable {
             return "network"
         case .direct:
             return "wifi"
+        case .ech:
+            return "lock.shield"
         case .customProxy:
             return "point.3.connected.trianglepath.dotted"
         }
@@ -129,7 +145,7 @@ final class NetworkModeStore {
     }
 
     var useDirectConnection: Bool {
-        currentMode == .direct
+        currentMode.isDirect
     }
 
     var activeCustomProxy: ActiveCustomProxy? {

@@ -30,7 +30,7 @@ struct PixivTransferAttempt {
     }
 
     func shouldRetry(status: Int) -> Bool {
-        canReplay && retries < maxRetries && isRetryableHTTPStatus(status)
+        canReplay && retries < maxRetries && Self.isRetryableHTTPStatus(status)
     }
 
     mutating func recover(from error: Error, deadline: PixivRequestDeadline) async throws {
@@ -82,7 +82,7 @@ struct PixivTransferAttempt {
         }
     }
 
-    private func isRetryableHTTPStatus(_ statusCode: Int) -> Bool {
+    nonisolated static func isRetryableHTTPStatus(_ statusCode: Int) -> Bool {
         switch statusCode {
         case 408, 429, 500, 502, 503, 504:
             return true

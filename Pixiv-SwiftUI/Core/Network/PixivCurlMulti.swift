@@ -7,11 +7,13 @@ nonisolated final class PixivCurlMulti: @unchecked Sendable {
 
     private final class Request: @unchecked Sendable {
         let configure: @Sendable (Handle) throws -> Void
+        let inspect: @Sendable (Handle, CURLcode?) -> Void
         var handle: Handle?
         var cancelled = false
 
-        init(configure: @escaping @Sendable (Handle) throws -> Void) {
+        init(configure: @escaping @Sendable (Handle) throws -> Void, inspect: @escaping @Sendable (Handle, CURLcode?) -> Void) {
             self.configure = configure
+            self.inspect = inspect
         }
     }
 
@@ -34,8 +36,11 @@ nonisolated final class PixivCurlMulti: @unchecked Sendable {
         if let multi { curl_multi_cleanup(multi) }
     }
 
-    func perform(configure: @escaping @Sendable (UnsafeMutableRawPointer) throws -> Void) async throws -> CURLcode {
-        let request = Request(configure: configure)
+    func perform(
+        inspect: @escaping @Sendable (UnsafeMutableRawPointer, CURLcode?) -> Void,
+        configure: @escaping @Sendable (UnsafeMutableRawPointer) throws -> Void
+    ) async throws -> CURLcode {
+        let request = Request(configure: configure, inspect: inspect)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 enqueue(.start(request, continuation))
@@ -161,6 +166,7 @@ nonisolated final class PixivCurlMulti: @unchecked Sendable {
     private func finish(_ handle: Handle, on multi: Handle, result: Result<CURLcode, Error>) {
         guard let entry = active.removeValue(forKey: handle) else { return }
         entry.request.handle = nil
+        entry.request.inspect(handle, try? result.get())
         curl_multi_remove_handle(multi, handle)
         curl_easy_cleanup(handle)
         entry.completion.resume(with: result)

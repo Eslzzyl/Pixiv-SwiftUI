@@ -53,6 +53,13 @@ struct OnboardingNetworkStepView: View {
             )
 
             modeCard(
+                mode: .ech,
+                title: NetworkMode.ech.displayName,
+                subtitle: NetworkMode.ech.description,
+                badge: nil
+            )
+
+            modeCard(
                 mode: .normal,
                 title: String(localized: "系统代理 / VPN"),
                 subtitle: String(localized: "走系统全局代理或 VPN。"),

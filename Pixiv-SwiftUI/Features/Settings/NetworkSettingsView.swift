@@ -95,7 +95,7 @@ struct NetworkSettingsView: View {
 
     private var imageDomainSection: some View {
         Section {
-            LabeledContent(String(localized: "图片域名")) {
+            LabeledContent(String(localized: "图片连接方式")) {
                 Picker("", selection: $selectedImageDomain) {
                     ForEach(PixivImageDomain.allCases) { imageDomain in
                         Text(imageDomain.displayName)

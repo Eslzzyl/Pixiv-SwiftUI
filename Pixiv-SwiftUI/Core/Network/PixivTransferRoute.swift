@@ -16,8 +16,15 @@ struct PixivTransferRoute {
         var request = original
         request.url = routed
         if direct, let host = routed.host, PixivNetworkConfiguration.isPixivImageHost(host) {
-            backend = .officialImages
-            self.request = Self.makeDirectImageSessionRequest(request)
+            if PixivImageDomain.selected == .http3Origin,
+               routed.scheme?.lowercased() == "https",
+               PixivNetworkConfiguration.isHTTP3OfficialImageHost(host) {
+                backend = .direct
+                self.request = request
+            } else {
+                backend = .officialImages
+                self.request = Self.makeDirectImageSessionRequest(request)
+            }
         } else if direct, routed.scheme?.lowercased() == "https", let host = routed.host,
                   PixivNetworkConfiguration.supportsHTTP3DirectConnection(host: host) {
             backend = .direct

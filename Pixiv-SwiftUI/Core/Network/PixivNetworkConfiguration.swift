@@ -3,7 +3,7 @@ import Foundation
 enum PixivNetworkConfiguration {
     nonisolated static var isDirectMode: Bool {
         let rawValue = UserDefaults.standard.string(forKey: "networkMode") ?? NetworkMode.direct.rawValue
-        return rawValue == NetworkMode.direct.rawValue
+        return NetworkMode(rawValue: rawValue)?.isDirect ?? false
     }
 
     nonisolated static func isPixivHost(_ host: String) -> Bool {
@@ -32,8 +32,15 @@ enum PixivNetworkConfiguration {
         host.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased() == PixivImageDomain.http3Relay.host
     }
 
+    nonisolated static func isHTTP3OfficialImageHost(_ host: String) -> Bool {
+        let normalized = host.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+        return normalized == "i.pximg.net" || normalized == "s.pximg.net"
+    }
+
     nonisolated static func supportsHTTP3DirectConnection(host: String) -> Bool {
-        (isPixivHost(host) && !isPixivImageHost(host)) || isHTTP3ImageRelayHost(host)
+        (isPixivHost(host) && !isPixivImageHost(host))
+            || isHTTP3ImageRelayHost(host)
+            || isHTTP3OfficialImageHost(host)
     }
 
     nonisolated static func routedImageURL(from sourceURL: URL) -> URL {

@@ -4,10 +4,12 @@ typealias PixivTransportResult = (Data, HTTPURLResponse)
 
 @MainActor
 protocol PixivTransport {
+    var permitsRetry: Bool { get }
     func send(_ request: URLRequest, body: PixivTransferBody?, deadline: PixivRequestDeadline) async throws -> PixivTransportResult
 }
 
 struct PixivURLSessionTransport: PixivTransport {
+    let permitsRetry = true
     let session: URLSession
     private let delegate: PixivURLSessionDelegate
     private static let idleTimeout: TimeInterval = 30
@@ -50,7 +52,7 @@ struct PixivURLSessionTransport: PixivTransport {
             config.usesClassicLoadingMode = false
         }
 
-        if networkMode == .direct {
+        if networkMode.isDirect {
             config.waitsForConnectivity = false
         } else {
             PixivProxySessionConfiguration.apply(NetworkModeStore.shared.activeCustomProxy, to: config)
@@ -77,13 +79,16 @@ struct PixivURLSessionTransport: PixivTransport {
 }
 
 struct PixivNativeDirectTransport: PixivTransport {
+    let connection: PixivDirectConnection
+    let attempts: PixivDirectAttempts
+    var permitsRetry: Bool { attempts.permitsRetry }
+
     func send(_ request: URLRequest, body: PixivTransferBody?, deadline: PixivRequestDeadline) async throws -> PixivTransportResult {
-        let connection = PixivDirectConnection.shared
         guard let body else {
-            return try await connection.data(for: request, deadline: deadline)
+            return try await connection.data(for: request, deadline: deadline, attempts: attempts)
         }
         let (response, _) = try await connection.stream(
-            for: request, deadline: deadline, onResponse: body.receive, onBody: body.append
+            for: request, deadline: deadline, attempts: attempts, onResponse: body.receive, onBody: body.append
         )
         try Task.checkCancellation()
         return (try body.finish(), response)

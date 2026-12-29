@@ -69,17 +69,28 @@ final class PixivTransferCoordinator {
         try deadline.check()
         let route = try PixivTransferRoute(request, direct: NetworkModeStore.shared.useDirectConnection)
         let id = UUID()
-        let task = Task {
-            try await self.run(route, destination: destination, deadline: deadline, maxRetries: maxRetries)
-        }
         let host = request.url?.host ?? ""
-        active[id] = ActiveTransfer(
-            task: task,
-            image: PixivNetworkConfiguration.isPixivImageHost(host) || PixivNetworkConfiguration.isHTTP3ImageRelayHost(host)
-        )
+        let image = PixivNetworkConfiguration.isPixivImageHost(host) || PixivNetworkConfiguration.isHTTP3ImageRelayHost(host)
+        let transport: any PixivTransport
+        switch route.backend {
+        case .system:
+            transport = system
+        case .officialImages:
+            transport = officialImages
+        case .direct:
+            let allowCompetition: Bool
+            if case .api = destination { allowCompetition = maxRetries > 0 } else { allowCompetition = false }
+            let attempts = PixivDirectAttempts(id: id, request: route.request, allowCompetition: allowCompetition)
+            let useECH = !image && NetworkModeStore.shared.currentMode == .ech
+            transport = PixivNativeDirectTransport(connection: useECH ? .encrypted : .shared, attempts: attempts)
+        }
+        let task = Task {
+            try await self.run(route, transport: transport, destination: destination, deadline: deadline, maxRetries: maxRetries)
+        }
+        active[id] = ActiveTransfer(task: task, image: image)
         let timeout = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
         timeout.schedule(deadline: .now() + deadline.remainingTimeInterval)
-        timeout.setEventHandler { task.cancel() }
+        timeout.setEventHandler { @Sendable in task.cancel() }
         timeout.activate()
         defer {
             timeout.cancel()
@@ -98,6 +109,7 @@ final class PixivTransferCoordinator {
 
     private func run(
         _ route: PixivTransferRoute,
+        transport: any PixivTransport,
         destination: PixivTransferDestination,
         deadline: PixivRequestDeadline,
         maxRetries: Int
@@ -109,9 +121,9 @@ final class PixivTransferCoordinator {
             var request = route.request
             let body = try transfer.makeBody(request: &request)
             do {
-                let result = try await dispatch(request, backend: route.backend, body: body, deadline: deadline)
+                let result = try await transport.send(request, body: body, deadline: deadline)
                 try Task.checkCancellation()
-                if transfer.shouldRetry(status: result.1.statusCode) {
+                if transport.permitsRetry && transfer.shouldRetry(status: result.1.statusCode) {
                     throw PixivHTTPFailure(response: result.1)
                 }
                 return result
@@ -119,26 +131,9 @@ final class PixivTransferCoordinator {
                 try body?.close()
                 try Task.checkCancellation()
                 try deadline.check()
+                guard transport.permitsRetry else { throw error }
                 try await transfer.recover(from: error, deadline: deadline)
             }
         }
-    }
-
-    private func dispatch(
-        _ request: URLRequest,
-        backend: PixivTransferRoute.Backend,
-        body: PixivTransferBody?,
-        deadline: PixivRequestDeadline
-    ) async throws -> PixivTransportResult {
-        let transport: any PixivTransport
-        switch backend {
-        case .system:
-            transport = system
-        case .officialImages:
-            transport = officialImages
-        case .direct:
-            transport = PixivNativeDirectTransport()
-        }
-        return try await transport.send(request, body: body, deadline: deadline)
     }
 }
