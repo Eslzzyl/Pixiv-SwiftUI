@@ -5,6 +5,7 @@ build/
 NativeCurl/Artifacts/
 Resources/
 
+xcuserdata/
 *.xcuserstate
 
 debug.txt
