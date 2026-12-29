@@ -65,6 +65,8 @@ final class AccountStore: AuthSessionProtocol {
     }
 
     private let lastUserIdKey = "last_active_user_id"
+    /// 早期测试版本曾在 UserDefaults 中保存过账号资料备份（含 Web 会话 Cookie），启动时清理残留
+    private static let legacyAccountBackupKey = "account_profile_backup_v1"
 
     /// 标记用户已尝试过登录（用于游客模式判断）
     private(set) var hasAttemptedLogin: Bool = false
@@ -90,6 +92,7 @@ final class AccountStore: AuthSessionProtocol {
     private let dataContainer = DataContainer.shared
 
     private init() {
+        UserDefaults.standard.removeObject(forKey: Self.legacyAccountBackupKey)
     }
 
     @MainActor
@@ -115,7 +118,26 @@ final class AccountStore: AuthSessionProtocol {
 
             await MainActor.run {
                 let mainContext = dataContainer.mainContext
-                self.accounts = ids.compactMap { mainContext.model(for: $0) as? AccountPersist }
+                var loaded = ids.compactMap { mainContext.model(for: $0) as? AccountPersist }
+
+                // 后台读到的记录没能全部交到主线程时，直接在主线程重新读取，避免把登录状态误判为丢失。
+                if loaded.count != ids.count {
+                    let refetched = (try? mainContext.fetch(FetchDescriptor<AccountPersist>())) ?? []
+                    AppLog.auth.error("启动时账号记录交接不完整: 后台读取 \(ids.count) 条, 主线程取回 \(loaded.count) 条, 重新读取 \(refetched.count) 条")
+                    if !refetched.isEmpty {
+                        loaded = refetched
+                    }
+                }
+
+                // 上次登录过的账号这次一条都没读到：再直接读一次并留下记录，方便追查账号表为何读空。
+                if loaded.isEmpty, let lastUserId = UserDefaults.standard.string(forKey: self.lastUserIdKey), !lastUserId.isEmpty {
+                    let refetched = (try? mainContext.fetch(FetchDescriptor<AccountPersist>())) ?? []
+                    AppLog.auth.error("启动时未读到上次登录的账号记录, 重新读取 \(refetched.count) 条")
+                    loaded = refetched
+                }
+
+                AppLog.auth.debug("启动时读取账号记录 \(ids.count) 条, 可用 \(loaded.count) 条")
+                self.accounts = loaded
                 updateCurrentAccountFromAccounts()
                 self.isLoaded = true
             }
@@ -145,7 +167,8 @@ final class AccountStore: AuthSessionProtocol {
             // 从 Keychain 加载令牌
             let loadResult = loadTokensFromKeychain(for: account)
 
-            if !account.refreshToken.isEmpty {
+            switch loadResult {
+            case .loaded:
                 self.currentAccount = account
                 self.isLoggedIn = true
                 self.needsCredentialReloadOnActive = false
@@ -157,12 +180,12 @@ final class AccountStore: AuthSessionProtocol {
                     pAbId: account.webPAbId,
                     pAbId2: account.webPAbId2
                 )
-            } else if loadResult.isProtectedDataUnavailable {
-                // iOS 首次解锁前系统预热可能暂时无法访问 Keychain，保留登录态并在解锁/激活后重载凭证。
+            case .temporarilyUnavailable:
+                // 首次解锁前或钥匙串暂时读不到时，保留登录态并在解锁/激活后重载凭证。
                 self.currentAccount = account
                 self.isLoggedIn = true
                 self.needsCredentialReloadOnActive = true
-                AppLog.auth.debug("设备尚未首次解锁，延迟加载账号凭证: \(account.userId, privacy: .public)")
+                AppLog.auth.debug("钥匙串暂时不可用，延迟加载账号凭证: \(account.userId, privacy: .public)")
                 PixivAPI.shared.setAccessToken("")
                 PixivAPI.shared.setAjaxSessionCookies(
                     phpSessId: account.webPHPSESSID,
@@ -171,7 +194,7 @@ final class AccountStore: AuthSessionProtocol {
                     pAbId: account.webPAbId,
                     pAbId2: account.webPAbId2
                 )
-            } else {
+            case .noCredentials:
                 // SwiftData 中仍有账户资料不代表凭证可用。令牌确实缺失时保留账户列表，
                 // 但不要把应用标记为已登录，否则后续请求会以空令牌运行并表现为“自动掉线”。
                 self.currentAccount = nil
@@ -197,41 +220,43 @@ final class AccountStore: AuthSessionProtocol {
         guard needsCredentialReloadOnActive || account.refreshToken.isEmpty else { return }
 
         let loadResult = loadTokensFromKeychain(for: account)
-        guard !account.refreshToken.isEmpty else {
-            if !loadResult.isProtectedDataUnavailable {
-                needsCredentialReloadOnActive = false
-                currentAccount = nil
-                isLoggedIn = false
-                AppLog.auth.error("账户凭证缺失，需要重新登录: \(account.userId, privacy: .public)")
-                PixivAPI.shared.setAccessToken("")
-                PixivAPI.shared.setAjaxSessionCookies(phpSessId: nil, yuidB: nil, pAbDId: nil, pAbId: nil, pAbId2: nil)
-            }
-            return
+        switch loadResult {
+        case .loaded:
+            needsCredentialReloadOnActive = false
+            isLoggedIn = true
+            PixivAPI.shared.setAccessToken(account.accessToken)
+            PixivAPI.shared.setAjaxSessionCookies(
+                phpSessId: account.webPHPSESSID,
+                yuidB: account.webYuidB,
+                pAbDId: account.webPAbDId,
+                pAbId: account.webPAbId,
+                pAbId2: account.webPAbId2
+            )
+        case .temporarilyUnavailable:
+            // 仍然读不到时保持当前登录态，等下次解锁或回到前台再重读，不写入空凭证。
+            AppLog.auth.debug("钥匙串仍暂时不可用，保持登录态等待重读: \(account.userId, privacy: .public)")
+        case .noCredentials:
+            needsCredentialReloadOnActive = false
+            currentAccount = nil
+            isLoggedIn = false
+            AppLog.auth.error("账户凭证缺失，需要重新登录: \(account.userId, privacy: .public)")
+            PixivAPI.shared.setAccessToken("")
+            PixivAPI.shared.setAjaxSessionCookies(phpSessId: nil, yuidB: nil, pAbDId: nil, pAbId: nil, pAbId2: nil)
         }
-
-        needsCredentialReloadOnActive = false
-        isLoggedIn = true
-        PixivAPI.shared.setAccessToken(account.accessToken)
-        PixivAPI.shared.setAjaxSessionCookies(
-            phpSessId: account.webPHPSESSID,
-            yuidB: account.webYuidB,
-            pAbDId: account.webPAbDId,
-            pAbId: account.webPAbId,
-            pAbId2: account.webPAbId2
-        )
     }
 
     @discardableResult
     private func loadTokensFromKeychain(for account: AccountPersist) -> AuthCredentialLoadResult {
         let result = AuthCredentialStorage.loadTokens(userId: account.userId)
-        if let snapshot = result.snapshot {
+        switch result {
+        case .loaded(let snapshot):
             account.accessToken = snapshot.accessToken
             account.refreshToken = snapshot.refreshToken
             if let phpsessid = snapshot.phpSessId {
                 account.webPHPSESSID = phpsessid
             }
             cachedTokenExpiry = snapshot.tokenExpiryISO8601.flatMap { ISO8601DateFormatter().date(from: $0) }
-        } else {
+        case .noCredentials, .temporarilyUnavailable:
             cachedTokenExpiry = nil
         }
         return result
@@ -248,6 +273,8 @@ final class AccountStore: AuthSessionProtocol {
         )
         if saved {
             cachedTokenExpiry = Date().addingTimeInterval(TimeInterval(expiresIn))
+        } else {
+            AppLog.auth.error("保存令牌到钥匙串失败，本次仅在内存生效: \(account.userId, privacy: .public)")
         }
         return saved
     }
@@ -447,9 +474,9 @@ final class AccountStore: AuthSessionProtocol {
         guard !isLoggedIn || currentAccount?.userId != account.userId else { return }
         let previousTokenExpiry = cachedTokenExpiry
         let credentials = loadTokensFromKeychain(for: account)
-        guard let snapshot = credentials.snapshot, !snapshot.refreshToken.isEmpty else {
+        guard case .loaded(let snapshot) = credentials, !snapshot.refreshToken.isEmpty else {
             cachedTokenExpiry = previousTokenExpiry
-            if credentials.isProtectedDataUnavailable {
+            if case .temporarilyUnavailable = credentials {
                 throw .authenticationError(String(localized: "请解锁设备后再切换账号"))
             }
             throw .authenticationError(String(localized: "目标账号缺少登录凭证，请重新登录"))
