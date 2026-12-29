@@ -1,0 +1,37 @@
+--- a/lib/vtls/openssl.c
++++ b/lib/vtls/openssl.c
+@@ -4339,6 +4339,7 @@
+       struct ssl_filter_config *conn_config =
+         Curl_ssl_cf_get_filter_config(cf);
+       char *inner = NULL, *outer = NULL;
++      bool defer_to_sectrust = FALSE;
+       int rv;
+       VERBOSE(const char *status);
+ 
+@@ -4374,6 +4375,16 @@
+           VERBOSE(status = "bad name (tolerated without peer verification)");
+           rv = SSL_ECH_STATUS_SUCCESS;
+         }
++#ifdef USE_APPLE_SECTRUST
++        else if(conn_config->native_ca_store && conn_config->verifypeer &&
++                conn_config->verifyhost && inner &&
++                !strcmp(inner, connssl->peer.origin->hostname) &&
++                SSL_get_verify_result(octx->ssl) != X509_V_OK) {
++          /* OpenSSL 4.1 accepted ECH. Step 3 must still authenticate the peer. */
++          defer_to_sectrust = TRUE;
++          VERBOSE(status = "accepted, pending Apple SecTrust");
++        }
++#endif
+         else {
+           VERBOSE(status = "bad name (unexpected)");
+         }
+@@ -4393,7 +4404,8 @@
+         /* trace retry_configs if we got some */
+         ossl_trace_ech_retry_configs(cf, data, octx->ssl, 0);
+       }
+-      if(rv != SSL_ECH_STATUS_SUCCESS && (conn_config->ech == CURLECH_HARD)) {
++      if(rv != SSL_ECH_STATUS_SUCCESS && !defer_to_sectrust &&
++         (conn_config->ech == CURLECH_HARD)) {
+         infof(data, "ECH: ech-hard failed");
+         return CURLE_SSL_CONNECT_ERROR;
+       }

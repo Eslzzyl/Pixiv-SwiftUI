@@ -6,6 +6,7 @@ WORK="$ROOT/build/native-curl"
 DOWNLOADS="$WORK/downloads"
 SOURCES="$WORK/src"
 JOBS="${JOBS:-$(sysctl -n hw.ncpu)}"
+ECH_PATCH="$ROOT/scripts/patches/curl-ech-apple-sectrust.patch"
 
 fetch() {
     local file="$1" url="$2" hash="$3"
@@ -14,7 +15,7 @@ fetch() {
         mv "$DOWNLOADS/$file.tmp" "$DOWNLOADS/$file"
     fi
     echo "$hash  $DOWNLOADS/$file" | shasum -a 256 -c -
-    if [[ ! -d "$SOURCES/${file%.tar.*}" ]]; then tar -xf "$DOWNLOADS/$file" -C "$SOURCES"; fi
+    if [[ "$file" != curl-* && ! -d "$SOURCES/${file%.tar.*}" ]]; then tar -xf "$DOWNLOADS/$file" -C "$SOURCES"; fi
 }
 fetch_sources() {
     mkdir -p "$DOWNLOADS" "$SOURCES"
@@ -25,15 +26,23 @@ fetch ngtcp2-1.27.0.tar.xz https://github.com/ngtcp2/ngtcp2/releases/download/v1
 fetch curl-8.24.0.tar.bz2 https://curl.se/download/curl-8.24.0.tar.bz2 ceb3210eb2fb7b7fe7f461fb128da4eb7e71214717d7418ecfd01149041e7822
 }
 
+prepare_curl() {
+    local src="$1"
+    mkdir -p "$src"
+    tar -xf "$DOWNLOADS/curl-8.24.0.tar.bz2" --strip-components=1 -C "$src"
+    patch -p1 -F0 -f -d "$src" < "$ECH_PATCH"
+}
+
 build_slice() {
     local name="$1" sdk="$2" arch="$3" target="$4" deployment="$5" system="$6"
     local dir="$WORK/$name" prefix="$WORK/$name/prefix" sdkpath build_key
     sdkpath="$(xcrun --sdk "$sdk" --show-sdk-path)"
     export SDKROOT="$sdkpath"
-    build_key="$(shasum -a 256 "$ROOT/scripts/build_native_curl.sh" | cut -d ' ' -f 1)"
+    build_key="$(cat "$ROOT/scripts/build_native_curl.sh" "$ECH_PATCH" | shasum -a 256 | cut -d ' ' -f 1)"
     if [[ ! -f "$dir/.build-key" ]] || [[ "$(< "$dir/.build-key")" != "$build_key" ]]; then
         rm -rf "$prefix" "$dir/openssl" "$dir/nghttp2" "$dir/nghttp3" "$dir/ngtcp2" "$dir/curl"
-        mkdir -p "$dir"
+        rm -rf "$dir/curl-src"
+        prepare_curl "$dir/curl-src"
         printf '%s\n' "$build_key" > "$dir/.build-key"
     fi
     mkdir -p "$prefix"
@@ -62,7 +71,10 @@ build_slice() {
     cmake -S "$SOURCES/ngtcp2-1.27.0" -B "$dir/ngtcp2" "${common[@]}" -DENABLE_LIB_ONLY=ON -DENABLE_SHARED_LIB=OFF -DENABLE_STATIC_LIB=ON -DENABLE_OPENSSL=ON -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=ON
     cmake --build "$dir/ngtcp2" -j "$JOBS"
     cmake --install "$dir/ngtcp2"
-    cmake -S "$SOURCES/curl-8.24.0" -B "$dir/curl" "${common[@]}" -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_CURL_EXE=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DCURL_USE_OPENSSL=ON -DUSE_APPLE_SECTRUST=ON -DUSE_NGTCP2=ON -DUSE_NGHTTP2=ON -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=ON -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_USE_LIBSSH=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DHAVE_PIPE2=0 -DUSE_LIBIDN2=OFF -DUSE_APPLE_IDN=ON -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON
+    cmake -S "$dir/curl-src" -B "$dir/curl" "${common[@]}" -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_CURL_EXE=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DCURL_USE_OPENSSL=ON -DUSE_APPLE_SECTRUST=ON -DUSE_ECH=ON -DUSE_NGTCP2=ON -DUSE_NGHTTP2=ON -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=ON -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_USE_LIBSSH=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DHAVE_PIPE2=0 -DUSE_LIBIDN2=OFF -DUSE_APPLE_IDN=ON -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON
+    for feature in USE_ECH HAVE_SSL_SET1_ECH_CONFIG_LIST USE_APPLE_SECTRUST USE_NGTCP2; do
+        grep -qx "#define $feature 1" "$dir/curl/lib/curl_config.h" || { echo "Missing curl feature: $feature" >&2; return 1; }
+    done
     cmake --build "$dir/curl" -j "$JOBS"
     cmake --install "$dir/curl"
     libtool -static -o "$dir/libNativeCurlCore.a" "$prefix/lib/libcurl.a" "$prefix/lib/libnghttp2.a" "$prefix/lib/libnghttp3.a" "$prefix/lib/libngtcp2.a" "$prefix/lib/libngtcp2_crypto_ossl.a" "$prefix/lib/libssl.a" "$prefix/lib/libcrypto.a"
