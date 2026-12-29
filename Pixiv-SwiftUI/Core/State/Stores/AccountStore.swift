@@ -30,6 +30,8 @@ final class AccountStore: AuthSessionProtocol {
     var showTokenRefreshFailedToast: Bool = false
     var tokenRefreshErrorMessage: String = ""
     private(set) var accountGeneration: UInt = 0
+    private(set) var webSessionGeneration: UInt = 0
+    private(set) var isWebSessionExpired = false
     private(set) var needsCredentialReloadOnActive: Bool = false
     private var cachedTokenExpiry: Date?
 
@@ -74,7 +76,12 @@ final class AccountStore: AuthSessionProtocol {
 
     /// Web API 是否已经登录（包含有效的 PHPSESSID）
     var isWebLoggedIn: Bool {
-        currentAccount?.webPHPSESSID?.contains("_") == true
+        !isWebSessionExpired && currentAccount?.webPHPSESSID?.contains("_") == true
+    }
+
+    func markWebSessionExpired(generation: UInt) {
+        guard generation == webSessionGeneration, hasAjaxSession else { return }
+        isWebSessionExpired = true
     }
 
     /// 导航请求：用于从 Sheet 中请求主页面进行导航
@@ -491,6 +498,8 @@ final class AccountStore: AuthSessionProtocol {
     /// 当账号变动（切换、登入、登出）时调用
     private func onAccountChanged() async {
         accountGeneration &+= 1
+        webSessionGeneration &+= 1
+        isWebSessionExpired = false
 
         // 1. 清理内存缓存
         CacheManager.shared.clearAll()
@@ -523,6 +532,8 @@ final class AccountStore: AuthSessionProtocol {
     ) {
         guard let current = currentAccount else { return }
 
+        webSessionGeneration &+= 1
+        isWebSessionExpired = false
         current.webPHPSESSID = normalizeCookieValue(phpSessId)
         current.webYuidB = normalizeCookieValue(yuidB)
         current.webPAbDId = normalizeCookieValue(pAbDId)

@@ -23,7 +23,6 @@ final class AjaxSessionManager {
     }
 
     private var currentCookies = SessionCookies()
-    private var isSessionReady = false
 
     // MARK: - Public
 
@@ -35,7 +34,6 @@ final class AjaxSessionManager {
     func initializeSession() {
         ajaxAPI = AjaxAPI()
         applyCookies()
-        isSessionReady = false
     }
 
     /// 设置 Ajax Web 会话（PHPSESSID）
@@ -70,15 +68,6 @@ final class AjaxSessionManager {
         }
 
         applyCookies()
-        isSessionReady = false
-    }
-
-    /// 确保 Ajax 会话就绪（获取 CSRF Token）
-    func setupSession() async throws {
-        if isSessionReady { return }
-        guard let ajax = ajaxAPI else { throw NetworkError.invalidResponse }
-        try await ajax.refreshCSRFToken()
-        isSessionReady = true
     }
 
     /// 校验当前 Ajax 会话是否为登录态
@@ -96,7 +85,6 @@ final class AjaxSessionManager {
     func clearSession() {
         currentCookies = SessionCookies()
         ajaxAPI = nil
-        isSessionReady = false
     }
 
     // MARK: - Private

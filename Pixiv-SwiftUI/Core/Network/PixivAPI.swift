@@ -83,14 +83,8 @@ final class PixivAPI {
 
     // MARK: - Ajax API 辅助
 
-    /// 初始化 Ajax API 会话（获取 CSRF Token）
-    func setupAjaxSession() async throws {
-        try await ajaxSessionManager.setupSession()
-    }
-
     /// 获取搜索建议（Ajax）
     func getSearchSuggestion(mode: String = "all") async throws -> SearchSuggestionResponse {
-        try await setupAjaxSession()
         guard let ajax = ajaxSessionManager.ajaxAPI else { throw NetworkError.invalidResponse }
         return try await ajax.getSearchSuggestion(mode: mode)
     }

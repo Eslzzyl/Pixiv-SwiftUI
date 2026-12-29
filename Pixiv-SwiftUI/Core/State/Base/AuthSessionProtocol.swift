@@ -19,6 +19,8 @@ protocol AuthSessionProtocol: AnyObject {
 
     /// 当前账号是否已配置 Ajax Web 会话
     var hasAjaxSession: Bool { get }
+    var webSessionGeneration: UInt { get }
+    func markWebSessionExpired(generation: UInt)
 }
 
 extension AuthSessionProtocol {

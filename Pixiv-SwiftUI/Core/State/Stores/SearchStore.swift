@@ -19,6 +19,7 @@ class SearchStore {
     var isLoadingTrendTags: Bool = false
     var recommendedSearchTags: [TrendTag] = []
     var isLoadingRecommendedTags: Bool = false
+    var recommendedTagsLoadFailed = false
     var recommendByTagGroups: [RecommendByTagGroup] = []
 
     private var suggestionTask: Task<Void, Never>?
@@ -186,6 +187,7 @@ class SearchStore {
 
         let requestGeneration = self.requestGeneration
         let requestAccountGeneration = authSession.accountGeneration
+        let requestWebSessionGeneration = authSession.webSessionGeneration
         let requestUserId = authSession.currentUserId
         let tagsKey = CacheManager.recommendedTagsKey(userId: requestUserId) + "_raw_translations_v2"
         let groupsKey = CacheManager.recommendByTagGroupsKey(userId: requestUserId) + "_raw_translations_v2"
@@ -196,10 +198,10 @@ class SearchStore {
             AppLog.search.debug("Use cached recommended tags and groups")
             self.recommendedSearchTags = cachedTags
             self.recommendByTagGroups = cachedGroups
-            return
         }
 
         guard forceRefresh || !isLoadingRecommendedTags else { return }
+        recommendedTagsLoadFailed = false
         tagRequest &+= 1
         let token = tagRequest
         isLoadingRecommendedTags = true
@@ -211,7 +213,9 @@ class SearchStore {
 
         do {
             let response = try await api.getSearchSuggestion(mode: "all")
-            guard token == tagRequest, isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
+            guard token == tagRequest, authSession.webSessionGeneration == requestWebSessionGeneration,
+                  isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
+            guard !response.error else { throw NetworkError.invalidResponse }
 
             // 只展示“推荐标签”。热门标签由 App API 的趋势标签模块单独展示。
             let displayTags: [SuggestionTag] = response.body.recommendTags?.illust ?? []
@@ -295,11 +299,21 @@ class SearchStore {
             cache.set(self.recommendedSearchTags, forKey: tagsKey, expiration: recommendedTagsExpiration)
             cache.set(self.recommendByTagGroups, forKey: groupsKey, expiration: recommendedTagsExpiration)
         } catch {
-            // Ajax 失败时不做热门标签兜底：避免推荐内容错误地变成热门标签。
-            // 保留当前内存中的推荐数据（可能来自上一次成功或缓存命中）。
-            AppLog.search.error("Failed to fetch recommended tags via Ajax: \(error.localizedDescription, privacy: .public)")
-            AppLog.search.debug("Ajax state: isLoggedIn=\(self.authSession.isLoggedIn), isWebLoggedIn=\(self.authSession.isWebLoggedIn), hasAjaxSession=\(self.authSession.hasAjaxSession)")
+            guard !Task.isCancelled, !(error is CancellationError), token == tagRequest,
+                  authSession.webSessionGeneration == requestWebSessionGeneration,
+                  isCurrentRequest(generation: requestGeneration, accountGeneration: requestAccountGeneration, userId: requestUserId) else { return }
+            recordRecommendedTagsFailure(error, webSessionGeneration: requestWebSessionGeneration)
         }
+    }
+
+    private func recordRecommendedTagsFailure(_ error: Error, webSessionGeneration: UInt) {
+        if case NetworkError.httpError(401) = error {
+            authSession.markWebSessionExpired(generation: webSessionGeneration)
+        } else {
+            recommendedTagsLoadFailed = true
+        }
+        AppLog.search.error("Failed to fetch recommended tags via Ajax: \(error.localizedDescription, privacy: .public)")
+        AppLog.search.debug("Ajax state: isLoggedIn=\(self.authSession.isLoggedIn), isWebLoggedIn=\(self.authSession.isWebLoggedIn), hasAjaxSession=\(self.authSession.hasAjaxSession)")
     }
 
     func setSuggestionsActive(_ active: Bool) {
@@ -360,6 +374,7 @@ class SearchStore {
         self.suggestions = []
         self.isLoadingTrendTags = false
         self.isLoadingRecommendedTags = false
+        self.recommendedTagsLoadFailed = false
         AppLog.search.debug("Memory cache cleared")
     }
 

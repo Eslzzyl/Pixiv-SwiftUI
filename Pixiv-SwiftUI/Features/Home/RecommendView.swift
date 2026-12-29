@@ -98,6 +98,11 @@ struct RecommendView: View {
                 vm.reset()
                 Task { await vm.refreshAll() }
             }
+            .onChange(of: accountStore.isWebLoggedIn) { _, isLoggedIn in
+                if isLoggedIn {
+                    Task { await vm.searchStore.fetchRecommendedTags(forceRefresh: true) }
+                }
+            }
             .onChange(of: vm.contentType) {
                 vm.reset()
                 Task { await vm.loadFirstPage(refresh: false) }
@@ -148,6 +153,10 @@ private struct RecommendHeader: View {
 private struct RecommendPeopleAndTags: View {
     let vm: RecommendViewModel
     let accountStore: AccountStore
+    @State private var loginWebViewItem: LoginWebViewItem?
+    @State private var showingManualSession = false
+    @State private var manualSession = ""
+    @State private var loginAccountGeneration: UInt = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -157,13 +166,94 @@ private struct RecommendPeopleAndTags: View {
             )
             Spacer().frame(height: 16)
 
-            if accountStore.isWebLoggedIn {
+            if accountStore.isWebSessionExpired {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("为你推荐的标签")
+                        .font(.headline)
+                    Text("Web API 登录已失效，请重新登录")
+                        .foregroundStyle(.secondary)
+                    Menu("重新登录") {
+                        Button("通过网页登录") {
+                            loginAccountGeneration = accountStore.accountGeneration
+                            let verifier = PKCEHelper.generateCodeVerifier()
+                            let challenge = PKCEHelper.generateCodeChallenge(codeVerifier: verifier)
+                            let address = "https://app-api.pixiv.net/web/v1/login?code_challenge=\(challenge)&code_challenge_method=S256&client=pixiv-android"
+                            if let url = URL(string: address) {
+                                loginWebViewItem = LoginWebViewItem(url: url)
+                            }
+                        }
+                        Button("手动输入 PHPSESSID") {
+                            loginAccountGeneration = accountStore.accountGeneration
+                            showingManualSession = true
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+            } else if accountStore.isWebLoggedIn {
                 RecommendTagGroupList(
                     tagGroups: vm.searchStore.recommendByTagGroups,
                     isLoading: vm.searchStore.isLoadingRecommendedTags
                 )
+                if vm.searchStore.recommendedTagsLoadFailed {
+                    HStack {
+                        Text("推荐标签加载失败")
+                            .foregroundStyle(.secondary)
+                        Button("重试") {
+                            Task { await vm.searchStore.fetchRecommendedTags(forceRefresh: true) }
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal)
+                }
             }
             Spacer().frame(height: 8)
+        }
+        .sheet(item: $loginWebViewItem) { item in
+            NavigationStack {
+                LoginWebView(
+                    url: item.url,
+                    onCallback: { _, cookies in
+                        loginWebViewItem = nil
+                        guard accountStore.accountGeneration == loginAccountGeneration else { return }
+                        let pixivCookies = cookies.filter { $0.domain == "pixiv.net" || $0.domain.hasSuffix(".pixiv.net") }
+                        guard let session = pixivCookies.first(where: { $0.name == "PHPSESSID" && $0.value.contains("_") })?.value else {
+                            accountStore.error = AppError.authenticationError(String(localized: "未获取到 Web API 登录凭据"))
+                            return
+                        }
+                        accountStore.updateCurrentAccountAjaxCookies(
+                            phpSessId: session,
+                            yuidB: pixivCookies.first(where: { $0.name == "yuid_b" })?.value,
+                            pAbDId: pixivCookies.first(where: { $0.name == "p_ab_d_id" })?.value,
+                            pAbId: pixivCookies.first(where: { $0.name == "p_ab_id" })?.value,
+                            pAbId2: pixivCookies.first(where: { $0.name == "p_ab_id_2" })?.value
+                        )
+                    },
+                    onError: { error in
+                        loginWebViewItem = nil
+                        accountStore.error = AppError.authenticationError(error.localizedDescription)
+                    }
+                )
+                .navigationTitle("登录 Pixiv Web")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { loginWebViewItem = nil }
+                    }
+                }
+            }
+            #if os(macOS)
+            .frame(minWidth: 700, minHeight: 550)
+            #endif
+        }
+        .alert("输入 PHPSESSID", isPresented: $showingManualSession) {
+            SecureField("PHPSESSID", text: $manualSession)
+            Button("确定") {
+                defer { manualSession = "" }
+                guard accountStore.accountGeneration == loginAccountGeneration,
+                      manualSession.trimmingCharacters(in: .whitespacesAndNewlines).contains("_") else { return }
+                accountStore.updateCurrentAccountPHPSESSID(manualSession)
+            }
+            Button("取消", role: .cancel) { manualSession = "" }
         }
     }
 }

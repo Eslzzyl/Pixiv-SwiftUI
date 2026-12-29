@@ -652,6 +652,8 @@ private final class FavoriteTagsPreviewAuth: AuthSessionProtocol {
     var isLoggedIn: Bool { false }
     var isWebLoggedIn: Bool { false }
     var hasAjaxSession: Bool { false }
+    var webSessionGeneration: UInt { 0 }
+    func markWebSessionExpired(generation: UInt) {}
 }
 
 #Preview("Favorite tags") {
