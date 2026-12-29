@@ -98,6 +98,10 @@ struct RecommendView: View {
                 vm.reset()
                 Task { await vm.refreshAll() }
             }
+            .onChange(of: accountStore.credentialReloadGeneration) { _, _ in
+                vm.reset()
+                Task { await vm.refreshAll() }
+            }
             .onChange(of: accountStore.isWebLoggedIn) { _, isLoggedIn in
                 if isLoggedIn {
                     Task { await vm.searchStore.fetchRecommendedTags(forceRefresh: true) }
