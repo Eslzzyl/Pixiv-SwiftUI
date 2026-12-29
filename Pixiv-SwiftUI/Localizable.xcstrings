@@ -111,6 +111,28 @@
         }
       }
     },
+    "「%@」需要下载，请在阅读设置的字体列表中下载。当前使用系统默认字体。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” needs to be downloaded. Download it from the font list in reading settings. The system default font is currently in use."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」はダウンロードが必要です。閲覧設定のフォント一覧からダウンロードしてください。現在はシステムのデフォルトフォントを使用しています。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」需要下載，請在閱讀設定的字型列表中下載。目前使用系統預設字型。"
+          }
+        }
+      }
+    },
     "@%@" : {
       "localizations" : {
         "en" : {
@@ -893,6 +915,28 @@
         }
       }
     },
+    "ECH 直连模式（实验性）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ECH Direct Connection (Experimental)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ECH直接接続モード（実験的）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ECH 直連模式（實驗性）"
+          }
+        }
+      }
+    },
     "EPUB 电子书" : {
       "localizations" : {
         "en" : {
@@ -1419,7 +1463,74 @@
         }
       }
     },
+    "Pixiv API 使用 TCP 严格 ECH 直连，失败时不会回退；图片连接方式单独设置。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Pixiv API uses a direct TCP connection with strict ECH and does not fall back on failure. The image connection method is configured separately."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixiv APIは厳格なECHを使用してTCPで直接接続し、失敗時にフォールバックしません。画像の接続方法は別途設定します。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixiv API 使用 TCP 嚴格 ECH 直連，失敗時不會回退；圖片連線方式單獨設定。"
+          }
+        }
+      }
+    },
+    "Pixiv 官方（HTTP/3，实验性）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixiv Official (HTTP/3, Experimental)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixiv公式（HTTP/3、実験的）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixiv 官方（HTTP/3，實驗性）"
+          }
+        }
+      }
+    },
+    "Pixiv 官方（URLSession）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixiv Official (URLSession)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixiv公式（URLSession）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pixiv 官方（URLSession）"
+          }
+        }
+      }
+    },
     "Pixiv 官方源（i.pximg.net）" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1999,9 +2110,27 @@
     },
     "v%@ → v%@" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "v%1$@ → v%2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "v%1$@ → v%2$@"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
+            "value" : "v%1$@ → v%2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "v%1$@ → v%2$@"
           }
         }
@@ -3041,6 +3170,28 @@
         }
       }
     },
+    "仅在直连模式下对 i.pximg.net 和 s.pximg.net 使用 HTTP/3；其他图片域名沿用原有连接方式。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP/3 is used for i.pximg.net and s.pximg.net in direct connection mode only. Other image domains retain their existing connection method."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直接接続モードでのみ、i.pximg.netとs.pximg.netにHTTP/3を使用します。その他の画像ドメインには従来の接続方法を使用します。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅在直連模式下對 i.pximg.net 和 s.pximg.net 使用 HTTP/3；其他圖片網域沿用原有連線方式。"
+          }
+        }
+      }
+    },
     "仅支持 TTF、OTF 和 TTC 字体文件。" : {
       "localizations" : {
         "en" : {
@@ -3440,6 +3591,7 @@
       }
     },
     "会同步：安全设置子集、个人标签与别名、屏蔽/过滤数据、搜索历史、小说阅读进度与阅读器设置" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3496,6 +3648,7 @@
       }
     },
     "会同步：安全设置子集、屏蔽/过滤数据、搜索历史、小说阅读进度与阅读器设置" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3568,6 +3721,7 @@
       }
     },
     "作品" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3780,6 +3934,7 @@
       }
     },
     "使用本地的优化译文" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4861,6 +5016,28 @@
         }
       }
     },
+    "冬青明朝（日文）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiragino Mincho (Japanese)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヒラギノ明朝（日本語）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冬青明朝（日文）"
+          }
+        }
+      }
+    },
     "出错了" : {
       "localizations" : {
         "en" : {
@@ -5299,6 +5476,28 @@
         }
       }
     },
+    "初音ミク" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hatsune Miku"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "初音ミク"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "初音未來"
+          }
+        }
+      }
+    },
     "删除" : {
       "localizations" : {
         "en" : {
@@ -5630,6 +5829,7 @@
       }
     },
     "别名不能以短横线开头；可直接输入原始标签，或从建议中选择。" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7482,6 +7682,7 @@
       }
     },
     "图片域名" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7615,6 +7816,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "圖片品質"
+          }
+        }
+      }
+    },
+    "图片连接方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image Connection Method"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像の接続方法"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "圖片連線方式"
           }
         }
       }
@@ -8189,6 +8412,72 @@
         }
       }
     },
+    "字体下载启动失败，请重试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to start the font download. Please try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントのダウンロードを開始できませんでした。もう一度お試しください。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字型下載啟動失敗，請重試。"
+          }
+        }
+      }
+    },
+    "字体下载失败，请重试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Font download failed. Please try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントのダウンロードに失敗しました。もう一度お試しください。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字型下載失敗，請重試。"
+          }
+        }
+      }
+    },
+    "字体下载未完成，请重试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Font download did not complete. Please try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントのダウンロードが完了しませんでした。もう一度お試しください。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字型下載未完成，請重試。"
+          }
+        }
+      }
+    },
     "字体已删除，重新导入其他版本前请重启应用。" : {
       "localizations" : {
         "en" : {
@@ -8297,6 +8586,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "字體檔案未包含可用的字體。"
+          }
+        }
+      }
+    },
+    "字体正在下载，请稍后重试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The font is downloading. Please try again later."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォントをダウンロード中です。しばらくしてからもう一度お試しください。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字型正在下載，請稍後重試。"
           }
         }
       }
@@ -8435,8 +8746,49 @@
         }
       }
     },
-    "宋体 / 衬线" : {
-
+    "宋体（简体）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Songti (Simplified Chinese)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "宋体（簡体字中国語）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "宋體（簡體）"
+          }
+        }
+      }
+    },
+    "宋体（繁体）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Songti (Traditional Chinese)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "宋体（繁体字中国語）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "宋體（繁體）"
+          }
+        }
+      }
     },
     "完成" : {
       "localizations" : {
@@ -9213,6 +9565,7 @@
       }
     },
     "将恢复安全设置、个人标签与别名、屏蔽/过滤数据、搜索历史以及小说阅读进度。本机现有个人标签 %lld 项。备份含个人标签字段时会覆盖这些条目；旧备份保留本机个人标签。" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9269,6 +9622,7 @@
       }
     },
     "将恢复安全设置、屏蔽/过滤数据、搜索历史以及小说阅读进度。本地对应数据会被远端备份覆盖。" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -13607,7 +13961,26 @@
       }
     },
     "暂无更新日志" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No release notes available"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新履歴はありません"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暫無更新日誌"
+          }
+        }
+      }
     },
     "暂无漫画作品" : {
       "localizations" : {
@@ -13754,7 +14127,26 @@
       }
     },
     "有 %lld 个版本更新" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld version updates available"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件のバージョン更新があります"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有 %lld 個版本更新"
+          }
+        }
+      }
     },
     "服务设置" : {
       "localizations" : {
@@ -14826,6 +15218,50 @@
         }
       }
     },
+    "楷体（简体）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaiti (Simplified Chinese)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "楷体（簡体字中国語）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "楷體（簡體）"
+          }
+        }
+      }
+    },
+    "楷体（繁体）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaiti (Traditional Chinese)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "楷体（繁体字中国語）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "楷體（繁體）"
+          }
+        }
+      }
+    },
     "模型" : {
       "localizations" : {
         "en" : {
@@ -14910,6 +15346,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在下載"
+          }
+        }
+      }
+    },
+    "正在下载…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロード中…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在下載…"
           }
         }
       }
@@ -15143,7 +15601,26 @@
       }
     },
     "正在获取历史更新…" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading previous updates…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "過去の更新履歴を取得中…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在取得歷史更新…"
+          }
+        }
+      }
     },
     "正在获取收藏列表... %lld 个" : {
       "localizations" : {
@@ -16675,6 +17152,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "訪客模式"
+          }
+        }
+      }
+    },
+    "游明朝（日文）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yu Mincho (Japanese)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "游明朝（日本語）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "游明朝（日文）"
           }
         }
       }
@@ -18836,7 +19335,26 @@
       }
     },
     "系统默认" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Default"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システムのデフォルト"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系統預設"
+          }
+        }
+      }
     },
     "纯文本 (TXT)" : {
       "localizations" : {
@@ -21113,6 +21631,7 @@
       }
     },
     "输入标签名称" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -21591,6 +22110,7 @@
       }
     },
     "选择标签翻译的显示方式。" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -21929,7 +22449,26 @@
       }
     },
     "部分更新日志加载失败" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some release notes could not be loaded"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一部の更新履歴を読み込めませんでした"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分更新日誌載入失敗"
+          }
+        }
+      }
     },
     "部分标签检查失败，请重试。" : {
       "localizations" : {
@@ -22281,6 +22820,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "隱藏表情符號"
+          }
+        }
+      }
+    },
+    "需要下载，点按下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download required. Tap to download."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロードが必要です。タップしてダウンロード"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要下載，點按下載"
           }
         }
       }
