@@ -39,12 +39,18 @@ final class IllustDetailNavigationSession: Hashable {
     let contextProvider: IllustDetailNavigationContextProvider?
     let hasMore: IllustDetailNavigationLoadingState?
     let loadMore: IllustDetailNavigationLoadMore?
+    let onDemand: IllustDetailOnDemandSource?
 
     private var cachedContext: IllustDetailNavigationContext?
 
     var initialContext: IllustDetailNavigationContext {
         if let cachedContext { return cachedContext }
-        let context = IllustDetailNavigationContext(contextProvider?() ?? contextSnapshot, selected: selectedIllust)
+        let context: IllustDetailNavigationContext
+        if let onDemand {
+            context = IllustDetailNavigationContext(ids: onDemand.artworkIDs(), selectedID: selectedIllust.id)
+        } else {
+            context = IllustDetailNavigationContext(contextProvider?() ?? contextSnapshot, selected: selectedIllust)
+        }
         cachedContext = context
         return context
     }
@@ -58,13 +64,15 @@ final class IllustDetailNavigationSession: Hashable {
         context: [Illusts],
         contextProvider: IllustDetailNavigationContextProvider? = nil,
         hasMore: IllustDetailNavigationLoadingState? = nil,
-        loadMore: IllustDetailNavigationLoadMore? = nil
+        loadMore: IllustDetailNavigationLoadMore? = nil,
+        onDemand: IllustDetailOnDemandSource? = nil
     ) {
         self.selectedIllust = selectedIllust
         self.contextSnapshot = contextProvider == nil ? context : []
         self.contextProvider = contextProvider
         self.hasMore = hasMore
         self.loadMore = loadMore
+        self.onDemand = onDemand
     }
 
     static func == (lhs: IllustDetailNavigationSession, rhs: IllustDetailNavigationSession) -> Bool {
@@ -103,6 +111,12 @@ struct IllustDetailNavigationTarget: Hashable {
             hasMore: hasMore,
             loadMore: loadMore
         )
+    }
+
+    init(illust: Illusts, onDemand: IllustDetailOnDemandSource, preview: IllustDetailNavigationPreview?) {
+        self.illust = illust
+        self.preview = preview
+        session = IllustDetailNavigationSession(selectedIllust: illust, context: [], onDemand: onDemand)
     }
 
     static func == (lhs: IllustDetailNavigationTarget, rhs: IllustDetailNavigationTarget) -> Bool {
@@ -185,28 +199,6 @@ private final class IllustDetailNavigationTargetHolder: ObservableObject {
     }
 }
 
-struct IllustDetailNavigationContext {
-    let items: [Illusts]
-    let selectedIndex: Int
-
-    init(_ source: [Illusts], selected: Illusts) {
-        let selectedID = selected.id
-        var seen = Set<Int>(minimumCapacity: source.count)
-        var index: Int?
-        var items: [Illusts] = []
-        items.reserveCapacity(source.count + 1)
-        for item in source {
-            let id = item.id
-            guard seen.insert(id).inserted else { continue }
-            if id == selectedID { index = items.count }
-            items.append(item)
-        }
-        if index == nil { items.insert(selected, at: 0) }
-        self.items = items
-        selectedIndex = index ?? 0
-    }
-}
-
 struct IllustDetailNavigationLink<Label: View>: View {
     @StateObject private var targetHolder: IllustDetailNavigationTargetHolder
     private let label: () -> Label
@@ -246,7 +238,8 @@ struct IllustDetailNavigationLink<Label: View>: View {
                 transitionSource: activeTransitionSource
             )
         ) {
-            sourceLabel
+            label()
+                .pixivDetailTransitionSource(sourceID: scrollID, namespace: activeTransitionNamespace)
         }
         .id(scrollID)
         .onAppear { target.session.releaseContext() }
@@ -267,26 +260,15 @@ struct IllustDetailNavigationLink<Label: View>: View {
     private var scrollID: AnyHashable {
         activeTransitionSource?.sourceID(for: target.illust.id) ?? AnyHashable(target.illust.id)
     }
-
-    @ViewBuilder
-    private var sourceLabel: some View {
-        #if os(iOS)
-        if #available(iOS 18.0, *) {
-            label()
-                .matchedTransitionSource(id: scrollID, in: activeTransitionNamespace)
-        } else {
-            label()
-        }
-        #else
-        label()
-        #endif
-    }
-
 }
 
 struct IllustDetailBrowserView: View {
-    @State private var context: [Illusts]
+    @State private var context: IllustDetailNavigationItems
     @State private var currentContextIndex: Int
+    @State private var resolvedArtworks: [Int: Illusts]
+    @State private var failedNeighbors = Set<Int>()
+    @State private var neighborRetries: [Int: Int] = [:]
+    private let onDemand: IllustDetailOnDemandSource?
     private let contextProvider: IllustDetailNavigationContextProvider?
     private let hasMore: IllustDetailNavigationLoadingState?
     private let loadMore: IllustDetailNavigationLoadMore?
@@ -339,11 +321,15 @@ struct IllustDetailBrowserView: View {
         self.contextProvider = contextProvider ?? session.contextProvider
         self.hasMore = hasMore ?? session.hasMore
         self.loadMore = loadMore ?? session.loadMore
+        onDemand = session.onDemand
+        _resolvedArtworks = State(initialValue: session.onDemand == nil ? [:] : [target.illust.id: target.illust])
         self.transitionNamespace = transitionNamespace
         self.transitionSource = transitionSource
         initialPreview = (target.preview?.image).map { (illustID: target.illust.id, image: $0) }
         _currentIllustID = State(initialValue: target.illust.id)
-        _currentDetailViewModel = State(initialValue: IllustDetailViewModel(illust: target.illust))
+        _currentDetailViewModel = State(initialValue: IllustDetailViewModel(
+            illust: target.illust, hasLoadedDetail: session.onDemand != nil
+        ))
     }
 
     private var currentIndex: Int? {
@@ -354,7 +340,18 @@ struct IllustDetailBrowserView: View {
 
     private var currentIllust: Illusts? {
         guard let currentIndex else { return nil }
-        return context[currentIndex]
+        return artwork(at: currentIndex)
+    }
+
+    private func artwork(at index: Int) -> Illusts? {
+        let entry = context[index]
+        return entry.artwork ?? resolvedArtworks[entry.id]
+    }
+
+    private func neighborIndex(for direction: IllustDetailNavigationDirection) -> Int? {
+        guard let currentIndex else { return nil }
+        let index = direction == .next ? currentIndex + 1 : currentIndex - 1
+        return context.indices.contains(index) ? index : nil
     }
 
     private var currentIllustTotalPages: Int {
@@ -375,19 +372,13 @@ struct IllustDetailBrowserView: View {
         currentDetailSubpage >= currentIllustTotalPages - 1
     }
 
-    private var hasPreviousIllust: Bool {
-        guard let currentIndex else { return false }
-        return currentIndex > 0
-    }
-
-    private var hasNextIllust: Bool {
-        guard let currentIndex else { return false }
-        return currentIndex < context.count - 1
+    private var canLoadMore: Bool {
+        onDemand?.hasMore() ?? hasMore?() ?? false
     }
 
     #if os(macOS)
     private var canNavigateNextByKeyboard: Bool {
-        hasNextIllust || hasMore?() == true
+        neighborIndex(for: .next) != nil || canLoadMore
     }
 
     private var macOSIllustNavigationShortcuts: some View {
@@ -396,7 +387,7 @@ struct IllustDetailBrowserView: View {
                 navigate(.previous)
             }
             .keyboardShortcut(.leftArrow, modifiers: .command)
-            .disabled(!hasPreviousIllust)
+            .disabled(neighborIndex(for: .previous) == nil)
 
             Button("下一幅") {
                 navigate(.next)
@@ -428,10 +419,15 @@ struct IllustDetailBrowserView: View {
             synchronizeContext(with: latest)
             requestMoreIfNeeded()
         }
+        .onChange(of: onDemand?.artworkIDs(), initial: true) { _, ids in
+            if let ids { synchronizeContext(withIDs: ids) }
+        }
     }
 
     private func browserBody(width: CGFloat) -> some View {
-        browserContent(width: width)
+        let previous = neighborRequest(for: .previous)
+        let next = neighborRequest(for: .next)
+        return browserContent(width: width)
             #if os(macOS)
             .background {
                 macOSIllustNavigationShortcuts
@@ -480,6 +476,12 @@ struct IllustDetailBrowserView: View {
             .task(id: loadMoreRequestID) {
                 guard isLoadingMore else { return }
                 await loadMoreContext()
+            }
+            .task(id: previous) {
+                if let previous { await loadNeighbor(previous, direction: .previous) }
+            }
+            .task(id: next) {
+                if let next { await loadNeighbor(next, direction: .next) }
             }
             #if os(macOS)
             .inspector(isPresented: $isInspectorPresented) {
@@ -724,7 +726,7 @@ struct IllustDetailBrowserView: View {
 
     @ViewBuilder
     private var loadingIndicator: some View {
-        if isLoadingMore {
+        if isLoadingMore || (onDemand != nil && pendingNavigationDirection != nil) {
             ProgressView()
                 .padding(10)
                 .background(.ultraThinMaterial, in: .capsule)
@@ -740,32 +742,39 @@ struct IllustDetailBrowserView: View {
 
     @ViewBuilder
     private func browserContent(width: CGFloat) -> some View {
+        #if os(iOS)
         if let currentIndex {
-            #if os(iOS)
             let first = horizontalNeighbor == .previous ? max(currentIndex - 1, 0) : currentIndex
             let last = horizontalNeighbor == .next ? min(currentIndex + 1, context.count - 1) : currentIndex
+            let items = context
             ZStack(alignment: .topLeading) {
-                ForEach(context[first...last], id: \.id) { illust in
-                    let isCurrent = illust.id == currentIllustID
-                    IllustDetailView(
-                        illust: illust,
-                        previewImage: previewImage(for: illust.id),
-                        currentPage: isCurrent ? $currentDetailSubpage : .constant(0),
-                        containerWidth: width,
-                        viewModel: isCurrent ? currentDetailViewModel : nil,
-                        showPagesWaterfall: isCurrent ? $showPagesWaterfall : .constant(false)
-                    )
-                    .frame(width: width)
-                    .allowsHitTesting(isCurrent)
-                    .accessibilityHidden(!isCurrent)
-                    .offset(x: isCurrent ? 0 : (horizontalNeighbor == .previous ? -width : width))
-                    .transition(.identity)
+                ForEach((first...last).lazy.map { items[$0] }, id: \.id) { entry in
+                    if let illust = entry.artwork ?? resolvedArtworks[entry.id] {
+                        let isCurrent = illust.id == currentIllustID
+                        IllustDetailView(
+                            illust: illust,
+                            previewImage: previewImage(for: illust.id),
+                            currentPage: isCurrent ? $currentDetailSubpage : .constant(0),
+                            containerWidth: width,
+                            viewModel: isCurrent ? currentDetailViewModel : nil,
+                            showPagesWaterfall: isCurrent ? $showPagesWaterfall : .constant(false)
+                        )
+                        .frame(width: width)
+                        .allowsHitTesting(isCurrent)
+                        .accessibilityHidden(!isCurrent)
+                        .offset(x: isCurrent ? 0 : (horizontalNeighbor == .previous ? -width : width))
+                        .transition(.identity)
+                    }
                 }
             }
             .modifier(IllustSwipeOffset(offset: $horizontalDragOffset))
-            #else
+        } else {
+            unavailableArtwork
+        }
+        #else
+        if let currentIllust {
             IllustDetailView(
-                illust: context[currentIndex],
+                illust: currentIllust,
                 previewImage: previewImage(for: currentIllustID),
                 currentPage: $currentDetailSubpage,
                 containerWidth: nil,
@@ -774,11 +783,15 @@ struct IllustDetailBrowserView: View {
             )
             .id(currentIllustID)
             .frame(maxWidth: .infinity)
-            #endif
         } else {
-            ContentUnavailableView("作品不可用", systemImage: "photo.badge.exclamationmark")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            unavailableArtwork
         }
+        #endif
+    }
+
+    private var unavailableArtwork: some View {
+        ContentUnavailableView("作品不可用", systemImage: "photo.badge.exclamationmark")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func handleHorizontalDragChanged(_ translation: CGFloat) {
@@ -794,7 +807,7 @@ struct IllustDetailBrowserView: View {
             isHorizontalGestureActive = true
         }
         let direction: IllustDetailNavigationDirection = translation < 0 ? .next : .previous
-        let hasTarget = direction == .next ? hasNextIllust : hasPreviousIllust
+        let hasTarget = neighborIndex(for: direction).flatMap { artwork(at: $0) } != nil
         let neighbor = hasTarget ? direction : nil
         if horizontalNeighbor != neighbor { horizontalNeighbor = neighbor }
         horizontalDragOffset = hasTarget ? translation : translation * 0.25
@@ -813,31 +826,17 @@ struct IllustDetailBrowserView: View {
             resetHorizontalDrag()
             return
         }
-        let hasTarget = direction == .next ? hasNextIllust : hasPreviousIllust
-        guard hasTarget else {
-            if direction == .next, hasMore?() == true {
-                pendingNavigationDirection = .next
-                requestMoreIfNeeded()
-            } else {
-                pendingNavigationDirection = nil
-            }
+        guard let destinationIndex = neighborIndex(for: direction), let destination = artwork(at: destinationIndex) else {
+            resetHorizontalDrag()
+            navigate(direction)
+            return
+        }
+        guard let sourceID = horizontalTransitionSourceID else {
             resetHorizontalDrag()
             return
         }
 
-        guard let currentIndex,
-              let sourceID = horizontalTransitionSourceID
-        else {
-            resetHorizontalDrag()
-            return
-        }
-        let destinationIndex = direction == .next ? currentIndex + 1 : currentIndex - 1
-        guard context.indices.contains(destinationIndex) else {
-            resetHorizontalDrag()
-            return
-        }
-
-        let destinationID = context[destinationIndex].id
+        let destinationID = destination.id
         horizontalNeighbor = direction
         horizontalTransitionDestinationID = destinationID
 
@@ -878,15 +877,13 @@ struct IllustDetailBrowserView: View {
         destinationID: Int,
         sourceID: Int
     ) {
-        let destinationIndex = direction == .next ? currentContextIndex + 1 : currentContextIndex - 1
         guard currentIllustID == sourceID,
-              context.indices.contains(destinationIndex),
-              context[destinationIndex].id == destinationID else {
+              let destinationIndex = neighborIndex(for: direction),
+              let destination = artwork(at: destinationIndex), destination.id == destinationID else {
             resetHorizontalDrag()
             return
         }
 
-        let destination = context[destinationIndex]
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -895,30 +892,23 @@ struct IllustDetailBrowserView: View {
     }
 
     private func navigate(_ direction: IllustDetailNavigationDirection) {
-        guard let currentIndex else { return }
-
-        let destinationIndex: Int
-        switch direction {
-        case .previous:
-            destinationIndex = currentIndex - 1
-        case .next:
-            destinationIndex = currentIndex + 1
+        if let index = neighborIndex(for: direction) {
+            if let destination = artwork(at: index) {
+                move(to: destination, at: index)
+            } else {
+                pendingNavigationDirection = direction
+                let id = context[index].id
+                if failedNeighbors.remove(id) != nil { neighborRetries[id, default: 0] &+= 1 }
+            }
+        } else if direction == .next, canLoadMore {
+            pendingNavigationDirection = direction
+            requestMoreIfNeeded()
         }
-
-        if context.indices.contains(destinationIndex) {
-            move(to: destinationIndex)
-            return
-        }
-
-        guard direction == .next, hasMore?() == true else { return }
-        pendingNavigationDirection = direction
-        requestMoreIfNeeded()
     }
 
-    private func move(to index: Int) {
-        guard context.indices.contains(index) else { return }
+    private func move(to destination: Illusts, at index: Int) {
         withAnimation(.easeInOut(duration: 0.25)) {
-            selectCurrentIllust(context[index], at: index)
+            selectCurrentIllust(destination, at: index)
         }
     }
 
@@ -930,8 +920,9 @@ struct IllustDetailBrowserView: View {
         horizontalTransitionDestinationID = nil
         currentDetailSubpage = 0
         showPagesWaterfall = false
+        pendingNavigationDirection = nil
         currentContextIndex = index
-        currentDetailViewModel = IllustDetailViewModel(illust: illust)
+        currentDetailViewModel = IllustDetailViewModel(illust: illust, hasLoadedDetail: onDemand != nil)
         currentIllustID = illust.id
     }
 
@@ -945,76 +936,112 @@ struct IllustDetailBrowserView: View {
 
         ImagePrefetchCoordinator.shared.cancelPending(scope: .detail)
 
-        let adjacentIllusts = [currentIndex - 1, currentIndex + 1].compactMap { index -> Illusts? in
-            guard context.indices.contains(index) else { return nil }
-            return context[index]
+        for index in [currentIndex - 1, currentIndex + 1] where context.indices.contains(index) {
+            if let illust = artwork(at: index) { prefetchDetailPreview(for: illust) }
         }
+    }
 
-        for illust in adjacentIllusts {
-            if illust.metaPages.isEmpty {
-                ImageURLHelper.prefetchImages(
-                    from: [illust],
-                    quality: 0,
-                    maxCount: 1,
-                    scope: .detail
-                )
-            } else {
-                ImageURLHelper.prefetchPageImages(
-                    from: illust,
-                    quality: 0,
-                    pageCount: 1,
-                    startingAt: 0,
-                    scope: .detail
-                )
-            }
+    private func prefetchDetailPreview(for illust: Illusts) {
+        if illust.metaPages.isEmpty {
+            ImageURLHelper.prefetchImages(from: [illust], quality: 0, maxCount: 1, scope: .detail)
+        } else {
+            ImageURLHelper.prefetchPageImages(from: illust, quality: 0, pageCount: 1, startingAt: 0, scope: .detail)
         }
     }
     #endif
 
     private func requestMoreIfNeeded() {
-        guard let currentIndex,
-              context.count - 1 - currentIndex <= preloadThreshold,
-              hasMore?() == true,
-              loadMore != nil
-        else { return }
-
-        if isLoadingMore {
-            return
+        guard !isLoadingMore, canLoadMore, let currentIndex else { return }
+        if onDemand != nil {
+            guard pendingNavigationDirection == .next, neighborIndex(for: .next) == nil else { return }
+        } else {
+            guard loadMore != nil, context.count - 1 - currentIndex <= preloadThreshold else { return }
         }
-
         isLoadingMore = true
         loadMoreRequestID += 1
     }
 
     private func loadMoreContext() async {
         defer { isLoadingMore = false }
-        await loadMore?()
-        guard !Task.isCancelled else { return }
-        synchronizeContext(with: contextProvider?())
+        if let onDemand {
+            synchronizeContext(withIDs: onDemand.artworkIDs())
+            guard pendingNavigationDirection == .next, neighborIndex(for: .next) == nil else { return }
+            do {
+                try await onDemand.loadMore()
+                try Task.checkCancellation()
+                synchronizeContext(withIDs: onDemand.artworkIDs())
+                if pendingNavigationDirection == .next, neighborIndex(for: .next) == nil {
+                    pendingNavigationDirection = nil
+                }
+            } catch {
+                if pendingNavigationDirection == .next { pendingNavigationDirection = nil }
+                guard !Task.isCancelled, !(error is CancellationError) else { return }
+                toast.show(error.localizedDescription)
+            }
+        } else {
+            await loadMore?()
+            guard !Task.isCancelled else { return }
+            synchronizeContext(with: contextProvider?())
+        }
     }
 
     private func synchronizeContext(with latest: [Illusts]?) {
-        if let latest, latest != context {
-            let updated = IllustDetailNavigationContext(latest, selected: currentDetailViewModel.illust)
-            if updated.items != context { context = updated.items }
-            if currentContextIndex != updated.selectedIndex { currentContextIndex = updated.selectedIndex }
+        if let latest, IllustDetailNavigationItems(artworks: latest) != context {
+            updateContext(IllustDetailNavigationContext(latest, selected: currentDetailViewModel.illust))
         }
         consumePendingNavigationIfPossible()
     }
 
-    private func consumePendingNavigationIfPossible() {
-        guard pendingNavigationDirection == .next else { return }
-
-        guard let currentIndex else {
-            pendingNavigationDirection = nil
-            return
+    private func synchronizeContext(withIDs ids: [Int]) {
+        if IllustDetailNavigationItems(ids: ids) != context {
+            updateContext(IllustDetailNavigationContext(ids: ids, selectedID: currentIllustID))
         }
+        consumePendingNavigationIfPossible()
+    }
 
-        if context.indices.contains(currentIndex + 1) {
+    private func updateContext(_ updated: IllustDetailNavigationContext) {
+        if updated.items != context { context = updated.items }
+        if currentContextIndex != updated.selectedIndex { currentContextIndex = updated.selectedIndex }
+    }
+
+    private func consumePendingNavigationIfPossible() {
+        guard let direction = pendingNavigationDirection else { return }
+        if let index = neighborIndex(for: direction) {
+            if let destination = artwork(at: index) { move(to: destination, at: index) }
+        } else if direction == .previous || !canLoadMore {
             pendingNavigationDirection = nil
-            move(to: currentIndex + 1)
-        } else if hasMore?() != true {
+        }
+    }
+
+    private struct NeighborRequest: Equatable {
+        let id: Int
+        let retry: Int
+    }
+
+    private func neighborRequest(for direction: IllustDetailNavigationDirection) -> NeighborRequest? {
+        guard onDemand != nil, let index = neighborIndex(for: direction) else { return nil }
+        let id = context[index].id
+        guard resolvedArtworks[id] == nil else { return nil }
+        return NeighborRequest(id: id, retry: neighborRetries[id, default: 0])
+    }
+
+    private func loadNeighbor(_ request: NeighborRequest, direction: IllustDetailNavigationDirection) async {
+        guard let onDemand, resolvedArtworks[request.id] == nil else { return }
+        do {
+            let artwork = try await onDemand.fetchArtwork(request.id)
+            try Task.checkCancellation()
+            resolvedArtworks[request.id] = artwork
+            failedNeighbors.remove(request.id)
+            #if os(iOS)
+            prefetchDetailPreview(for: artwork)
+            #endif
+            consumePendingNavigationIfPossible()
+        } catch {
+            guard !Task.isCancelled else { return }
+            failedNeighbors.insert(request.id)
+            guard pendingNavigationDirection == direction, neighborRequest(for: direction) == request else { return }
             pendingNavigationDirection = nil
+            if !(error is CancellationError) { toast.show(error.localizedDescription) }
         }
     }
 }

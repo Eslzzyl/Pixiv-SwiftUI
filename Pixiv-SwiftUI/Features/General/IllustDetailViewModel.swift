@@ -38,6 +38,7 @@ final class IllustDetailViewModel {
 
     init(
         illust: Illusts,
+        hasLoadedDetail: Bool = false,
         accountStore: AccountStore = .shared,
         userSettingStore: UserSettingStore = .shared,
         cache: CacheStorageProtocol = CacheManager.shared,
@@ -52,6 +53,10 @@ final class IllustDetailViewModel {
         self.isFollowed = illust.user.isFollowed ?? false
         self.isBookmarked = illust.isBookmarked
         self.totalComments = illust.totalComments
+        detailFetched = hasLoadedDetail
+        if hasLoadedDetail && illust.visible && !illust.isMuted && accountStore.isLoggedIn {
+            loadedDetailAccountID = accountStore.currentUserId
+        }
         NotificationCenter.default.addObserver(
             forName: .accountDidChange,
             object: nil,
@@ -88,7 +93,10 @@ final class IllustDetailViewModel {
     // MARK: - Detail Fetching
 
     func fetchDetailIfNeeded() {
-        guard !detailFetched else { return }
+        guard !detailFetched else {
+            if loadedDetailAccountID != nil { preloadDetailPages(around: preloadPage) }
+            return
+        }
         detailFetched = true
         let requestGeneration = self.requestGeneration
         let requestAccountGeneration = accountStore.accountGeneration

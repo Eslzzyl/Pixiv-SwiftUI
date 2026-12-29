@@ -28,7 +28,7 @@ struct MainSplitView: View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach([NavigationItem.recommend, NavigationItem.ranking, NavigationItem.updates, NavigationItem.bookmarks, NavigationItem.novel] as [NavigationItem]) { item in
+                    ForEach([NavigationItem.recommend, NavigationItem.discovery, NavigationItem.ranking, NavigationItem.updates, NavigationItem.bookmarks, NavigationItem.novel] as [NavigationItem]) { item in
                         sidebarRow(for: item)
                     }
 

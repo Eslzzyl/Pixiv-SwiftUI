@@ -122,6 +122,61 @@ final class BookmarkActionService {
         }
     }
 
+    func toggleBookmark(illustId: Int, wasBookmarked: Bool, isPrivate: Bool) async -> Bool {
+        let requestGeneration = authSession.accountGeneration
+        let ownerId = authSession.currentUserId
+
+        do {
+            if wasBookmarked {
+                try await api.bookmarkAPI.deleteBookmark(illustId: illustId)
+            } else {
+                try await api.bookmarkAPI.addBookmark(illustId: illustId, isPrivate: isPrivate)
+            }
+            guard authSession.isCurrentAccount(generation: requestGeneration, userId: ownerId) else { return false }
+
+            invalidateBookmarkListCache(for: ownerId)
+            guard userSettingStore.userSetting.bookmarkCacheEnabled else { return true }
+            if wasBookmarked {
+                BookmarkCacheStore.shared.removeCache(illustId: illustId, ownerId: ownerId)
+            } else {
+                await cacheAddedBookmark(
+                    illustId: illustId, ownerId: ownerId, requestGeneration: requestGeneration,
+                    isPrivate: isPrivate
+                )
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func cacheAddedBookmark(
+        illustId: Int, ownerId: String, requestGeneration: UInt, isPrivate: Bool
+    ) async {
+        do {
+            let illust = try await api.illustAPI.getIllustDetail(illustId: illustId)
+            guard authSession.isCurrentAccount(generation: requestGeneration, userId: ownerId) else { return }
+            BookmarkCacheStore.shared.addOrUpdateCache(
+                illust: illust,
+                ownerId: ownerId,
+                bookmarkRestrict: isPrivate ? "private" : "public"
+            )
+
+            let settings = userSettingStore.userSetting
+            guard settings.bookmarkAutoPreload else { return }
+            let quality = BookmarkCacheQuality(rawValue: settings.bookmarkCacheQuality) ?? .large
+            let allPages = settings.bookmarkCacheAllPages
+            let urls = illust.getImageURLs(quality: quality, allPages: allPages)
+            try? await BookmarkCacheService.shared.preloadImages(urls: urls)
+            guard authSession.isCurrentAccount(generation: requestGeneration, userId: ownerId) else { return }
+            BookmarkCacheStore.shared.updatePreloadStatus(
+                illustId: illustId, ownerId: ownerId, preloaded: true, quality: quality, allPages: allPages
+            )
+        } catch {
+            AppLog.bookmark.warning("Failed to cache bookmarked artwork: \(error.localizedDescription)")
+        }
+    }
+
     private func invalidateBookmarkListCache(for ownerId: String) {
         for restrict in ["public", "private"] {
             cache.remove(forKey: CacheManager.bookmarksKey(userId: ownerId, restrict: restrict))

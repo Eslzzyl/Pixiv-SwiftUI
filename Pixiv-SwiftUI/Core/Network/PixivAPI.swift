@@ -94,6 +94,16 @@ final class PixivAPI {
         await ajaxSessionManager.validateSession()
     }
 
+    /// 获取 Web「发现」页插画推荐（Ajax）
+    ///
+    /// 需要 Web 登录态：会话缺失或服务端返回 401 时抛出
+    /// `DiscoveryAPIError.webLoginRequired`，由调用方 UI 直接引导 Web 登录。
+    /// 接口无游标，每次调用返回一批随机推荐，可能存在跨批次重复。
+    func getDiscoveryArtworks(mode: DiscoveryMode, userID: String) async throws -> [DiscoveryArtwork] {
+        guard let ajax = ajaxSessionManager.ajaxAPI else { throw DiscoveryAPIError.webLoginRequired }
+        return try await ajax.getDiscoveryArtworks(mode: mode, userID: userID)
+    }
+
     // MARK: - 通用工具
 
     /// 获取下一页数据

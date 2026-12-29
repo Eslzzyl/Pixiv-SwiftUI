@@ -65,152 +65,73 @@ struct IllustCard: View {
         return illust.type == "manga"
     }
 
-    /// 条件化 blur：仅需要模糊时附加 blur 修饰符，避免 radius=0 时的无效渲染开销
-    @ViewBuilder
-    private var thumbnailImage: some View {
-        // 给予显式 frame，确保 KFImage 在占位态和图片加载完成态之间
-        // 容器尺寸完全一致，避免 LazyVStack 因内容尺寸变化而抖动
+    var body: some View {
         let aspectRatio = illust.safeAspectRatio
-        let imageHeight = columnWidth.map { $0 / aspectRatio }
-        let image = CachedAsyncImage(
-            urlString: bookmark?.cachedURL(for: illust) ?? ImageURLHelper.getImageURL(from: illust, quality: feedPreviewQuality),
-            aspectRatio: aspectRatio,
-            idealWidth: columnWidth,
-            expiration: expiration,
-            targetCache: bookmark?.isCached == true ? BookmarkCacheService.shared.getCache() : nil,
-            ugoiraID: isUgoira ? illust.id : nil
-        )
-        .frame(width: columnWidth, height: imageHeight)
-        .clipped()
-
-        if shouldBlur {
-            image.blur(radius: 20).clipped()
-        } else {
-            image
+        IllustCardSurface(
+            title: title, author: illust.user.name, columnWidth: columnWidth, aspectRatio: aspectRatio,
+            pageCount: illust.pageCount, isDeleted: isDeleted, isManga: isManga, isUgoira: isUgoira,
+            isAI: isAI, shouldBlur: shouldBlur
+        ) {
+            CachedAsyncImage(
+                urlString: bookmark?.cachedURL(for: illust) ?? ImageURLHelper.getImageURL(from: illust, quality: feedPreviewQuality),
+                aspectRatio: aspectRatio,
+                idealWidth: columnWidth,
+                expiration: expiration,
+                targetCache: bookmark?.isCached == true ? BookmarkCacheService.shared.getCache() : nil,
+                ugoiraID: isUgoira ? illust.id : nil
+            )
+        } thumbnailStatus: {
+            thumbnailStatus
+        } accessory: {
+            bookmarkButton
+        }
+        .contextMenu {
+            if !isDeleted { artworkActions }
         }
     }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                thumbnailImage
+    private var title: Text {
+        if let number = seriesNumber { return Text("#\(number) \(illust.title)") }
+        return Text(illust.title)
+    }
 
-                VStack(spacing: 0) {
-                    HStack(spacing: 4) {
-                        if isDeleted {
-                            Text("已删除")
-                                .font(.caption2.bold())
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
-                                .background(.red, in: .rect(cornerRadius: 8))
-                        }
-                        if isManga {
-                            Text("漫画").badgeStyle()
-                        }
+    @ViewBuilder
+    private var thumbnailStatus: some View {
+        if let bookmark, bookmark.showStatus {
+            Spacer(minLength: 0)
+            bookmark.label
+                .padding(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if showsBookmarkCount {
+            Spacer(minLength: 0)
 
-                        if isUgoira {
-                            Text("动图").badgeStyle()
-                        }
-
-                        if isAI {
-                            Text("AI").badgeStyle()
-                        }
-                    }
-                    .padding(6)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-
-                    if let bookmark, bookmark.showStatus {
-                        Spacer(minLength: 0)
-                        bookmark.label
-                            .padding(6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else if showsBookmarkCount {
-                        Spacer(minLength: 0)
-
-                        HStack(spacing: 4) {
-                            Image(systemName: "heart.fill")
-                                .font(.caption2)
-                            Text(NumberFormatter.formatCount(illust.totalBookmarks))
-                        }
-                        .badgeStyle()
-                        .padding(6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                if illust.pageCount > 1 {
-                    Text("\(illust.pageCount)")
-                        .badgeStyle()
-                        .padding(6)
-                }
+            HStack(spacing: 4) {
+                Image(systemName: "heart.fill")
+                    .font(.caption2)
+                Text(NumberFormatter.formatCount(illust.totalBookmarks))
             }
+            .badgeStyle()
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let number = seriesNumber {
-                        Text("#\(number) \(illust.title)")
-                            .font(.caption)
-                            .fontWeight(.semibold)
-                            .lineLimit(1)
-                            .multilineTextAlignment(.leading)
-                            .foregroundColor(.primary)
-                    } else {
-                        Text(illust.title)
-                            .font(.caption)
-                            .fontWeight(.semibold)
-                            .lineLimit(1)
-                            .multilineTextAlignment(.leading)
-                            .foregroundColor(.primary)
-                    }
-
-                    Text(illust.user.name)
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+    @ViewBuilder
+    private var bookmarkButton: some View {
+        if !isDeleted {
+            Button {
+                if illust.isBookmarked {
+                    toggleBookmark(forceUnbookmark: true)
+                } else {
+                    toggleBookmark(isPrivate: UserSettingStore.shared.userSetting.defaultPrivateLike)
                 }
-
-                Spacer()
-
-                if !isDeleted {
-                    Button {
-                        if illust.isBookmarked {
-                            toggleBookmark(forceUnbookmark: true)
-                        } else {
-                            toggleBookmark(isPrivate: UserSettingStore.shared.userSetting.defaultPrivateLike)
-                        }
-                    } label: {
-                        Image(systemName: bookmarkIconName)
-                            .foregroundColor(illust.isBookmarked ? accentColor : .secondary)
-                            .font(.system(size: 20))
-                    }
-                    .buttonStyle(.plain)
-                    .sensoryFeedback(.impact(weight: .light), trigger: bookmarkFeedbackTrigger)
-                }
+            } label: {
+                Image(systemName: bookmarkIconName)
+                    .foregroundColor(illust.isBookmarked ? accentColor : .secondary)
+                    .font(.system(size: 20))
             }
-            .padding(8)
-        }
-        #if os(macOS)
-        .background(Color(nsColor: .controlBackgroundColor))
-        #else
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        #endif
-        .frame(width: columnWidth)
-        .cornerRadius(16)
-        .overlay {
-            if isDeleted { RoundedRectangle(cornerRadius: 16).stroke(.red, lineWidth: 2) }
-        }
-        .background(
-            CardShadowView(
-                cornerRadius: 16,
-                shadowColor: .black.opacity(0.2),
-                shadowRadius: 2,
-                shadowOffset: CGSize(width: 0, height: 2)
-            )
-        )
-        .contextMenu {
-            if !isDeleted { artworkActions }
+            .buttonStyle(.plain)
+            .sensoryFeedback(.impact(weight: .light), trigger: bookmarkFeedbackTrigger)
         }
     }
 

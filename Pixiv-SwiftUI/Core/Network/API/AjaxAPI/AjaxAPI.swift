@@ -157,6 +157,59 @@ final class AjaxAPI {
         return response
     }
 
+    /// 获取「发现」页插画推荐 (Ajax 版)
+    ///
+    /// 该接口依赖 Web 登录态 (PHPSESSID)，无游标，每次调用返回一批随机推荐，
+    /// 重复调用可能返回重复内容。未设置 PHPSESSID 或服务端返回 401 时
+    /// 抛出 `DiscoveryAPIError.webLoginRequired`；GET 请求无需刷新 CSRF Token。
+    /// 注意：该路径不记录任何 Cookie 相关日志。
+    func getDiscoveryArtworks(mode: DiscoveryMode, userID: String) async throws -> [DiscoveryArtwork] {
+        guard phpSessId != nil else {
+            throw DiscoveryAPIError.webLoginRequired
+        }
+
+        var components = URLComponents(string: APIEndpoint.ajaxBaseURL + "/discovery/artworks")
+        components?.queryItems = [
+            URLQueryItem(name: "mode", value: mode.rawValue),
+            URLQueryItem(name: "limit", value: "60"),
+            URLQueryItem(name: "lang", value: Locale.current.language.languageCode?.identifier ?? "en")
+        ]
+        guard let url = components?.url else {
+            throw NetworkError.invalidURL
+        }
+
+        let response: DiscoveryArtworksResponseDTO
+        do {
+            response = try await client.get(
+                from: url,
+                headers: discoveryHeaders(userID: userID),
+                responseType: DiscoveryArtworksResponseDTO.self
+            )
+        } catch NetworkError.httpError(401) {
+            throw DiscoveryAPIError.webLoginRequired
+        }
+
+        return try response.makeArtworks()
+    }
+
+    /// 发现页请求头：浏览器风格，Referer 指向发现页本身
+    private func discoveryHeaders(userID: String) -> [String: String] {
+        var headers = [
+            "User-Agent": userAgent,
+            "Referer": "https://www.pixiv.net/discovery",
+            "Accept": "application/json",
+            "X-Requested-With": "XMLHttpRequest"
+        ]
+
+        if let cookieHeaderValue {
+            headers["Cookie"] = cookieHeaderValue
+        }
+        if !userID.isEmpty {
+            headers["x-user-id"] = userID
+        }
+        return headers
+    }
+
     func validateSession() async -> Bool {
         guard let url = URL(string: APIEndpoint.ajaxBaseURL + "/settings/self") else { return false }
 

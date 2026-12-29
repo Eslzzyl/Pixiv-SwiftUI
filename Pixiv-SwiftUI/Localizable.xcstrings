@@ -1674,6 +1674,34 @@
         }
       }
     },
+    "R-18" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "R-18"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "R-18"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "R-18"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "R-18"
+          }
+        }
+      }
+    },
     "R-18 作品显示" : {
       "localizations" : {
         "en" : {
@@ -4278,6 +4306,34 @@
         }
       }
     },
+    "全年龄" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Ages"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全年齢"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全年龄"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全年齡"
+          }
+        }
+      }
+    },
     "全文翻译" : {
       "localizations" : {
         "en" : {
@@ -6755,6 +6811,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "發佈時間（從舊到新）"
+          }
+        }
+      }
+    },
+    "发现" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discovery"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスカバリー"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发现"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "發現"
           }
         }
       }
@@ -10760,6 +10844,34 @@
         }
       }
     },
+    "年龄筛选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Age Filter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年齢フィルター"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年龄筛选"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年齡篩選"
+          }
+        }
+      }
+    },
     "并发批次" : {
       "localizations" : {
         "en" : {
@@ -13736,6 +13848,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "暫無歷史記錄"
+          }
+        }
+      }
+    },
+    "暂无发现作品" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Works to Discover"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "おすすめ作品がありません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无发现作品"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暫無發現作品"
           }
         }
       }
@@ -21132,6 +21272,34 @@
         }
       }
     },
+    "请在账号菜单中登录 Pixiv 网页版，然后重试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to Pixiv Web from the account menu, then try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントメニューからpixivのWeb版にログインして、もう一度お試しください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在账号菜单中登录 Pixiv 网页版，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請在帳號選單中登入 Pixiv 網頁版，然後重試。"
+          }
+        }
+      }
+    },
     "请填写代理配置并选择“保存并启用代理”" : {
       "localizations" : {
         "en" : {
@@ -22820,6 +22988,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "隱藏表情符號"
+          }
+        }
+      }
+    },
+    "需要 Web 登录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web Sign-In Required"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Webログインが必要です"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要 Web 登录"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要 Web 登入"
           }
         }
       }

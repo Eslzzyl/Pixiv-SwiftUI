@@ -18,6 +18,8 @@ enum PixivNavigationRoute: Hashable {
     case novelSeries(id: Int)
     case search(SearchResultTarget)
     case recommendByTag(RecommendByTagTarget)
+    case discovery
+    case discoveryArtwork(DiscoveryDetailRequest)
     case novelRanking(NovelRankingType)
     case illustRanking(IllustRankingType)
     case spotlightList

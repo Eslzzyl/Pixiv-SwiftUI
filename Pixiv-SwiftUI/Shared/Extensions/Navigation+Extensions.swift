@@ -82,6 +82,10 @@ private struct PixivNavigationDestination: View {
             )
         case .recommendByTag(let target):
             RecommendByTagView(target: target)
+        case .discovery:
+            DiscoveryView()
+        case .discoveryArtwork(let request):
+            DiscoveryDetailView(request: request)
         case .novelRanking(let type):
             NovelRankingPage(initialMode: type.mode)
         case .illustRanking(let type):
@@ -158,6 +162,19 @@ private struct PixivNavigationDestination: View {
 }
 
 extension View {
+    @ViewBuilder
+    func pixivDetailTransitionSource(sourceID: some Hashable, namespace: Namespace.ID) -> some View {
+        #if os(iOS)
+        if #available(iOS 18.0, *) {
+            matchedTransitionSource(id: sourceID, in: namespace)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
     @ViewBuilder
     func pixivDetailTransition(sourceID: some Hashable, namespace: Namespace.ID?) -> some View {
         #if os(iOS)

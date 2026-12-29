@@ -827,6 +827,20 @@ final class UserSettingStore: AppSettingsProtocol {
         return result
     }
 
+    func filterDiscoveryArtworks(_ artworks: some Sequence<DiscoveryArtwork>) -> [DiscoveryArtwork] {
+        let settings = userSetting
+        let tags = blockedTagsSet
+        let users = Set(blockedUsers)
+        let ids = Set(blockedIllusts)
+        return artworks.filter { artwork in
+            !ids.contains(artwork.id) && !users.contains(artwork.userID)
+                && tags.isDisjoint(with: artwork.tags)
+                && !settings.shouldHideIllust(
+                    xRestrict: artwork.xRestrict, isSpoiler: artwork.isSpoiler, isAI: artwork.aiType == 2
+                )
+        }
+    }
+
     /// 过滤插画列表，根据屏蔽配置（异步版本，在后台线程执行）
     func filterIllustsAsync(_ illusts: [Illusts]) async -> [Illusts] { // swiftlint:disable:this cyclomatic_complexity
         let r18Mode = userSetting.r18DisplayMode

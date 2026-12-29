@@ -117,7 +117,7 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
 
             switch pan.state {
             case .began:
-                isDrivingPagingGesture = region.switchesIllust(velocityX: pan.velocity(in: view).x)
+                isDrivingPagingGesture = true
                 fallthrough
             case .changed:
                 if isDrivingPagingGesture {
@@ -145,7 +145,7 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer,
                   captureViewReference?.isCurrentContent == true else { return false }
             let velocity = pan.velocity(in: pan.view)
-            return abs(velocity.x) > abs(velocity.y)
+            return abs(velocity.x) > abs(velocity.y) && region.switchesIllust(velocityX: velocity.x)
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
@@ -194,30 +194,14 @@ struct IllustDetailRegionSwipeView: UIViewRepresentable {
                 }
             }
             guard let scroll = otherGestureRecognizer.view as? UIScrollView,
-                  otherGestureRecognizer === scroll.panGestureRecognizer,
-                  let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
-            if hasVerticalContent(scroll) && !hasHorizontalContent(scroll) { return true }
-            return region.switchesIllust(velocityX: pan.velocity(in: pan.view).x)
-        }
-
-        func gestureRecognizer(
-            _ gestureRecognizer: UIGestureRecognizer,
-            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-        ) -> Bool {
-            guard let scroll = otherGestureRecognizer.view as? UIScrollView,
-                  otherGestureRecognizer === scroll.panGestureRecognizer,
-                  let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
-            return !region.switchesIllust(velocityX: pan.velocity(in: pan.view).x)
+                  otherGestureRecognizer === scroll.panGestureRecognizer else { return false }
+            if case .embeddedScroll = region { return false }
+            return true
         }
 
         private func hasHorizontalContent(_ scrollView: UIScrollView) -> Bool {
             scrollView.alwaysBounceHorizontal
                 || scrollView.contentSize.width > scrollView.bounds.width + 1
-        }
-
-        private func hasVerticalContent(_ scrollView: UIScrollView) -> Bool {
-            scrollView.alwaysBounceVertical
-                || scrollView.contentSize.height > scrollView.bounds.height + 1
         }
 
         private func isLocationInsideImage(_ location: CGPoint, in view: UIView) -> Bool {

@@ -18,24 +18,10 @@ struct NovelDetailNavigationLink<Label: View>: View {
                 transitionNamespace: transitionNamespace
             )
         ) {
-            sourceLabel
+            label()
+                .pixivDetailTransitionSource(sourceID: novel.id, namespace: transitionNamespace)
         }
     }
-
-    @ViewBuilder
-    private var sourceLabel: some View {
-        #if os(iOS)
-        if #available(iOS 18.0, *) {
-            label()
-                .matchedTransitionSource(id: novel.id, in: transitionNamespace)
-        } else {
-            label()
-        }
-        #else
-        label()
-        #endif
-    }
-
 }
 
 #Preview("小说卡片转场链接") {

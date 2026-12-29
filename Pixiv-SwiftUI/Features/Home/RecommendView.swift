@@ -9,6 +9,7 @@ struct RecommendView: View {
 
     @Environment(AccountStore.self) var accountStore
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private var skeletonItemCount: Int {
         #if os(macOS)
@@ -33,6 +34,17 @@ struct RecommendView: View {
             #endif
             .navigationTitle(String(localized: "推荐"))
             .toolbar {
+                #if os(iOS)
+                if horizontalSizeClass == .compact {
+                    ToolbarItem {
+                        Button {
+                            navigationRouter.push(.discovery)
+                        } label: {
+                            Label(String(localized: "发现"), systemImage: "safari")
+                        }
+                    }
+                }
+                #endif
                 ToolbarItem {
                     TypeFilterButton(
                         selectedType: $vm.contentType,

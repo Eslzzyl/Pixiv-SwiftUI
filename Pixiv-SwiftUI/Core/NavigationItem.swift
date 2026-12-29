@@ -2,6 +2,7 @@ import SwiftUI
 
 enum NavigationItem: String, CaseIterable, Identifiable, Hashable {
     case recommend
+    case discovery
     case ranking
     case updates
     case bookmarks
@@ -17,6 +18,7 @@ enum NavigationItem: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .recommend: return String(localized: "推荐")
+        case .discovery: return String(localized: "发现")
         case .ranking: return String(localized: "排行")
         case .updates: return String(localized: "动态")
         case .bookmarks: return String(localized: "收藏")
@@ -31,6 +33,7 @@ enum NavigationItem: String, CaseIterable, Identifiable, Hashable {
     var icon: String {
         switch self {
         case .recommend: return "house"
+        case .discovery: return "safari"
         case .ranking: return "trophy"
         case .updates: return "person.2"
         case .bookmarks: return "heart"
@@ -47,6 +50,10 @@ enum NavigationItem: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .recommend:
             LazyView(RecommendView())
+        case .discovery:
+            LazyView(PixivNavigationStack {
+                DiscoveryView()
+            })
         case .ranking:
             LazyView(PixivNavigationStack {
                 IllustRankingPage()
@@ -75,7 +82,7 @@ enum NavigationItem: String, CaseIterable, Identifiable, Hashable {
     }
 
     static var mainItems: [NavigationItem] {
-        [.recommend, .ranking, .updates, .bookmarks, .search, .novel]
+        [.recommend, .discovery, .ranking, .updates, .bookmarks, .search, .novel]
     }
 
     static var mainItemsForPhone: [NavigationItem] {
@@ -83,7 +90,7 @@ enum NavigationItem: String, CaseIterable, Identifiable, Hashable {
     }
 
     static var mainItemsForLegacy: [NavigationItem] {
-        [.recommend, .ranking, .updates, .bookmarks, .novel, .search]
+        [.recommend, .discovery, .ranking, .updates, .bookmarks, .novel, .search]
     }
 
     static var mainItemsForLegacyPhone: [NavigationItem] {
