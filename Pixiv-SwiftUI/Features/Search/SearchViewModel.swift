@@ -11,7 +11,7 @@ final class SearchViewModel {
     var showSauceToast = false
     var sauceToastMessage = ""
     var isLoadingDetail = false
-    var show404Error = false
+    var showDetailError = false
     var errorMessage = ""
     var showImageFileImporter = false
     var pendingSauceNaoTarget: SauceNaoResultTarget?
@@ -167,13 +167,15 @@ final class SearchViewModel {
                 context: [illust]
             )
             navigationRouter.push(route)
-        } catch let error as NetworkError {
-            if case .httpError(404) = error {
-                errorMessage = String(localized: "没有找到插画") + " (ID: \(illustId))"
-                show404Error = true
-            }
         } catch {
-            AppLog.search.error("Failed to load illust: \(error.localizedDescription, privacy: .public)")
+            guard !Task.isCancelled, !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
+            AppLog.search.error("Failed to load illust \(illustId): \(error.localizedDescription, privacy: .public)")
+            if let networkError = error as? NetworkError, case .httpError(404) = networkError {
+                errorMessage = String(localized: "没有找到插画") + " (ID: \(illustId))"
+            } else {
+                errorMessage = error.localizedDescription
+            }
+            showDetailError = true
         }
     }
 

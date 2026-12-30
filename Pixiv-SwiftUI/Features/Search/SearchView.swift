@@ -159,7 +159,7 @@ struct SearchView: View {
             }
             .toast(isPresented: $showBlockToast, message: String(localized: "已屏蔽 Tag"))
             .favoriteTagRemovalConfirmation(pendingTag: $pendingFavoriteTagRemoval)
-            .toast(isPresented: $vm.show404Error, message: vm.errorMessage)
+            .toast(isPresented: $vm.showDetailError, message: vm.errorMessage)
             .toast(isPresented: $vm.showSauceToast, message: vm.sauceToastMessage)
             .sheet(isPresented: $showProfilePanel.preservingSheetPresentation(while: scenePhase)) {
                 #if os(iOS)
