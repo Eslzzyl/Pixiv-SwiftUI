@@ -43,7 +43,11 @@ The changelog is for **app users**, not developers. Therefore:
 
 - **Skip purely technical commits** (e.g., CI config changes, dependency version bumps that don't affect behavior, internal refactoring, linting fixes, documentation-only changes) **unless** the user explicitly asks to include them.
 - Describe changes in user-facing terms. For example, "perf: replace KFImage with lightweight loader" becomes "优化图片加载性能，减少内存占用".
-- When a single user-facing feature was built across multiple commits, merge them into one item.
+ - When a single user-facing feature was built across multiple commits, merge them into one item.
++- Do not list fixes for features introduced within the selected version range as separate bug fixes; incorporate relevant improvements into the feature description.
++- Explain each change clearly and accurately from the user's perspective. State the affected feature, the situation, and the resulting behavior when needed; avoid vague entries such as “improved prompts”.
++- Do not list routine localization updates as a separate changelog item.
++- When commit messages lack the information needed to describe or classify a change, inspect the relevant commit diffs.
 
 ## Examples
 
