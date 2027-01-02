@@ -150,6 +150,18 @@ jobs:
           SKIP_PACKAGE_PLUGIN_VALIDATION: true
         run: ./scripts/build_ipa.sh
 
+      - name: Verify and archive iOS debug symbols
+        run: bash scripts/archive_symbols.sh build/derived_data/Build/Products/Release-iphoneos/Pixiv-SwiftUI.app build/ios.dSYM.zip
+
+      - name: Upload iOS debug symbols
+        uses: actions/upload-artifact@v7
+        with:
+          name: Pixiv-SwiftUI-ios-dSYM
+          path: build/ios.dSYM.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v7
         with:
@@ -211,6 +223,18 @@ jobs:
           SKIP_PACKAGE_PLUGIN_VALIDATION: true
         run: ./scripts/build_dmg.sh --arch "${{ matrix.arch }}"
 
+      - name: Verify and archive macOS debug symbols
+        run: bash scripts/archive_symbols.sh build/derived_data_macos_${{ matrix.arch }}/Build/Products/Release/Pixiv-SwiftUI.app build/macos-${{ matrix.arch }}.dSYM.zip
+
+      - name: Upload macOS debug symbols
+        uses: actions/upload-artifact@v7
+        with:
+          name: Pixiv-SwiftUI-macos-${{ matrix.arch }}-dSYM
+          path: build/macos-${{ matrix.arch }}.dSYM.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
       - name: Upload DMG artifact
         uses: actions/upload-artifact@v7
         with:
@@ -244,6 +268,25 @@ jobs:
         with:
           name: Pixiv-SwiftUI-x86_64.dmg
           path: build
+
+      - name: Download debug symbols
+        uses: actions/download-artifact@v7
+        with:
+          pattern: Pixiv-SwiftUI-*-dSYM
+          merge-multiple: true
+          path: build
+
+      - name: Package release debug symbols
+        shell: bash
+        run: |
+          set -euo pipefail
+          symbols=$(mktemp -d)
+          trap 'rm -rf "$symbols"' EXIT
+          for target in ios macos-arm64 macos-x86_64; do
+            ditto -x -k "build/$target.dSYM.zip" "$symbols/$target"
+            test -s "$symbols/$target/Pixiv-SwiftUI.app.dSYM/Contents/Resources/DWARF/Pixiv-SwiftUI"
+          done
+          ditto -c -k "$symbols" build/Pixiv-SwiftUI-dSYM.zip
 
       - name: Verify packaged versions
         if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
@@ -301,6 +344,7 @@ jobs:
             build/Pixiv-SwiftUI.ipa
             build/Pixiv-SwiftUI-arm64.dmg
             build/Pixiv-SwiftUI-x86_64.dmg
+            build/Pixiv-SwiftUI-dSYM.zip
           )
 
           if gh release view "$release_tag" --repo "$release_repo" >/dev/null 2>&1; then
@@ -313,5 +357,5 @@ jobs:
               --verify-tag \
               --generate-notes \
               --title "$release_tag" \
-              --notes "pixiv-tags-data commit: $TAGS_DATA_COMMIT"
+              --notes "$(printf '%s\n\npixiv-tags-data commit: %s' '`Pixiv-SwiftUI-dSYM.zip` 用于调试和分析崩溃报告，普通用户可以忽略。' "$TAGS_DATA_COMMIT")"
           fi
