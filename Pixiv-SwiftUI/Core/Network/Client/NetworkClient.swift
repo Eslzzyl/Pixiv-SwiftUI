@@ -278,9 +278,16 @@ final class NetworkClient {
     /// 调试：打印响应信息（仅失败时）
     private func debugPrintResponse(_ response: HTTPURLResponse, data: Data, isLongContent: Bool = false) {
             AppLog.network.debug("请求失败，状态码: \(response.statusCode)")
-            if let responseString = String(data: data, encoding: .utf8), !responseString.isEmpty {
-                AppLog.network.debug("错误详情: \(responseString.redactingSensitiveValues())")
+            guard let responseString = String(data: data, encoding: .utf8), !responseString.isEmpty else { return }
+            let trimmed = responseString.trimmingCharacters(in: .whitespacesAndNewlines)
+            if response.mimeType == "text/html" || trimmed.hasPrefix("<") {
+                AppLog.network.debug("错误详情: HTML 响应（\(responseString.count) 字符，已省略正文）")
+                return
             }
+            let redacted = responseString.redactingSensitiveValues()
+            let limit = isLongContent ? 2000 : 1000
+            let detail = redacted.count > limit ? String(redacted.prefix(limit)) + "…(已截断)" : redacted
+            AppLog.network.debug("错误详情: \(detail)")
     }
 
     /// 获取原始响应文本（用于 HTML 响应）

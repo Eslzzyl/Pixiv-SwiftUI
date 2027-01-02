@@ -65,7 +65,7 @@ final class DataExportViewModel {
         logStats = LogStore.shared.statistics()
     }
 
-    func export(_ itemType: ExportItemType) async {
+    func export(_ itemType: ExportItemType, privacy: DiagnosticsPrivacy) async {
         isExporting = true
         defer { isExporting = false }
 
@@ -79,7 +79,7 @@ final class DataExportViewModel {
             case .muteData:
                 url = try await exportService.exportMuteData()
             case .diagnostics:
-                url = try await DiagnosticsExportService.shared.exportDiagnostics()
+                url = try await DiagnosticsExportService.shared.exportDiagnostics(privacy: privacy)
             }
 
             shareURL = url
@@ -91,6 +91,14 @@ final class DataExportViewModel {
             showError = true
             errorMessage = error.localizedDescription
         }
+    }
+
+    func finishExport() {
+        if let shareURL {
+            try? FileManager.default.removeItem(at: shareURL)
+        }
+        shareURL = nil
+        showShareSheet = false
     }
 
     func prepareImport(itemType: ExportItemType, url: URL) {

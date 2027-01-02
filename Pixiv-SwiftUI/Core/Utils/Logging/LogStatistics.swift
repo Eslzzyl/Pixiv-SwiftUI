@@ -10,5 +10,4 @@ nonisolated struct LogStatistics: Sendable {
     let newestLogDate: Date?
     let previousSessionUnclean: Bool
     let previousSessionID: String?
-    let logDirectoryPath: String
 }

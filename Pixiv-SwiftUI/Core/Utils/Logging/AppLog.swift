@@ -67,19 +67,20 @@ nonisolated struct AppLog: Sendable {
     ) {
         guard level >= LogStore.shared.minimumLevel else { return }
         let text = message.text.redactingSensitiveValues()
+        let template = message.template == message.text ? text : message.template.redactingSensitiveValues()
         switch level {
         case .debug:
-            osLogger.debug("\(text, privacy: .public)")
+            osLogger.debug("\(template, privacy: .public)")
         case .info:
-            osLogger.info("\(text, privacy: .public)")
+            osLogger.info("\(template, privacy: .public)")
         case .notice:
-            osLogger.notice("\(text, privacy: .public)")
+            osLogger.notice("\(template, privacy: .public)")
         case .warning:
-            osLogger.warning("\(text, privacy: .public)")
+            osLogger.warning("\(template, privacy: .public)")
         case .error:
-            osLogger.error("\(text, privacy: .public)")
+            osLogger.error("\(template, privacy: .public)")
         case .fault:
-            osLogger.fault("\(text, privacy: .public)")
+            osLogger.fault("\(template, privacy: .public)")
         }
         LogStore.shared.append(
             LogEntry(
@@ -87,6 +88,7 @@ nonisolated struct AppLog: Sendable {
                 level: level,
                 category: category,
                 message: text,
+                template: template,
                 file: file,
                 function: function,
                 line: line,

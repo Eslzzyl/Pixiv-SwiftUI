@@ -17,15 +17,20 @@ struct DataExportView: View {
                     ExportItemRow(
                         itemType: itemType,
                         isExporting: viewModel.isExporting,
-                        onExport: {
+                        isSharing: viewModel.showShareSheet,
+                        onExport: { privacy in
                             Task {
-                                await viewModel.export(itemType)
+                                await viewModel.export(itemType, privacy: privacy)
                             }
                         },
                         onImport: { url in
                             viewModel.prepareImport(itemType: itemType, url: url)
                         }
                     )
+                }
+
+                if let issues = URL(string: "https://github.com/Eslzzyl/Pixiv-SwiftUI/issues") {
+                    Link("在 GitHub 反馈问题", destination: issues)
                 }
 
                 if let stats = viewModel.logStats {
@@ -66,7 +71,7 @@ struct DataExportView: View {
             }
         }
         #if os(iOS)
-        .sheet(isPresented: $viewModel.showShareSheet) {
+        .sheet(isPresented: $viewModel.showShareSheet, onDismiss: viewModel.finishExport) {
             if let url = viewModel.shareURL {
                 ShareSheetView(items: [url])
             }
@@ -118,7 +123,7 @@ struct DataExportView: View {
                     AppLog.general.error("Failed to save file: \(error)")
                 }
             }
-            viewModel.showShareSheet = false
+            viewModel.finishExport()
         }
     }
     #endif
@@ -159,10 +164,12 @@ struct ShareActivityView: UIViewControllerRepresentable {
 struct ExportItemRow: View {
     let itemType: ExportItemType
     let isExporting: Bool
-    let onExport: () -> Void
+    let isSharing: Bool
+    let onExport: (DiagnosticsPrivacy) -> Void
     let onImport: (URL) -> Void
 
     @State private var showFilePicker = false
+    @State private var privacy = DiagnosticsPrivacy.publicIssue
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -186,8 +193,34 @@ struct ExportItemRow: View {
                 Spacer()
             }
 
+            if itemType == .diagnostics {
+                Picker("脱敏程度", selection: $privacy) {
+                    Text("公开反馈").tag(DiagnosticsPrivacy.publicIssue)
+                    Text("详细排查").tag(DiagnosticsPrivacy.detailed)
+                }
+                .pickerStyle(.segmented)
+                .disabled(isExporting)
+                .onChange(of: isSharing) { _, sharing in
+                    if !sharing { privacy = .publicIssue }
+                }
+
+                Group {
+                    if privacy == .publicIssue {
+                        Text("适合提交 GitHub Issue。保留设备环境、日志模板和崩溃调用栈，隐藏动态内容和旧日志正文。")
+                    } else {
+                        Text("详细日志会过滤登录凭据，仍可能包含账号、作品、搜索词和本地路径。请勿公开上传。")
+                            .foregroundStyle(.orange)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
             HStack(spacing: 12) {
-                Button(action: onExport) {
+                Button {
+                    onExport(privacy)
+                } label: {
                     HStack {
                         if isExporting {
                             ProgressView()
@@ -195,7 +228,11 @@ struct ExportItemRow: View {
                         } else {
                             Image(systemName: "square.and.arrow.up")
                         }
-                        Text("导出")
+                        if itemType == .diagnostics && privacy == .detailed {
+                            Text("导出详细日志")
+                        } else {
+                            Text("导出")
+                        }
                     }
                     .frame(maxWidth: .infinity)
                 }
